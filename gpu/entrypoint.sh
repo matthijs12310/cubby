@@ -579,6 +579,10 @@ if added and r:
     print("DRG: vcredist marks added (%d keys)" % added)
 PY
 chown -R steam:steam "$G/Saved/Config" 2>/dev/null
+# The DRG tweaks above run as root and can create the game folders before Steam
+# installs the game (fresh volume). Hand them back, or Steam fails with
+# "Install folder not writable (Disk write failure)" and cloud sync fails.
+find "$S/steamapps" -xdev -user root -exec chown -h steam:steam {} + 2>/dev/null
 mkdir -p /persist/logs
 chown steam:steam /persist/logs 2>/dev/null
 chmod 1777 /persist/logs 2>/dev/null
