@@ -432,7 +432,10 @@ if [ ! -f $S/steamapps/compatdata/548430/version ]; then
   runuser -u steam -- env -u STEAM_RUNTIME HOME=/home/steam DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/runtime-steam \
     STEAM_COMPAT_CLIENT_INSTALL_PATH=$S STEAM_COMPAT_DATA_PATH=$S/steamapps/compatdata/548430 SteamAppId=548430 SteamGameId=548430 \
     PROTON_USE_XALIA=0 PROTON_LOG=1 PROTON_LOG_DIR=/tmp/drglogs WINEDEBUG=-all \
-    PATH=$S/compatibilitytools.d/GE-Proton10-34/files/bin:$PATH timeout 150 $S/compatibilitytools.d/GE-Proton10-34/proton run 'c:\windows\system32\cmd.exe' /c exit > /tmp/drg-prefix-init.log 2>&1
+    PATH=$S/compatibilitytools.d/GE-Proton10-34/files/bin:$PATH timeout 150 $S/compatibilitytools.d/GE-Proton10-34/proton getcompatpath /tmp > /tmp/drg-prefix-init.log 2>&1
+  # "getcompatpath" builds the prefix like "run" but skips Wine's steam.exe helper. "run" starts
+  # steam.exe, which needs a logged-in Steam client; on a fresh volume Steam is still at the login
+  # screen, so it failed with an "Assertion failed ... steamclient_main.c" dialog.
   echo "prefix init rc=$?"
 fi
 # DRG: DX11 + dxvk.conf + vcredist marks + persistent logs
