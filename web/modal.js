@@ -23,8 +23,12 @@
   const gmStateEl = $("#gmState");
   const toastEl = $("#toast");
 
-  const daDrawer = $("#daDrawer");
-  const daDrawerBody = $("#daDrawerBody");
+  const daDrawerBody = $("#daDrawerBody"); // Settings page grid (desktop)
+  const statusPill = $("#statusPill");
+  const statusPillText = $("#statusPillText");
+  const stageSteps = $("#stageSteps");
+  const stageStepList = $("#stageStepList");
+  const stageBarFill = $("#stageBarFill");
   const mobDrawer = $("#mobDrawer");
   const mobDrawerBody = $("#mobDrawerBody");
   const mobDrawerTitle = $("#mobDrawerTitle");
@@ -66,6 +70,26 @@
   let edgeDimTimer = null;
   let gpFocusIdx = 0;
 
+  /* ---------------- Desktop pages (Play / Steam / Settings) ---------------- */
+  let currentView = "play";
+  const views = { play: $("#viewPlay"), steam: $("#viewSteam"), settings: $("#viewSettings") };
+
+  function showView(name) {
+    if (!views[name]) name = "play";
+    if (name !== "play" && currentView === "play" && typeof releaseAll === "function") releaseAll();
+    currentView = name;
+    for (const [k, el] of Object.entries(views)) el.hidden = k !== name;
+    $$('.sidebar [data-act="nav"]').forEach((b) => {
+      if (b.dataset.val === name) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    });
+  }
+
+  // True when the desktop user is on a page other than Play (stream input is paused).
+  function offPlay() {
+    return activeLayout === "desktop" && currentView !== "play";
+  }
+
   function detectLayout() {
     if (layoutPref === "desktop" || layoutPref === "mobile") return layoutPref;
     const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
@@ -101,7 +125,7 @@
     cards.display.hidden = mobTab !== "video";
     cards.info.hidden = mobTab !== "info";
 
-    const titles = { power: "Container · A10", video: "Video & Display", info: "Controller & Stream" };
+    const titles = { power: "Machine", video: "Stream & display", info: "Controller & stats" };
     mobDrawerTitle.textContent = titles[mobTab] || "";
     mobDrawer.hidden = (activeLayout !== "mobile" || mobTab === "none");
 
@@ -221,7 +245,7 @@
       clearTimeout(railAutoTimer);
       clearGpFocus();
     } else {
-      daDrawer.hidden = true;
+      showView("play");
     }
     mountCardsForLayout();
     syncMobileRailClasses();
@@ -256,6 +280,7 @@
     step: "Checking…",
     error: null,
   };
+  let statusKnown = false; // false until the first /api/modal/status reply
   let painterEnabled = false;
   let dismissInsecureOverlay = false;
 
@@ -265,6 +290,9 @@
     $("#valFps").textContent = cfg.fps === "0" ? "Max" : cfg.fps + " fps";
     $("#valScale").textContent = cfg.scale === "0" ? "Native" : cfg.scale + "p";
     $("#valDispres").textContent = cfg.dispres + "p";
+    $("#sumBitrate").textContent = $("#valBitrate").textContent;
+    $("#sumPreset").textContent = $("#valPreset").textContent;
+    $("#sumDisplay").textContent = $("#valDispres").textContent;
     syncSeg("bitrate", cfg.bitrate);
     syncSeg("preset", cfg.preset);
     syncSeg("fps", cfg.fps);
@@ -293,6 +321,16 @@
     $$('[data-act="gamemode"], [data-act="toggleview"], [data-act="reconnect"], [data-act="steam-switch"], [data-act="steam-logout"]').forEach((b) => { b.disabled = disStream; });
     $("#applyResBtn").disabled = disStream;
 
+    const pillState = running ? "running" : (st === "running" ? "starting" : st);
+    const pillText = { running: "Running", starting: "Starting", building: "Building", stopping: "Stopping", error: "Error" }[pillState] || "Stopped";
+    statusPill.dataset.state = pillState;
+    statusPillText.textContent = pillText;
+    $("#topMachine").textContent = modalState.region ? `${gpu} · ${modalState.region}` : gpu;
+    $("#tileGpu").textContent = gpu;
+    $("#tileRegion").textContent = modalState.region || "—";
+    renderSessionTimer();
+    if (!running) $("#tileLatency").textContent = "—";
+
     const regTxt = modalState.region ? ` · Region: ${modalState.region}` : "";
     $("#containerMeta").textContent = `App: ${modalState.app_id || modalState.call_id || "none"} · GPU: ${gpu}${regTxt}`;
     $("#sshCode").textContent = modalState.ssh_cmd || "No active SSH host";
@@ -310,6 +348,91 @@
     syncStreamLifecycle();
   }
 
+  /* ---------------- Session timer + boot/build steps ---------------- */
+  function fmtDur(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+  }
+
+  function renderSessionTimer() {
+    const st = modalState.status;
+    const t0 = Number(modalState.started_at) || 0;
+    $("#tileSession").textContent = (t0 && (st === "running" || st === "starting")) ? fmtDur(Date.now() / 1000 - t0) : "—";
+  }
+
+  // Build steps follow the messages dash_app.build_gpu writes.
+  const BUILD_STEPS = [
+    ["Start build", /starting gpu image build/i],
+    ["Build image", /building gpu image/i],
+    ["Install packages", /system packages/i],
+    ["Compile headless DXVK", /dxvk/i],
+    ["Install GE-Proton", /proton/i],
+    ["Save image", /saving/i],
+    ["Finalize app", /finaliz/i],
+  ];
+  // Boot steps follow the session the GPU host writes.
+  const BOOT_STEPS = ["Allocate GPU", "Start Steam & streamer", "Connect stream"];
+
+  const stepClock = { kind: "", idx: -1, t0: 0, stepT0: 0, times: [] };
+
+  function currentSteps() {
+    const st = modalState.status;
+    if (st === "building") {
+      let idx = BUILD_STEPS.findIndex(([, re]) => re.test(modalState.step || ""));
+      if (stepClock.kind === "build") idx = Math.max(idx, stepClock.idx); // build log can jump back
+      return { kind: "build", labels: BUILD_STEPS.map(([l]) => l), idx: Math.max(0, idx) };
+    }
+    if (st === "starting" || (st === "running" && !modalState.stream_ready)) {
+      const idx = st === "running" ? 2 : (modalState.stream_url ? 1 : 0);
+      return { kind: "boot", labels: BOOT_STEPS, idx };
+    }
+    return null;
+  }
+
+  function renderSteps() {
+    const cur = currentSteps();
+    if (!cur) {
+      stepClock.kind = "";
+      stageSteps.hidden = true;
+      return null;
+    }
+    const now = Date.now();
+    if (stepClock.kind !== cur.kind) {
+      const t0 = cur.kind === "build" ? Number(modalState.build && modalState.build.started_at) : Number(modalState.started_at);
+      stepClock.kind = cur.kind;
+      stepClock.t0 = t0 ? t0 * 1000 : now;
+      stepClock.idx = -1;
+      stepClock.times = [];
+    }
+    if (cur.idx > stepClock.idx) {
+      if (stepClock.idx < 0) {
+        stepClock.stepT0 = stepClock.t0;
+      } else {
+        stepClock.times[stepClock.idx] = (now - stepClock.stepT0) / 1000; // skipped steps get no time
+        stepClock.stepT0 = now;
+      }
+      stepClock.idx = cur.idx;
+    }
+    stageStepList.innerHTML = cur.labels.map((label, i) => {
+      const cls = i < cur.idx ? "done" : (i === cur.idx ? "now" : "");
+      let t = "";
+      if (i < cur.idx && stepClock.times[i] != null) t = fmtDur(stepClock.times[i]);
+      else if (i === cur.idx) t = fmtDur((now - stepClock.stepT0) / 1000);
+      return `<li class="${cls}"><span>${esc(label)}</span><span class="t">${t}</span></li>`;
+    }).join("");
+    const n = cur.labels.length;
+    stageBarFill.style.width = `${Math.round(((cur.idx + 0.5) / n) * 100)}%`;
+    stageSteps.hidden = false;
+    return { ...cur, n, elapsed: (now - stepClock.t0) / 1000 };
+  }
+
+  setInterval(() => {
+    renderSessionTimer();
+    const st = modalState.status;
+    if (st === "building" || st === "starting") renderStageOverlay();
+  }, 1000);
+
   let overlayHideTimer = null;
   function renderStageOverlay() {
     const st = modalState.status || "stopped";
@@ -317,6 +440,8 @@
     clearTimeout(overlayHideTimer);
 
     if (ready) {
+      stepClock.kind = "";
+      stageSteps.hidden = true;
       if (!("VideoDecoder" in window) && !dismissInsecureOverlay) {
         stageOverlay.hidden = false;
         stageOverlay.classList.remove("is-hidden");
@@ -343,41 +468,45 @@
       return;
     }
 
-    stageOverlay.hidden = false;
-    void stageOverlay.offsetWidth;
+    if (stageOverlay.hidden) {
+      stageOverlay.hidden = false;
+      void stageOverlay.offsetWidth;
+    }
     stageOverlay.classList.remove("is-hidden");
     stageExtra.hidden = true;
 
-    if (st === "building") {
+    const gpu = modalState.gpu || "A10";
+    const steps = renderSteps();
+    if (!statusKnown) {
+      stageOverlay.dataset.state = "checking";
+      stageOrb.disabled = true;
+      stageLabel.textContent = "";
+      stageSub.textContent = "Checking machine…";
+    } else if (steps) {
       stageOverlay.dataset.state = "starting";
       stageOrb.disabled = true;
-      stageOrb.setAttribute("aria-label", "Building GPU image");
-      stageLabel.textContent = "Building";
-      stageSub.textContent = modalState.step || "Building GPU image (~4-5 min)...";
-    } else if (st === "starting") {
-      stageOverlay.dataset.state = "starting";
-      stageOrb.disabled = true;
-      stageOrb.setAttribute("aria-label", "Starting Modal");
-      stageLabel.textContent = "Starting";
-      stageSub.textContent = modalState.step || "Launching Modal A10 container...";
+      const building = steps.kind === "build";
+      stageOrb.setAttribute("aria-label", building ? "Building GPU image" : "Starting machine");
+      stageLabel.textContent = building ? "Building GPU image" : `Starting your ${gpu}`;
+      stageSub.textContent = `step ${steps.idx + 1} of ${steps.n} · ${fmtDur(steps.elapsed)}` + (building ? " · about 5 min, one time" : "");
     } else if (st === "stopping") {
       stageOverlay.dataset.state = "stopping";
       stageOrb.disabled = true;
-      stageOrb.setAttribute("aria-label", "Stopping Modal");
+      stageOrb.setAttribute("aria-label", "Stopping machine");
       stageLabel.textContent = "Stopping";
       stageSub.textContent = "";
     } else if (st === "error") {
       stageOverlay.dataset.state = "error";
       stageOrb.disabled = false;
-      stageOrb.setAttribute("aria-label", "Retry start Modal");
-      stageLabel.textContent = modalState.error || "Failed — tap to retry";
-      stageSub.textContent = "";
+      stageOrb.setAttribute("aria-label", "Retry start");
+      stageLabel.textContent = modalState.error || "Start failed";
+      stageSub.textContent = "Click to try again";
     } else {
       stageOverlay.dataset.state = "stopped";
       stageOrb.disabled = false;
-      stageOrb.setAttribute("aria-label", "Start Modal");
-      stageLabel.textContent = "";
-      stageSub.textContent = "";
+      stageOrb.setAttribute("aria-label", `Start your ${gpu}`);
+      stageLabel.textContent = `Start your ${gpu}`;
+      stageSub.textContent = "Billed per second while running";
     }
   }
 
@@ -391,6 +520,7 @@
       if (r.status === 401) { location.href = "/login"; return; }
       if (!r.ok) throw new Error("HTTP " + r.status);
       modalState = await r.json();
+      statusKnown = true;
       if (modalState.status === "running" && modalState.stream_ready) {
         fetchRemoteStatus();
       }
@@ -580,10 +710,10 @@
 
     if (modalState.status !== "running" || !modalState.stream_ready) {
       const msg = modalState.status === "building" ? (modalState.step || "Building GPU image…")
-        : modalState.status === "starting" ? (modalState.step || "Starting A10…")
-        : modalState.status === "stopping" ? "Stopping container…"
+        : modalState.status === "starting" ? (modalState.step || "Starting…")
+        : modalState.status === "stopping" ? "Stopping machine…"
         : modalState.status === "error" ? (modalState.error || "Container error")
-        : "Container stopped";
+        : "Machine stopped";
       statsBar.textContent = msg;
       statsDetail.textContent = msg;
       return;
@@ -597,6 +727,7 @@
     const longTxt = `${src}fps ${fps.toFixed(1)} | ${(kbps / 1000).toFixed(1)} Mbps | resyncs ${dropCount} | latency ${lat} | age ${age} ms | queue ${decoder ? decoder.decodeQueueSize : "-"} | audio ${ast}`;
     statsBar.textContent = shortTxt;
     statsDetail.textContent = longTxt;
+    $("#tileLatency").textContent = latEmaMs === null ? "—" : `${latEmaMs.toFixed(0)} ms`;
   }, 1000);
 
   let audioCtx = null, audioGain = null, nextAudioT = 0, audioChunks = 0, audioRate = 0;
@@ -886,7 +1017,7 @@
 
   function enterGameMode() {
     if (modalState.status !== "running") return;
-    daDrawer.hidden = true;
+    showView("play");
     gameMode = true;
     requestLock();
     let fp = null;
@@ -952,7 +1083,7 @@
       return;
     }
     if (gameMode && !locked() && !overlaySource) return;
-    if (!daDrawer.hidden || (activeLayout === "mobile" && mobTab !== "none")) return;
+    if (offPlay() || (activeLayout === "mobile" && mobTab !== "none")) return;
     const [x, y] = canvasCoords(e);
     pendingMove = { t: "mm", x, y, cw: canvas.width, ch: canvas.height };
     if (!moveScheduled) {
@@ -1002,7 +1133,7 @@
   window.addEventListener("auxclick", (e) => { if (gameMode || locked()) e.preventDefault(); });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("wheel", (e) => {
-    if (!ws || ws.readyState !== 1 || !daDrawer.hidden || mobTab !== "none") return;
+    if (!ws || ws.readyState !== 1 || offPlay() || mobTab !== "none") return;
     e.preventDefault();
     const [x, y] = canvasCoords(e);
     const b = e.deltaY < 0 ? 4 : 5;
@@ -1063,16 +1194,16 @@
 
   function shouldCaptureKeyboard() {
     if (!ws || ws.readyState !== 1) return false;
-    if (!daDrawer.hidden) return false;
+    if (offPlay()) return false;
     if (activeLayout === "mobile" && isMobileUiFocused()) return false;
     if (gameMode || document.activeElement === canvas) return true;
     return false;
   }
 
   window.addEventListener("keydown", (e) => {
-    if (e.code === "Escape" && !daDrawer.hidden) {
+    if (e.code === "Escape" && offPlay()) {
       e.preventDefault();
-      daDrawer.hidden = true;
+      showView("play");
       return;
     }
     if (gameMode && e.code === "Escape" && e.shiftKey) {
@@ -1226,7 +1357,7 @@
   function updateGpLabel() {
     if (!gpActive.size) {
       gpStateEl.textContent = "Controller: none (press any button)";
-      gpSummary.textContent = "Pad: none";
+      gpSummary.textContent = "none";
       return;
     }
     const names = [];
@@ -1234,7 +1365,7 @@
       names.push(`#${slot + 1}: ${info.id.slice(0, 28)} ${info.stat} tx=${info.tx}`);
     }
     gpStateEl.textContent = "Controller " + names.join(" | ");
-    gpSummary.textContent = `Pad #1: ${[...gpActive.values()][0].id.slice(0, 18)}`;
+    gpSummary.textContent = [...gpActive.values()][0].id.replace(/\s*\(.*$/, "").slice(0, 22) || "connected";
   }
 
   function ensureGpTimer() {
@@ -1441,11 +1572,8 @@
         connectStream(modalState.ws_url);
         toast("Reconnecting stream…");
       }
-    } else if (act === "da-drawer") {
-      daDrawer.hidden = false;
-      releaseAll();
-    } else if (act === "da-drawer-close") {
-      daDrawer.hidden = true;
+    } else if (act === "nav") {
+      showView(actEl.dataset.val || "play");
     } else if (act === "mob-play") {
       if (mobFs && railSummoned) hideRail();
       else enterMobilePlay();
@@ -1522,10 +1650,6 @@
       }
       resetRailAutoHide();
     }
-  });
-
-  daDrawer.addEventListener("click", (e) => {
-    if (e.target === daDrawer) daDrawer.hidden = true;
   });
 
   /* ---------------- Boot ---------------- */

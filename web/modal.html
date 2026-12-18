@@ -3,176 +3,250 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#181818">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Modal">
-<title>Modal · Hub</title>
+<meta name="apple-mobile-web-app-title" content="Cloud Gaming">
+<title>Cloud Gaming</title>
 <link rel="manifest" href="/static/modal.webmanifest">
 <link rel="apple-touch-icon" href="/static/modal-icon-192.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='6' y='8' width='52' height='48' rx='14' fill='%231d1d1f'/%3E%3Cpolygon points='32,16 48,25 48,41 32,50 16,41 16,25' fill='none' stroke='%234ade80' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='12' fill='%23181818'/%3E%3Cpolygon points='32,14 48,23 48,41 32,50 16,41 16,23' fill='none' stroke='%237FEE64' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/modal.css">
 </head>
 <body data-layout="desktop">
 <div id="appShell" class="app-shell">
 
-  <!-- Desktop Top Bar (Draft A) -->
-  <header class="da-topbar" id="daTopbar">
-    <div class="da-left">
-      <button type="button" class="pwr sm back-link" data-act="logout" aria-label="Log Out">Log Out</button>
-      <span class="svc-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 21 7 21 17 12 22 3 17 3 7"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-      </span>
-      <strong class="brand-title">Modal</strong>
-      <button class="refresh-btn" id="refreshBtn" type="button" data-act="refresh" aria-label="Refresh Modal status" title="Refresh status">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v4h-4"/></svg>
-      </button>
+  <!-- Desktop top bar -->
+  <header class="topbar" id="daTopbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>
+      <strong>Cloud Gaming</strong>
     </div>
-    <div class="da-right">
-      <button type="button" class="pwr sm primary" data-act="start">Start</button>
-      <button type="button" class="pwr sm danger" data-act="stop">Stop</button>
-      <span class="v-sep" aria-hidden="true"></span>
-      <button type="button" class="pwr sm" id="gameBtn" data-act="gamemode">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>
-        <span data-label="gamemode">Game mode</span>
-      </button>
-      <button type="button" class="pwr sm" id="toggleViewBtn" data-act="toggleview">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-        <span data-label="toggleview">Switch to Steam / Desktop</span>
-      </button>
-      <button type="button" class="pwr sm" id="reconnectBtn" data-act="reconnect" hidden>Reconnect</button>
-      <button type="button" class="pwr sm" id="daDrawerBtn" data-act="da-drawer">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-        Settings
-      </button>
-    </div>
+    <span class="crumb-sep" aria-hidden="true">/</span>
+    <span class="crumb" id="topMachine">A10</span>
+    <div class="topbar-fill"></div>
+    <button class="icon-btn" id="refreshBtn" type="button" data-act="refresh" aria-label="Refresh status" title="Refresh status">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v4h-4"/></svg>
+    </button>
+    <span class="status-pill" id="statusPill" data-state="stopped"><span class="dot" aria-hidden="true"></span><span id="statusPillText">Stopped</span></span>
   </header>
 
-  <!-- Mobile Left Thumb Rail (Draft C) -->
+  <!-- Desktop sidebar -->
+  <nav class="sidebar" id="sideNav" aria-label="Main">
+    <button type="button" class="nav-item" data-act="nav" data-val="play" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>Play</button>
+    <button type="button" class="nav-item" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Library<span class="soon">soon</span></button>
+    <button type="button" class="nav-item" data-act="nav" data-val="steam">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 0 1 0 8M22 21c0-3-1.5-5-4-5.7"/></svg>Steam</button>
+
+    <div class="nav-group">Servers</div>
+    <button type="button" class="nav-item" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 4v16"/></svg>Minecraft<span class="soon">soon</span></button>
+    <button type="button" class="nav-item" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Windows VPS<span class="soon">soon</span></button>
+
+    <div class="nav-group">Account</div>
+    <button type="button" class="nav-item" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Storage<span class="soon">soon</span></button>
+    <button type="button" class="nav-item" id="daDrawerBtn" data-act="nav" data-val="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Settings</button>
+
+    <div class="nav-fill"></div>
+    <button type="button" class="nav-item muted" data-act="logout">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11"/></svg>Log out</button>
+  </nav>
+
+  <!-- Mobile / handheld left thumb rail -->
   <nav class="dc-thumb-rail" id="mobRail" aria-label="Handheld controls">
-    <button type="button" class="rail-btn" id="mobPlayBtn" data-gp-item data-act="mob-play" aria-pressed="false" title="Play Fullscreen (hides rail)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+    <button type="button" class="rail-btn" id="mobPlayBtn" data-gp-item data-act="mob-play" aria-pressed="false" title="Play fullscreen (hides rail)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 4v16l13-8z"/></svg>
       <span>Play</span>
     </button>
     <button type="button" class="rail-btn" id="mobSteamBtn" data-gp-item data-act="toggleview" aria-pressed="false" title="Switch Steam / Game">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
       <span data-label="mobsteam">Steam</span>
     </button>
-    <button type="button" class="rail-btn" id="mobPowerBtn" data-gp-item data-act="mob-tab" data-val="power" aria-pressed="false" title="A10 Container">
+    <button type="button" class="rail-btn" id="mobPowerBtn" data-gp-item data-act="mob-tab" data-val="power" aria-pressed="false" title="Machine">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
-      <span>A10</span>
+      <span>Machine</span>
     </button>
-    <button type="button" class="rail-btn" id="mobVideoBtn" data-gp-item data-act="mob-tab" data-val="video" aria-pressed="false" title="Video &amp; Display">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-      <span>Video</span>
+    <button type="button" class="rail-btn" id="mobVideoBtn" data-gp-item data-act="mob-tab" data-val="video" aria-pressed="false" title="Stream &amp; display">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+      <span>Stream</span>
     </button>
-    <button type="button" class="rail-btn" id="mobInfoBtn" data-gp-item data-act="mob-tab" data-val="info" aria-pressed="false" title="Telemetry &amp; Pad">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15" cy="13" r="1"/><circle cx="18" cy="11" r="1"/><rect x="2" y="6" width="20" height="12" rx="4"/></svg>
+    <button type="button" class="rail-btn" id="mobInfoBtn" data-gp-item data-act="mob-tab" data-val="info" aria-pressed="false" title="Controller &amp; stats">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/></svg>
       <span>Info</span>
     </button>
-    <button type="button" class="rail-btn" id="mobExitFsBtn" data-gp-item data-act="mob-exitfs" hidden title="Exit Fullscreen">
+    <button type="button" class="rail-btn" id="mobExitFsBtn" data-gp-item data-act="mob-exitfs" hidden title="Exit fullscreen">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
       <span>Exit FS</span>
     </button>
-    <button type="button" class="rail-btn rail-bottom" data-gp-item data-act="logout" title="Log Out">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-      <span>Out</span>
+    <button type="button" class="rail-btn rail-bottom" data-gp-item data-act="logout" title="Log out">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11"/></svg>
+      <span>Log out</span>
     </button>
   </nav>
 
-  <!-- Main Workspace & Shared Stream Stage -->
-  <main class="stage-wrap" id="stageWrap">
-    <div id="stage" class="stage">
-      <canvas id="c" width="1280" height="720" tabindex="0"></canvas>
-      <div id="hud" class="hud"></div>
-      <div id="stageOverlay" class="stage-overlay" data-state="stopped">
-        <div class="stage-center">
-          <button type="button" id="stageOrb" class="stage-orb" data-gp-item data-act="start" aria-label="Start Modal">
-            <svg class="orb-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg>
-            <svg class="orb-spin" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-              <circle class="orb-track" cx="32" cy="32" r="26" stroke-width="4.5"/>
-              <circle class="orb-arc" cx="32" cy="32" r="26" stroke-width="4.5" stroke-linecap="round"/>
-            </svg>
+  <!-- Main area -->
+  <main class="main" id="stageWrap">
+
+    <!-- Play view (stage stays mounted in every view so the stream keeps running) -->
+    <section class="view view-play" id="viewPlay" data-view="play">
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">Play</div>
+          <h1>Gaming machine</h1>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn" id="reconnectBtn" data-act="reconnect" hidden>Reconnect</button>
+          <button type="button" class="btn danger" data-act="stop">Stop</button>
+          <button type="button" class="btn primary" data-act="start">Start</button>
+        </div>
+      </div>
+
+      <div class="play-row">
+        <div id="stage" class="stage">
+          <canvas id="c" width="1280" height="720" tabindex="0"></canvas>
+          <div id="hud" class="hud"></div>
+          <div id="stageOverlay" class="stage-overlay" data-state="stopped">
+            <div class="stage-center">
+              <button type="button" id="stageOrb" class="stage-orb" data-gp-item data-act="start" aria-label="Start machine">
+                <svg class="orb-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg>
+                <svg class="orb-spin" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <circle class="orb-track" cx="32" cy="32" r="26" stroke-width="4.5"/>
+                  <circle class="orb-arc" cx="32" cy="32" r="26" stroke-width="4.5" stroke-linecap="round"/>
+                </svg>
+              </button>
+              <div id="stageLabel" class="stage-label" aria-live="polite"></div>
+              <div id="stageSub" class="stage-sub" aria-live="polite"></div>
+              <div id="stageSteps" class="boot-steps" hidden>
+                <div class="boot-bar" aria-hidden="true"><span id="stageBarFill"></span></div>
+                <ol id="stageStepList" class="boot-list"></ol>
+              </div>
+              <div id="stageExtra" class="stage-extra" hidden>
+                <a class="btn primary" id="stageHttpsBtn" data-gp-item href="#" target="_blank" rel="noopener">Open direct HTTPS ↗</a>
+                <button type="button" class="btn" data-gp-item data-act="dismiss-insecure">Dismiss</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Left-edge handle, only when the handheld rail is hidden in fullscreen -->
+          <button type="button" id="edgeHandle" class="edge-handle" aria-label="Show control rail" hidden>
+            <span class="edge-pill" aria-hidden="true"></span>
           </button>
-          <div id="stageLabel" class="stage-label" aria-live="polite"></div>
-          <div id="stageSub" class="stage-sub" aria-live="polite"></div>
-          <div id="stageExtra" class="stage-extra" hidden>
-            <a class="pwr sm primary" id="stageHttpsBtn" data-gp-item href="#" target="_blank" rel="noopener">Open Direct HTTPS ↗</a>
-            <button type="button" class="pwr sm" data-gp-item data-act="dismiss-insecure">Dismiss</button>
+
+          <!-- Handheld quick-access panel -->
+          <div id="mobDrawer" class="dc-mob-drawer" hidden>
+            <div class="mob-drawer-head">
+              <strong id="mobDrawerTitle">Machine</strong>
+              <button type="button" class="btn sm" data-gp-item data-act="mob-tab" data-val="none">Hide (B)</button>
+            </div>
+            <div id="mobDrawerBody" class="drawer-stack"></div>
           </div>
         </div>
+
+        <aside class="session" aria-label="Session">
+          <div class="panel">
+            <div class="panel-title">Session</div>
+            <button type="button" class="btn block" id="toggleViewBtn" data-act="toggleview">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+              <span data-label="toggleview">Switch to Steam / Desktop</span>
+            </button>
+            <button type="button" class="btn block" id="gameBtn" data-act="gamemode">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/></svg>
+              <span data-label="gamemode">Game mode</span>
+            </button>
+            <p class="hint">Esc → game · Shift+Esc exits Game mode</p>
+          </div>
+          <div class="panel">
+            <div class="panel-title">Stream</div>
+            <dl class="kv">
+              <div><dt>Quality</dt><dd id="sumPreset">Balanced</dd></div>
+              <div><dt>Bitrate</dt><dd class="mono" id="sumBitrate">20 Mbps</dd></div>
+              <div><dt>Display</dt><dd class="mono" id="sumDisplay">1080p</dd></div>
+              <div><dt>Controller</dt><dd id="gpSummary">none</dd></div>
+            </dl>
+            <button type="button" class="link-btn" data-act="nav" data-val="settings">Stream settings →</button>
+          </div>
+        </aside>
       </div>
 
-      <!-- Subtle left-edge handle shown only when mobile rail is hidden in fullscreen -->
-      <button type="button" id="edgeHandle" class="edge-handle" aria-label="Show control rail" hidden>
-        <span class="edge-pill" aria-hidden="true"></span>
-      </button>
+      <div class="tiles">
+        <div class="tile"><div class="tile-label">GPU</div><div class="tile-value" id="tileGpu">A10</div></div>
+        <div class="tile"><div class="tile-label">Region</div><div class="tile-value" id="tileRegion">—</div></div>
+        <div class="tile"><div class="tile-label">Session</div><div class="tile-value mono" id="tileSession">—</div></div>
+        <div class="tile"><div class="tile-label">Latency</div><div class="tile-value mono" id="tileLatency">—</div></div>
+      </div>
+      <p class="statusline mono" id="statsBar">Checking machine…</p>
+    </section>
 
-      <!-- Mobile Quick Access Overlay Panel (Draft C) -->
-      <div id="mobDrawer" class="dc-mob-drawer" hidden>
-        <div class="mob-drawer-head">
-          <strong id="mobDrawerTitle">Container · A10</strong>
-          <button type="button" class="pwr sm" data-gp-item data-act="mob-tab" data-val="none">Hide (B)</button>
+    <!-- Steam view -->
+    <section class="view" id="viewSteam" data-view="steam" hidden>
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">Steam</div>
+          <h1>Steam account</h1>
         </div>
-        <div id="mobDrawerBody" class="drawer-stack"></div>
       </div>
-    </div>
+      <div class="cards-grid">
+        <div class="panel">
+          <div class="panel-title">Account</div>
+          <p class="panel-text">Switch to another Steam account, or sign out. Installed games stay on your volume.</p>
+          <div class="btn-row">
+            <button type="button" class="btn" data-act="steam-switch">Switch account</button>
+            <button type="button" class="btn danger" data-act="steam-logout">Sign out of Steam</button>
+          </div>
+          <p class="hint">The machine must be running.</p>
+        </div>
+      </div>
+    </section>
 
-    <!-- Desktop Bottom Telemetry Bar (Draft A) -->
-    <footer class="da-footer" id="daFooter">
-      <div id="statsBar" class="stats-bar">Checking container…</div>
-      <div class="footer-meta">
-        <span id="gpSummary" class="gp-summary">Pad: none</span>
-        <span class="gm-tip">Esc → game · Shift+Esc exits Game mode</span>
+    <!-- Settings view (cards are mounted here on desktop) -->
+    <section class="view" id="viewSettings" data-view="settings" hidden>
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">Settings</div>
+          <h1>Stream &amp; machine</h1>
+        </div>
       </div>
-    </footer>
+      <div class="cards-grid" id="daDrawerBody"></div>
+    </section>
   </main>
 
-  <!-- Desktop Slide-Over Drawer (Draft A) -->
-  <div id="daDrawer" class="drawer-backdrop" hidden>
-    <aside class="drawer-panel" role="dialog" aria-label="Stream and Container Settings">
-      <div class="drawer-head">
-        <h2>Stream &amp; Container</h2>
-        <button type="button" class="pwr sm" data-act="da-drawer-close">Close</button>
-      </div>
-      <div id="daDrawerBody" class="drawer-stack"></div>
-    </aside>
-  </div>
-
-  <!-- Shared Card Pool (mounted cleanly into Desktop Drawer or Mobile Quick Access) -->
+  <!-- Shared card pool (mounted into Settings on desktop, the quick panel on handheld) -->
   <div id="cardPool" hidden>
     <section class="card" id="cardContainer" data-down="false">
       <div class="card-head">
-        <h3>Container · A10</h3>
-        <div class="card-head-right">
-          <button type="button" class="refresh-btn sm" data-gp-item data-act="refresh" aria-label="Refresh status" title="Refresh status">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v4h-4"/></svg>
-          </button>
-        </div>
+        <h3>Machine</h3>
+        <button type="button" class="icon-btn sm" data-gp-item data-act="refresh" aria-label="Refresh status" title="Refresh status">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v4h-4"/></svg>
+        </button>
       </div>
       <div class="btn-row">
-        <button type="button" class="pwr sm primary" data-gp-item data-act="start">Start</button>
-        <button type="button" class="pwr sm danger" data-gp-item data-act="stop">Stop</button>
-        <button type="button" class="pwr sm" data-gp-item data-act="reconnect">Reconnect</button>
+        <button type="button" class="btn sm primary" data-gp-item data-act="start">Start</button>
+        <button type="button" class="btn sm danger" data-gp-item data-act="stop">Stop</button>
+        <button type="button" class="btn sm" data-gp-item data-act="reconnect">Reconnect</button>
       </div>
-      <p class="card-sub" id="containerMeta">App: none · GPU: A10</p>
+      <p class="card-sub mono" id="containerMeta">App: none · GPU: A10</p>
       <div class="ssh-pill">
         <code id="sshCode">No active SSH host</code>
-        <button type="button" class="pwr sm" id="copySshBtn" data-gp-item data-act="copyssh" disabled>Copy</button>
+        <button type="button" class="btn sm" id="copySshBtn" data-gp-item data-act="copyssh" disabled>Copy</button>
       </div>
-      <div class="btn-row" style="margin-top:10px">
-        <a class="pwr sm" id="directHttpsBtn" data-gp-item href="#" target="_blank" rel="noopener" hidden>Open Direct HTTPS ↗</a>
+      <div class="btn-row">
+        <a class="btn sm" id="directHttpsBtn" data-gp-item href="#" target="_blank" rel="noopener" hidden>Open direct HTTPS ↗</a>
       </div>
-      <div class="btn-row" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">
-        <button type="button" class="pwr sm" data-gp-item data-act="steam-switch">Switch Account</button>
-        <button type="button" class="pwr sm danger" data-gp-item data-act="steam-logout">Sign Out Steam</button>
+      <div class="btn-row divided">
+        <button type="button" class="btn sm" data-gp-item data-act="steam-switch">Switch Steam account</button>
+        <button type="button" class="btn sm danger" data-gp-item data-act="steam-logout">Sign out of Steam</button>
       </div>
     </section>
 
     <section class="card" id="cardStream">
-      <div class="card-head"><h3>Stream Quality</h3></div>
+      <div class="card-head"><h3>Stream quality</h3></div>
       <div class="field">
         <div class="field-head"><span>Bitrate</span><strong id="valBitrate">20 Mbps</strong></div>
         <div class="seg compact" data-seg="bitrate" style="--n:7;--i:3">
@@ -196,7 +270,7 @@
         </div>
       </div>
       <div class="field">
-        <div class="field-head"><span>FPS Cap</span><strong id="valFps">Max</strong></div>
+        <div class="field-head"><span>FPS cap</span><strong id="valFps">Max</strong></div>
         <div class="seg compact" data-seg="fps" style="--n:4;--i:0">
           <div class="seg-thumb"></div>
           <button type="button" data-gp-item data-val="0" aria-pressed="true">Max</button>
@@ -206,7 +280,7 @@
         </div>
       </div>
       <div class="field">
-        <div class="field-head"><span>Stream Scale</span><strong id="valScale">Native</strong></div>
+        <div class="field-head"><span>Stream scale</span><strong id="valScale">Native</strong></div>
         <div class="seg compact" data-seg="scale" style="--n:3;--i:0">
           <div class="seg-thumb"></div>
           <button type="button" data-gp-item data-val="0" aria-pressed="true">Native</button>
@@ -217,16 +291,16 @@
     </section>
 
     <section class="card" id="cardDisplay">
-      <div class="card-head"><h3>Display &amp; Mirror</h3></div>
+      <div class="card-head"><h3>Display &amp; mirror</h3></div>
       <div class="field">
-        <div class="field-head"><span>Display / Game</span><strong id="valDispres">1080p</strong></div>
+        <div class="field-head"><span>Display / game</span><strong id="valDispres">1080p</strong></div>
         <div class="res-apply-row">
           <div class="seg compact" data-seg="dispres" style="--n:2;--i:1;flex:1">
             <div class="seg-thumb"></div>
             <button type="button" data-gp-item data-val="720" aria-pressed="false">720p</button>
             <button type="button" data-gp-item data-val="1080" aria-pressed="true">1080p</button>
           </div>
-          <button type="button" class="pwr sm primary" id="applyResBtn" data-gp-item data-act="applyres">Apply</button>
+          <button type="button" class="btn sm primary" id="applyResBtn" data-gp-item data-act="applyres">Apply</button>
         </div>
       </div>
       <div class="switch-row">
@@ -236,8 +310,8 @@
         </div>
         <button type="button" class="switch" id="painterSwitch" data-gp-item data-act="painter" role="switch" aria-checked="false" aria-label="Steam RP mirror"></button>
       </div>
-      <div class="field" style="margin-top:10px">
-        <div class="field-head"><span>Layout Mode</span><strong id="valLayout">Auto</strong></div>
+      <div class="field">
+        <div class="field-head"><span>Layout</span><strong id="valLayout">Auto</strong></div>
         <div class="seg compact neutral" data-seg="layoutPref" style="--n:3;--i:0">
           <div class="seg-thumb"></div>
           <button type="button" data-gp-item data-val="auto" aria-pressed="true">Auto</button>
@@ -248,11 +322,11 @@
     </section>
 
     <section class="card" id="cardInfo">
-      <div class="card-head"><h3>Controller &amp; Stream</h3></div>
-      <p class="detail-line" id="statsDetail">Waiting for stream…</p>
+      <div class="card-head"><h3>Controller &amp; stream</h3></div>
+      <p class="detail-line mono" id="statsDetail">Waiting for stream…</p>
       <p class="detail-line" id="gmState">Game mode: off. Esc → game; Shift+Esc exits.</p>
       <p class="detail-line" id="gpState">Controller: none (press any button)</p>
-      <p class="detail-line muted" id="mobHint" style="margin-top:8px">Handheld fullscreen: hold Select+Start (0.35 s), tap the left-edge pill, or swipe right from the left edge to show the rail.</p>
+      <p class="detail-line muted" id="mobHint">Handheld fullscreen: hold Select+Start (0.35 s), tap the left-edge pill, or swipe right from the left edge to show the rail.</p>
     </section>
   </div>
 

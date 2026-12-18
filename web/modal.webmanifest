@@ -1,14 +1,14 @@
 {
   "id": "/modal",
-  "name": "Modal",
-  "short_name": "Modal",
+  "name": "Cloud Gaming",
+  "short_name": "Gaming",
   "start_url": "/modal",
   "scope": "/",
   "display": "fullscreen",
   "display_override": ["fullscreen", "standalone"],
   "orientation": "landscape",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#181818",
+  "theme_color": "#181818",
   "icons": [
     {
       "src": "/static/modal-icon-192.png",

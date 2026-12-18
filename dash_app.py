@@ -209,6 +209,9 @@ def dashboard():
         resp.headers["Referrer-Policy"] = "no-referrer"
         if req.url.path.startswith("/api/"):
             resp.headers["Cache-Control"] = "no-store"
+        else:
+            # Revalidate pages and assets so a redeploy never mixes old CSS/JS with new HTML.
+            resp.headers.setdefault("Cache-Control", "no-cache")
         return resp
 
     def _client_ip(req: Request) -> str:
