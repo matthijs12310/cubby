@@ -1,0 +1,40 @@
+# Secrets & keys
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+id_rsa*
+id_ed25519*
+authorized_keys
+*credentials*.json
+*service-account*.json
+ecstatic-antler-*.json
+
+# Archives, installers & large binaries
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+*.deb
+gotty
+uptermd
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Private agent notes (contain local paths / personal data)
+AGENTS.md
+CLAUDE.md
+PLAN.md
+
+# Logs & OS files
+logs/
+*.log
+.DS_Store
+Thumbs.db
+*.bak*

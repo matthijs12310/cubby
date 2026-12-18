@@ -1,0 +1,1303 @@
+diff --git a/src/dxvk/dxvk_adapter.cpp b/src/dxvk/dxvk_adapter.cpp
+index d890765..84bcd7d 100644
+--- a/src/dxvk/dxvk_adapter.cpp
++++ b/src/dxvk/dxvk_adapter.cpp
+@@ -180,6 +180,33 @@ namespace dxvk {
+         extensions.push_back(extra);
+     }
+ 
++    // Headless ring: enable VK_EXT_external_memory_host when the device supports it.
++    {
++      const char* want = VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME;
++      bool already = false;
++      for (const auto& e : extensions) {
++        if (!std::strncmp(e.extensionName, want, VK_MAX_EXTENSION_NAME_SIZE)) {
++          already = true;
++          break;
++        }
++      }
++      if (!already) {
++        uint32_t supCount = 0u;
++        vk->vkEnumerateDeviceExtensionProperties(m_handle, nullptr, &supCount, nullptr);
++        if (supCount) {
++          std::vector<VkExtensionProperties> sup(supCount);
++          if (vk->vkEnumerateDeviceExtensionProperties(m_handle, nullptr, &supCount, sup.data()) == VK_SUCCESS) {
++            for (const auto& e : sup) {
++              if (!std::strncmp(e.extensionName, want, VK_MAX_EXTENSION_NAME_SIZE)) {
++                extensions.push_back(e);
++                break;
++              }
++            }
++          }
++        }
++      }
++    }
++
+     // Create extension list that we can pass to Vulkan
+     std::vector<const char*> extensionNames;
+     extensionNames.reserve(extensions.size());
+diff --git a/src/dxvk/dxvk_presenter.cpp b/src/dxvk/dxvk_presenter.cpp
+index 76de00f..c4c226d 100644
+--- a/src/dxvk/dxvk_presenter.cpp
++++ b/src/dxvk/dxvk_presenter.cpp
+@@ -1,10 +1,22 @@
+ #include <algorithm>
++#ifdef _WIN32
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <windows.h>
++#endif
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <thread>
+ 
+ #include "dxvk_device.h"
+ #include "dxvk_presenter.h"
++#include <dxvk_headless_nv12.h>
+ 
++#include "../util/util_env.h"
+ #include "../wsi/wsi_window.h"
+-
+ namespace dxvk {
+ 
+   const std::array<std::pair<VkColorSpaceKHR, VkColorSpaceKHR>, 2> Presenter::s_colorSpaceFallbacks = {{
+@@ -30,10 +42,21 @@ namespace dxvk {
+       ? VK_FULL_SCREEN_EXCLUSIVE_ALLOWED_EXT
+       : VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT;
+ 
++    // Headless mode: no window surface or Vulkan swapchain at all.
++    std::string headless = env::getEnvVar("DXVK_HEADLESS");
++    m_headless = !headless.empty() && headless != "0";
++
++    if (m_headless) {
++      m_headlessPath = env::getEnvVar("DXVK_HEADLESS_FILE");
++      if (m_headlessPath.empty())
++        m_headlessPath = "Z:/dev/shm/dxvk_ring.bin";
++      Logger::info(str::format("Presenter: headless mode, output ", m_headlessPath));
++    }
++
+     // Create Vulkan surface immediately if possible, but ignore
+     // certain errors since the app window may still be in use in
+     // some way at this point, e.g. by a different device.
+-    if (!desc.deferSurfaceCreation) {
++    if (!m_headless && !desc.deferSurfaceCreation) {
+       VkResult vr = createSurface();
+ 
+       if (vr != VK_SUCCESS && vr != VK_ERROR_NATIVE_WINDOW_IN_USE_KHR)
+@@ -42,7 +65,7 @@ namespace dxvk {
+ 
+     // If a frame signal was provided, launch thread that synchronizes
+     // with present operations and periodically signals the event
+-    if (m_device->features().khrPresentWait.presentWait && m_signal != nullptr)
++    if (!m_headless && m_device->features().khrPresentWait.presentWait && m_signal != nullptr)
+       m_frameThread = dxvk::thread([this] { runFrameThread(); });
+   }
+ 
+@@ -67,6 +90,9 @@ namespace dxvk {
+   VkResult Presenter::checkSwapChainStatus() {
+     std::lock_guard lock(m_surfaceMutex);
+ 
++    if (m_headless)
++      return m_images.empty() ? recreateSwapChain() : VK_SUCCESS;
++
+     if (!m_swapchain)
+       return recreateSwapChain();
+ 
+@@ -93,6 +119,21 @@ namespace dxvk {
+ 
+     updateSwapChain();
+ 
++    if (m_headless) {
++      if (m_images.empty()) {
++        VkResult vr = recreateSwapChain();
++
++        if (vr != VK_SUCCESS)
++          return softError(vr);
++      }
++
++      m_imageIndex = (m_imageIndex + 1u) % m_images.size();
++      sync = PresenterSync();
++      image = m_images.at(m_imageIndex);
++      m_presentPending = true;
++      return VK_SUCCESS;
++    }
++
+     // Don't acquire if we already did so after present
+     if (m_acquireStatus == VK_NOT_READY && m_swapchain) {
+       PresenterSync sync = m_semaphores.at(m_frameIndex);
+@@ -168,6 +209,9 @@ namespace dxvk {
+ 
+ 
+   VkResult Presenter::presentImage(uint64_t frameId, const Rc<DxvkLatencyTracker>& tracker) {
++    if (m_headless)
++      return presentHeadless(frameId, tracker);
++
+     PresenterSync& currSync = m_semaphores.at(m_frameIndex);
+ 
+     VkPresentIdKHR presentId = { VK_STRUCTURE_TYPE_PRESENT_ID_KHR };
+@@ -263,6 +307,14 @@ namespace dxvk {
+     if (m_signal == nullptr || !frameId)
+       return;
+ 
++    if (m_headless) {
++      m_signal->signal(frameId);
++
++      if (tracker)
++        tracker->notifyGpuPresentEnd(frameId);
++      return;
++    }
++
+     if (m_device->features().khrPresentWait.presentWait) {
+       bool canSignal = false;
+ 
+@@ -287,6 +339,9 @@ namespace dxvk {
+   bool Presenter::supportsColorSpace(VkColorSpaceKHR colorspace) {
+     std::lock_guard lock(m_surfaceMutex);
+ 
++    if (m_headless)
++      return colorspace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
++
+     if (!m_surface) {
+       VkResult vr = createSurface();
+ 
+@@ -507,6 +562,11 @@ namespace dxvk {
+   VkResult Presenter::recreateSwapChain() {
+     VkResult vr;
+ 
++    if (m_headless) {
++      destroySwapchain();
++      return createSwapChain();
++    }
++
+     if (m_swapchain)
+       destroySwapchain();
+ 
+@@ -542,6 +602,9 @@ namespace dxvk {
+ 
+ 
+   VkResult Presenter::createSwapChain() {
++    if (m_headless)
++      return createHeadlessSwapChain();
++
+     VkSurfaceFullScreenExclusiveInfoEXT fullScreenExclusiveInfo = { VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT };
+     fullScreenExclusiveInfo.fullScreenExclusive = m_fullscreenMode;
+ 
+@@ -1133,6 +1196,9 @@ namespace dxvk {
+ 
+ 
+   VkResult Presenter::createSurface() {
++    if (m_headless)
++      return VK_SUCCESS;
++
+     VkResult vr = m_surfaceProc(&m_surface);
+ 
+     if (vr != VK_SUCCESS)
+@@ -1157,6 +1223,16 @@ namespace dxvk {
+ 
+ 
+   void Presenter::destroySwapchain() {
++    if (m_headless) {
++      destroyHeadlessResources();
++
++      m_swapchain = VK_NULL_HANDLE;
++      m_acquireStatus = VK_NOT_READY;
++      m_presentPending = false;
++      m_dynamicModes.clear();
++      return;
++    }
++
+     // Without present fence support, waiting for the queue or device to go idle
+     // is the only way to properly synchronize swapchain teardown. Care must be
+     // taken not to call this method while the submission queue is locked.
+@@ -1201,7 +1277,8 @@ namespace dxvk {
+ 
+ 
+   void Presenter::destroySurface() {
+-    m_vki->vkDestroySurfaceKHR(m_vki->instance(), m_surface, nullptr);
++    if (m_surface)
++      m_vki->vkDestroySurfaceKHR(m_vki->instance(), m_surface, nullptr);
+ 
+     m_surface = VK_NULL_HANDLE;
+   }
+@@ -1298,6 +1375,875 @@ namespace dxvk {
+   }
+ 
+ 
++    namespace {
++    constexpr uint32_t kHeadlessMagic = 0x52485844u; // 'DXHR'
++    constexpr uint32_t kHeadlessVersion = 3u;
++    constexpr uint32_t kHeadlessSlotCount = 3u;
++    constexpr uint32_t kHeadlessSlotHeaderSize = 4096u;
++
++    struct HeadlessRingHeader {
++      uint32_t magic;
++      uint32_t version;
++      uint32_t slotCount;
++      uint32_t width;
++      uint32_t height;
++      uint32_t format;
++      uint32_t stride;
++      uint32_t slotSize;
++      uint32_t dataOffset;
++      uint32_t reserved0;
++      uint64_t published; // (serial << 2) | slot
++      uint32_t reserved[54];
++    };
++
++    struct HeadlessSlotHeader {
++      uint32_t magic;
++      uint32_t state; // (serial << 1) | 1 while writing, serial << 1 when ready
++      uint32_t width;
++      uint32_t height;
++      uint32_t format;
++      uint32_t stride;
++      uint32_t reserved[10];
++    };
++
++    static_assert(sizeof(HeadlessRingHeader) <= 4096u, "ring header too large");
++    static_assert(sizeof(HeadlessSlotHeader) == 64u, "slot header size");
++  }
++
++
++  VkResult Presenter::createHeadlessSwapChain() {
++    destroyHeadlessResources();
++
++    uint32_t width  = m_preferredExtent.width  ? m_preferredExtent.width  : 1280u;
++    uint32_t height = m_preferredExtent.height ? m_preferredExtent.height : 720u;
++
++    std::string fmtEnv = env::getEnvVar("DXVK_HEADLESS_FMT");
++    bool wantNv12 = (fmtEnv != "rgba") && ((width % 4u) == 0u) && ((height % 2u) == 0u);
++
++    DxvkImageCreateInfo imageInfo = { };
++    imageInfo.type        = VK_IMAGE_TYPE_2D;
++    imageInfo.format      = VK_FORMAT_R8G8B8A8_UNORM;
++    imageInfo.sampleCount = VK_SAMPLE_COUNT_1_BIT;
++    imageInfo.extent      = { width, height, 1u };
++    imageInfo.numLayers   = 1u;
++    imageInfo.mipLevels   = 1u;
++    imageInfo.usage       = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
++                          | VK_IMAGE_USAGE_TRANSFER_SRC_BIT
++                          | VK_IMAGE_USAGE_TRANSFER_DST_BIT
++                          | VK_IMAGE_USAGE_STORAGE_BIT;
++    imageInfo.stages      = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT
++                          | VK_PIPELINE_STAGE_TRANSFER_BIT
++                          | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
++    imageInfo.access      = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT
++                          | VK_ACCESS_TRANSFER_READ_BIT
++                          | VK_ACCESS_TRANSFER_WRITE_BIT
++                          | VK_ACCESS_SHADER_READ_BIT;
++    imageInfo.tiling      = VK_IMAGE_TILING_OPTIMAL;
++    imageInfo.layout      = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
++    imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
++    imageInfo.shared      = VK_TRUE;
++
++    for (uint32_t i = 0; i < 3u; i++) {
++      std::string debugName = str::format("Headless swap image ", i);
++      imageInfo.debugName = debugName.c_str();
++      m_images.push_back(m_device->createImage(imageInfo, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT));
++    }
++
++    VkPhysicalDevice phys = m_device->adapter()->handle();
++    VkPhysicalDeviceMemoryProperties memProps = { };
++    m_vki->vkGetPhysicalDeviceMemoryProperties(phys, &memProps);
++
++    // Check dedicated async Transfer queue dynamically (T4/L4/A10/L40S/RTX PRO 6000).
++    uint32_t gfxFamily = m_device->queues().graphics.queueFamily;
++    uint32_t xferFamily = m_device->queues().transfer.queueFamily;
++    m_headlessUseTransfer = m_device->hasDedicatedTransferQueue();
++
++    // Try setting up GPU RGBA -> NV12 compute pipeline + VRAM output buffers.
++    uint32_t activeFmt = 0u;
++    if (wantNv12 && m_vkd->vkCreateShaderModule && m_vkd->vkCreateComputePipelines) {
++      const size_t nv12Bytes = size_t(width) * size_t(height) * 3u / 2u;
++      bool nv12Ok = true;
++
++      for (uint32_t i = 0u; i < 3u && nv12Ok; i++) {
++        VkImageViewCreateInfo iv = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
++        iv.image = m_images[i]->handle();
++        iv.viewType = VK_IMAGE_VIEW_TYPE_2D;
++        iv.format = VK_FORMAT_R8G8B8A8_UNORM;
++        iv.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u };
++        if (m_vkd->vkCreateImageView(m_vkd->device(), &iv, nullptr, &m_headlessImgView[i]) != VK_SUCCESS)
++          nv12Ok = false;
++      }
++
++      uint32_t qFamilies[2] = { gfxFamily, xferFamily };
++      VkDeviceSize alignedBufSize = 0u;
++      uint32_t bufMemType = ~0u;
++      for (uint32_t i = 0u; i < kHeadlessSlotCount && nv12Ok; i++) {
++        VkBufferCreateInfo bi = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
++        bi.size = nv12Bytes;
++        bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
++        if (m_headlessUseTransfer && gfxFamily != xferFamily) {
++          bi.sharingMode = VK_SHARING_MODE_CONCURRENT;
++          bi.queueFamilyIndexCount = 2u;
++          bi.pQueueFamilyIndices = qFamilies;
++        } else {
++          bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
++        }
++        if (m_vkd->vkCreateBuffer(m_vkd->device(), &bi, nullptr, &m_headlessNv12Buf[i]) != VK_SUCCESS) {
++          nv12Ok = false;
++          break;
++        }
++        if (i == 0u) {
++          VkMemoryRequirements req = { };
++          m_vkd->vkGetBufferMemoryRequirements(m_vkd->device(), m_headlessNv12Buf[0], &req);
++          VkDeviceSize a = req.alignment ? req.alignment : 256u;
++          alignedBufSize = (req.size + a - 1u) / a * a;
++          for (uint32_t t = 0u; t < memProps.memoryTypeCount; t++) {
++            if ((req.memoryTypeBits & (1u << t)) &&
++                (memProps.memoryTypes[t].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) {
++              bufMemType = t;
++              break;
++            }
++          }
++          if (bufMemType == ~0u)
++            nv12Ok = false;
++        }
++      }
++
++      if (nv12Ok) {
++        VkMemoryAllocateInfo ma = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
++        ma.allocationSize = alignedBufSize * VkDeviceSize(kHeadlessSlotCount);
++        ma.memoryTypeIndex = bufMemType;
++        if (m_vkd->vkAllocateMemory(m_vkd->device(), &ma, nullptr, &m_headlessNv12Mem) != VK_SUCCESS)
++          nv12Ok = false;
++        for (uint32_t i = 0u; i < kHeadlessSlotCount && nv12Ok; i++) {
++          if (m_vkd->vkBindBufferMemory(m_vkd->device(), m_headlessNv12Buf[i], m_headlessNv12Mem,
++              VkDeviceSize(i) * alignedBufSize) != VK_SUCCESS)
++            nv12Ok = false;
++        }
++      }
++
++      if (nv12Ok) {
++        VkShaderModuleCreateInfo sm = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
++        sm.codeSize = sizeof(dxvk_headless_nv12);
++        sm.pCode = dxvk_headless_nv12;
++        if (m_vkd->vkCreateShaderModule(m_vkd->device(), &sm, nullptr, &m_headlessShader) != VK_SUCCESS)
++          nv12Ok = false;
++      }
++
++      if (nv12Ok) {
++        VkDescriptorSetLayoutBinding bindings[2] = { };
++        bindings[0].binding = 0u;
++        bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
++        bindings[0].descriptorCount = 1u;
++        bindings[0].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
++        bindings[1].binding = 1u;
++        bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
++        bindings[1].descriptorCount = 1u;
++        bindings[1].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
++        VkDescriptorSetLayoutCreateInfo dl = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
++        dl.bindingCount = 2u;
++        dl.pBindings = bindings;
++        if (m_vkd->vkCreateDescriptorSetLayout(m_vkd->device(), &dl, nullptr, &m_headlessDescLayout) != VK_SUCCESS)
++          nv12Ok = false;
++      }
++
++      if (nv12Ok) {
++        VkPushConstantRange pcr = { VK_SHADER_STAGE_COMPUTE_BIT, 0u, 8u };
++        VkPipelineLayoutCreateInfo pl = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
++        pl.setLayoutCount = 1u;
++        pl.pSetLayouts = &m_headlessDescLayout;
++        pl.pushConstantRangeCount = 1u;
++        pl.pPushConstantRanges = &pcr;
++        if (m_vkd->vkCreatePipelineLayout(m_vkd->device(), &pl, nullptr, &m_headlessPipeLayout) != VK_SUCCESS)
++          nv12Ok = false;
++      }
++
++      if (nv12Ok) {
++        VkComputePipelineCreateInfo cp = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO };
++        cp.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
++        cp.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
++        cp.stage.module = m_headlessShader;
++        cp.stage.pName = "main";
++        cp.layout = m_headlessPipeLayout;
++        if (m_vkd->vkCreateComputePipelines(m_vkd->device(), VK_NULL_HANDLE, 1u, &cp, nullptr, &m_headlessPipeline) != VK_SUCCESS)
++          nv12Ok = false;
++      }
++
++      if (nv12Ok) {
++        VkDescriptorPoolSize sizes[2] = {
++          { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,  9u },
++          { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 9u },
++        };
++        VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
++        dp.maxSets = 9u;
++        dp.poolSizeCount = 2u;
++        dp.pPoolSizes = sizes;
++        if (m_vkd->vkCreateDescriptorPool(m_vkd->device(), &dp, nullptr, &m_headlessDescPool) != VK_SUCCESS)
++          nv12Ok = false;
++      }
++
++      if (nv12Ok) {
++        VkDescriptorSetLayout layouts[9];
++        VkDescriptorSet sets[9] = { };
++        for (uint32_t i = 0u; i < 9u; i++)
++          layouts[i] = m_headlessDescLayout;
++        VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
++        da.descriptorPool = m_headlessDescPool;
++        da.descriptorSetCount = 9u;
++        da.pSetLayouts = layouts;
++        if (m_vkd->vkAllocateDescriptorSets(m_vkd->device(), &da, sets) != VK_SUCCESS) {
++          nv12Ok = false;
++        } else {
++          for (uint32_t img = 0u; img < 3u; img++) {
++            for (uint32_t s = 0u; s < 3u; s++) {
++              VkDescriptorSet ds = sets[img * 3u + s];
++              m_headlessDescSet[img][s] = ds;
++              VkDescriptorImageInfo ii = { VK_NULL_HANDLE, m_headlessImgView[img], VK_IMAGE_LAYOUT_GENERAL };
++              VkDescriptorBufferInfo bi = { m_headlessNv12Buf[s], 0u, nv12Bytes };
++              VkWriteDescriptorSet wds[2] = { };
++              wds[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
++              wds[0].dstSet = ds;
++              wds[0].dstBinding = 0u;
++              wds[0].descriptorCount = 1u;
++              wds[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
++              wds[0].pImageInfo = &ii;
++              wds[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
++              wds[1].dstSet = ds;
++              wds[1].dstBinding = 1u;
++              wds[1].descriptorCount = 1u;
++              wds[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
++              wds[1].pBufferInfo = &bi;
++              m_vkd->vkUpdateDescriptorSets(m_vkd->device(), 2u, wds, 0u, nullptr);
++            }
++          }
++        }
++      }
++
++      if (nv12Ok) {
++        activeFmt = 1u;
++      } else {
++        Logger::warn("Presenter: headless NV12 setup failed, falling back to RGBA8");
++        if (m_headlessDescPool) { m_vkd->vkDestroyDescriptorPool(m_vkd->device(), m_headlessDescPool, nullptr); m_headlessDescPool = VK_NULL_HANDLE; }
++        if (m_headlessPipeline) { m_vkd->vkDestroyPipeline(m_vkd->device(), m_headlessPipeline, nullptr); m_headlessPipeline = VK_NULL_HANDLE; }
++        if (m_headlessPipeLayout) { m_vkd->vkDestroyPipelineLayout(m_vkd->device(), m_headlessPipeLayout, nullptr); m_headlessPipeLayout = VK_NULL_HANDLE; }
++        if (m_headlessDescLayout) { m_vkd->vkDestroyDescriptorSetLayout(m_vkd->device(), m_headlessDescLayout, nullptr); m_headlessDescLayout = VK_NULL_HANDLE; }
++        if (m_headlessShader) { m_vkd->vkDestroyShaderModule(m_vkd->device(), m_headlessShader, nullptr); m_headlessShader = VK_NULL_HANDLE; }
++        for (uint32_t i = 0u; i < 3u; i++) {
++          if (m_headlessNv12Buf[i]) { m_vkd->vkDestroyBuffer(m_vkd->device(), m_headlessNv12Buf[i], nullptr); m_headlessNv12Buf[i] = VK_NULL_HANDLE; }
++          if (m_headlessImgView[i]) { m_vkd->vkDestroyImageView(m_vkd->device(), m_headlessImgView[i], nullptr); m_headlessImgView[i] = VK_NULL_HANDLE; }
++        }
++        if (m_headlessNv12Mem) { m_vkd->vkFreeMemory(m_vkd->device(), m_headlessNv12Mem, nullptr); m_headlessNv12Mem = VK_NULL_HANDLE; }
++      }
++    }
++
++    const size_t frameBytes = (activeFmt == 1u)
++      ? (size_t(width) * size_t(height) * 3u / 2u)
++      : (size_t(width) * size_t(height) * 4u);
++    m_headlessFormat = activeFmt;
++    m_headlessFrameBytes = frameBytes;
++
++    // Query VK_EXT_external_memory_host so the GPU can copy straight into the ring.
++    VkDeviceSize hostAlign = 4096u;
++    bool canImport = false;
++    if (m_vkd->vkGetMemoryHostPointerPropertiesEXT && m_vki->vkEnumerateDeviceExtensionProperties) {
++      uint32_t extCount = 0u;
++      if (m_vki->vkEnumerateDeviceExtensionProperties(phys, nullptr, &extCount, nullptr) == VK_SUCCESS && extCount) {
++        std::vector<VkExtensionProperties> exts(extCount);
++        if (m_vki->vkEnumerateDeviceExtensionProperties(phys, nullptr, &extCount, exts.data()) == VK_SUCCESS) {
++          for (const auto& e : exts) {
++            if (!std::strcmp(e.extensionName, VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME)) {
++              canImport = true;
++              break;
++            }
++          }
++        }
++      }
++      if (canImport) {
++        VkPhysicalDeviceExternalMemoryHostPropertiesEXT hostProps = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_MEMORY_HOST_PROPERTIES_EXT };
++        VkPhysicalDeviceProperties2 props = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 };
++        props.pNext = &hostProps;
++        m_vki->vkGetPhysicalDeviceProperties2(phys, &props);
++        if (hostProps.minImportedHostPointerAlignment > hostAlign)
++          hostAlign = hostProps.minImportedHostPointerAlignment;
++      }
++    }
++    if (hostAlign == 0u || (hostAlign & (hostAlign - 1u)) != 0u)
++      hostAlign = 4096u;
++    if (hostAlign < 4096u)
++      hostAlign = 4096u;
++
++    auto alignUp = [](uint64_t v, uint64_t a) { return (v + a - 1u) / a * a; };
++    const uint64_t slotSize = alignUp(uint64_t(kHeadlessSlotHeaderSize) + frameBytes, hostAlign);
++    const uint64_t dataOffset = hostAlign;
++    const uint64_t totalSize = dataOffset + uint64_t(kHeadlessSlotCount) * slotSize;
++
++    // Ring file lives on tmpfs (via Wine Z: drive -> /dev/shm). Map it shared.
++    HANDLE fileHandle = CreateFileA(m_headlessPath.c_str(), GENERIC_READ | GENERIC_WRITE,
++      FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
++    if (fileHandle == INVALID_HANDLE_VALUE) {
++      Logger::err(str::format("Presenter: headless failed to open ", m_headlessPath));
++      return VK_ERROR_INITIALIZATION_FAILED;
++    }
++    LARGE_INTEGER fsz;
++    fsz.QuadPart = LONGLONG(totalSize);
++    SetFilePointerEx(fileHandle, fsz, nullptr, FILE_BEGIN);
++    SetEndOfFile(fileHandle);
++    HANDLE mapHandle = CreateFileMappingA(fileHandle, nullptr, PAGE_READWRITE,
++      DWORD(totalSize >> 32), DWORD(totalSize & 0xffffffffu), nullptr);
++    if (!mapHandle) {
++      CloseHandle(fileHandle);
++      Logger::err(str::format("Presenter: headless failed to map ", m_headlessPath));
++      return VK_ERROR_INITIALIZATION_FAILED;
++    }
++    void* map = MapViewOfFile(mapHandle, FILE_MAP_ALL_ACCESS, 0, 0, 0);
++    if (!map) {
++      CloseHandle(mapHandle);
++      CloseHandle(fileHandle);
++      Logger::err(str::format("Presenter: headless failed to view ", m_headlessPath));
++      return VK_ERROR_INITIALIZATION_FAILED;
++    }
++
++    m_headlessFileHandle = reinterpret_cast<void*>(fileHandle);
++    m_headlessMapHandle = reinterpret_cast<void*>(mapHandle);
++    m_headlessMap = map;
++    m_headlessMapSize = totalSize;
++    m_headlessDataOffset = dataOffset;
++    m_headlessWidth = width;
++    m_headlessHeight = height;
++    m_headlessSlotSize = slotSize;
++    m_headlessSeq = 0u;
++    m_headlessRingPtr = reinterpret_cast<uint8_t*>(map) + dataOffset;
++
++    auto* gh = reinterpret_cast<HeadlessRingHeader*>(map);
++    std::memset(gh, 0, sizeof(*gh));
++    gh->magic = kHeadlessMagic;
++    gh->version = kHeadlessVersion;
++    gh->slotCount = kHeadlessSlotCount;
++    gh->width = width;
++    gh->height = height;
++    gh->format = activeFmt;
++    gh->stride = (activeFmt == 1u) ? width : (width * 4u);
++    gh->slotSize = uint32_t(slotSize);
++    gh->dataOffset = uint32_t(dataOffset);
++
++    // Try importing the ring memory into Vulkan (zero CPU copy on the hot path).
++    if (canImport && (reinterpret_cast<uintptr_t>(m_headlessRingPtr) % uint64_t(hostAlign)) == 0u) {
++      VkMemoryHostPointerPropertiesEXT hpProps = { VK_STRUCTURE_TYPE_MEMORY_HOST_POINTER_PROPERTIES_EXT };
++      VkResult hvr = m_vkd->vkGetMemoryHostPointerPropertiesEXT(m_vkd->device(),
++        VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT, m_headlessRingPtr, &hpProps);
++      if (hvr == VK_SUCCESS && hpProps.memoryTypeBits != 0u) {
++        uint32_t typeIndex = ~0u;
++        const VkMemoryPropertyFlags want = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
++        for (uint32_t i = 0u; i < memProps.memoryTypeCount; i++) {
++          if ((hpProps.memoryTypeBits & (1u << i)) &&
++              (memProps.memoryTypes[i].propertyFlags & want) == want) {
++            typeIndex = i;
++            break;
++          }
++        }
++        if (typeIndex == ~0u) {
++          for (uint32_t i = 0u; i < memProps.memoryTypeCount; i++) {
++            if (hpProps.memoryTypeBits & (1u << i)) {
++              typeIndex = i;
++              break;
++            }
++          }
++        }
++        if (typeIndex != ~0u) {
++          VkImportMemoryHostPointerInfoEXT importInfo = { VK_STRUCTURE_TYPE_IMPORT_MEMORY_HOST_POINTER_INFO_EXT };
++          importInfo.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT;
++          importInfo.pHostPointer = m_headlessRingPtr;
++          VkMemoryAllocateInfo ma = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
++          ma.pNext = &importInfo;
++          ma.allocationSize = VkDeviceSize(kHeadlessSlotCount) * slotSize;
++          ma.memoryTypeIndex = typeIndex;
++          VkResult vr = m_vkd->vkAllocateMemory(m_vkd->device(), &ma, nullptr, &m_headlessImportMem);
++          bool ok = (vr == VK_SUCCESS);
++          if (ok) {
++            for (uint32_t i = 0u; i < kHeadlessSlotCount && ok; i++) {
++              VkExternalMemoryBufferCreateInfo extInfo = { VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO };
++              extInfo.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT;
++              VkBufferCreateInfo bi = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
++              bi.pNext = &extInfo;
++              bi.size = frameBytes;
++              bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
++              bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
++              vr = m_vkd->vkCreateBuffer(m_vkd->device(), &bi, nullptr, &m_headlessSlotBuf[i]);
++              if (vr != VK_SUCCESS) { ok = false; break; }
++              vr = m_vkd->vkBindBufferMemory(m_vkd->device(), m_headlessSlotBuf[i], m_headlessImportMem,
++                VkDeviceSize(i) * slotSize + kHeadlessSlotHeaderSize);
++              if (vr != VK_SUCCESS) { ok = false; break; }
++            }
++          }
++          if (ok) {
++            m_headlessImported = true;
++            Logger::info("Presenter: headless ring imported into Vulkan (VK_EXT_external_memory_host)");
++          } else {
++            for (uint32_t i = 0u; i < kHeadlessSlotCount; i++) {
++              if (m_headlessSlotBuf[i]) {
++                m_vkd->vkDestroyBuffer(m_vkd->device(), m_headlessSlotBuf[i], nullptr);
++                m_headlessSlotBuf[i] = VK_NULL_HANDLE;
++              }
++            }
++            if (m_headlessImportMem) {
++              m_vkd->vkFreeMemory(m_vkd->device(), m_headlessImportMem, nullptr);
++              m_headlessImportMem = VK_NULL_HANDLE;
++            }
++            Logger::info("Presenter: headless host import failed, using staging copy");
++          }
++        }
++      }
++    }
++
++    if (!m_headlessImported) {
++      // Fallback: host-visible staging buffer, copied into the ring on the CPU.
++      VkBufferCreateInfo bufferInfo = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
++      bufferInfo.size = VkDeviceSize(frameBytes);
++      bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
++      bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
++      VkResult vr = m_vkd->vkCreateBuffer(m_vkd->device(), &bufferInfo, nullptr, &m_headlessStage);
++      if (vr != VK_SUCCESS) {
++        Logger::err(str::format("Presenter: headless failed to create staging buffer: ", vr));
++        destroyHeadlessResources();
++        return vr;
++      }
++      VkMemoryRequirements req = { };
++      m_vkd->vkGetBufferMemoryRequirements(m_vkd->device(), m_headlessStage, &req);
++      uint32_t memoryType = ~0u;
++      const VkMemoryPropertyFlags want = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
++      for (uint32_t i = 0; i < memProps.memoryTypeCount; i++) {
++        if ((req.memoryTypeBits & (1u << i)) &&
++            (memProps.memoryTypes[i].propertyFlags & want) == want) {
++          memoryType = i;
++          break;
++        }
++      }
++      if (memoryType == ~0u) {
++        Logger::err("Presenter: headless no host-visible memory type");
++        destroyHeadlessResources();
++        return VK_ERROR_OUT_OF_DEVICE_MEMORY;
++      }
++      VkMemoryAllocateInfo allocInfo = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
++      allocInfo.allocationSize = req.size;
++      allocInfo.memoryTypeIndex = memoryType;
++      vr = m_vkd->vkAllocateMemory(m_vkd->device(), &allocInfo, nullptr, &m_headlessStageMem);
++      if (vr != VK_SUCCESS) {
++        Logger::err(str::format("Presenter: headless failed to allocate staging memory: ", vr));
++        destroyHeadlessResources();
++        return vr;
++      }
++      vr = m_vkd->vkBindBufferMemory(m_vkd->device(), m_headlessStage, m_headlessStageMem, 0);
++      if (vr != VK_SUCCESS) {
++        Logger::err(str::format("Presenter: headless failed to bind staging memory: ", vr));
++        destroyHeadlessResources();
++        return vr;
++      }
++      vr = m_vkd->vkMapMemory(m_vkd->device(), m_headlessStageMem, 0, VK_WHOLE_SIZE, 0, &m_headlessStagePtr);
++      if (vr != VK_SUCCESS) {
++        Logger::err(str::format("Presenter: headless failed to map staging memory: ", vr));
++        destroyHeadlessResources();
++        return vr;
++      }
++    }
++
++    VkCommandPoolCreateInfo poolInfo = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
++    poolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
++    poolInfo.queueFamilyIndex = gfxFamily;
++    VkResult vr = m_vkd->vkCreateCommandPool(m_vkd->device(), &poolInfo, nullptr, &m_headlessPool);
++    if (vr != VK_SUCCESS) {
++      Logger::err(str::format("Presenter: headless failed to create command pool: ", vr));
++      destroyHeadlessResources();
++      return vr;
++    }
++
++    VkCommandBuffer gfxFlat[9] = { };
++    VkCommandBufferAllocateInfo cmdInfo = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
++    cmdInfo.commandPool = m_headlessPool;
++    cmdInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
++    cmdInfo.commandBufferCount = 9u;
++    vr = m_vkd->vkAllocateCommandBuffers(m_vkd->device(), &cmdInfo, gfxFlat);
++    if (vr != VK_SUCCESS) {
++      Logger::err(str::format("Presenter: headless failed to allocate command buffers: ", vr));
++      destroyHeadlessResources();
++      return vr;
++    }
++    for (uint32_t img = 0u; img < 3u; img++)
++      for (uint32_t s = 0u; s < 3u; s++)
++        m_headlessGfxCmd[img][s] = gfxFlat[img * 3u + s];
++
++    if (activeFmt == 1u && m_headlessUseTransfer) {
++      VkCommandPoolCreateInfo xpoolInfo = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
++      xpoolInfo.queueFamilyIndex = xferFamily;
++      if (m_vkd->vkCreateCommandPool(m_vkd->device(), &xpoolInfo, nullptr, &m_headlessXferPool) == VK_SUCCESS) {
++        VkCommandBufferAllocateInfo xcmdInfo = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
++        xcmdInfo.commandPool = m_headlessXferPool;
++        xcmdInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
++        xcmdInfo.commandBufferCount = kHeadlessSlotCount;
++        if (m_vkd->vkAllocateCommandBuffers(m_vkd->device(), &xcmdInfo, m_headlessXferCmd) == VK_SUCCESS) {
++          for (uint32_t i = 0u; i < kHeadlessSlotCount; i++) {
++            VkSemaphoreCreateInfo si = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
++            if (m_vkd->vkCreateSemaphore(m_vkd->device(), &si, nullptr, &m_headlessSem[i]) != VK_SUCCESS) {
++              m_headlessUseTransfer = false;
++              break;
++            }
++          }
++        } else {
++          m_headlessUseTransfer = false;
++        }
++      } else {
++        m_headlessUseTransfer = false;
++      }
++    } else {
++      m_headlessUseTransfer = false;
++    }
++
++    for (uint32_t i = 0u; i < kHeadlessSlotCount; i++) {
++      VkFenceCreateInfo fenceInfo = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
++      vr = m_vkd->vkCreateFence(m_vkd->device(), &fenceInfo, nullptr, &m_headlessFence[i]);
++      if (vr != VK_SUCCESS) {
++        Logger::err(str::format("Presenter: headless failed to create fence: ", vr));
++        destroyHeadlessResources();
++        return vr;
++      }
++    }
++
++    // Pre-record all Graphics and Transfer command buffers once per [imgIdx][slot].
++    for (uint32_t img = 0u; img < 3u; img++) {
++      VkImage vkImage = m_images[img]->handle();
++      for (uint32_t s = 0u; s < kHeadlessSlotCount; s++) {
++        VkCommandBuffer cmd = m_headlessGfxCmd[img][s];
++        VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
++        m_vkd->vkBeginCommandBuffer(cmd, &bi);
++
++        VkImageMemoryBarrier barrier = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
++        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++        barrier.image = vkImage;
++        barrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u };
++
++        VkBuffer dst = m_headlessImported ? m_headlessSlotBuf[s] : m_headlessStage;
++
++        if (activeFmt == 1u) {
++          barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
++          barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
++          barrier.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
++          barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
++          m_vkd->vkCmdPipelineBarrier(cmd,
++            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
++            VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
++            0, 0, nullptr, 0, nullptr, 1, &barrier);
++
++          uint32_t dims[2] = { width, height };
++          m_vkd->vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, m_headlessPipeline);
++          m_vkd->vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, m_headlessPipeLayout,
++            0u, 1u, &m_headlessDescSet[img][s], 0u, nullptr);
++          m_vkd->vkCmdPushConstants(cmd, m_headlessPipeLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0u, 8u, dims);
++          m_vkd->vkCmdDispatch(cmd, (width / 4u + 15u) / 16u, (height / 2u + 7u) / 8u, 1u);
++
++          barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
++          barrier.dstAccessMask = 0;
++          barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
++          barrier.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
++          m_vkd->vkCmdPipelineBarrier(cmd,
++            VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
++            VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
++            0, 0, nullptr, 0, nullptr, 1, &barrier);
++
++          if (!m_headlessUseTransfer) {
++            VkBufferMemoryBarrier bb = { VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER };
++            bb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
++            bb.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
++            bb.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++            bb.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++            bb.buffer = m_headlessNv12Buf[s];
++            bb.offset = 0u;
++            bb.size = frameBytes;
++            m_vkd->vkCmdPipelineBarrier(cmd,
++              VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
++              0, 0, nullptr, 1, &bb, 0, nullptr);
++
++            VkBufferCopy copy = { 0u, 0u, frameBytes };
++            m_vkd->vkCmdCopyBuffer(cmd, m_headlessNv12Buf[s], dst, 1u, &copy);
++          }
++        } else {
++          barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
++          barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
++          barrier.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
++          barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
++          m_vkd->vkCmdPipelineBarrier(cmd,
++            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
++            VK_PIPELINE_STAGE_TRANSFER_BIT,
++            0, 0, nullptr, 0, nullptr, 1, &barrier);
++
++          VkBufferImageCopy region = { };
++          region.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0u, 0u, 1u };
++          region.imageExtent = { width, height, 1u };
++          m_vkd->vkCmdCopyImageToBuffer(cmd, vkImage,
++            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, 1u, &region);
++
++          barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
++          barrier.dstAccessMask = 0;
++          barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
++          barrier.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
++          m_vkd->vkCmdPipelineBarrier(cmd,
++            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
++            0, 0, nullptr, 0, nullptr, 1, &barrier);
++        }
++
++        m_vkd->vkEndCommandBuffer(cmd);
++      }
++    }
++
++    if (activeFmt == 1u && m_headlessUseTransfer) {
++      for (uint32_t s = 0u; s < kHeadlessSlotCount; s++) {
++        VkBuffer dst = m_headlessImported ? m_headlessSlotBuf[s] : m_headlessStage;
++        VkCommandBuffer xcmd = m_headlessXferCmd[s];
++        VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
++        m_vkd->vkBeginCommandBuffer(xcmd, &bi);
++        VkBufferCopy copy = { 0u, 0u, frameBytes };
++        m_vkd->vkCmdCopyBuffer(xcmd, m_headlessNv12Buf[s], dst, 1u, &copy);
++        m_vkd->vkEndCommandBuffer(xcmd);
++      }
++    }
++
++    __atomic_store_n(&gh->published, 0ull, __ATOMIC_RELEASE);
++
++    Logger::info(str::format("Presenter: headless swapchain ", width, "x", height,
++      " (", m_images.size(), " images, ", slotSize, " bytes/slot, fmt=",
++      activeFmt == 1u ? "nv12" : "rgba", ", transfer=", m_headlessUseTransfer ? "1" : "0",
++      ", imported=", m_headlessImported ? "1" : "0", ")"));
++    return VK_SUCCESS;
++  }
++
++
++  void Presenter::finishHeadlessSlot(uint32_t slot) {
++    if (slot >= kHeadlessSlotCount)
++      return;
++
++    auto* sh = reinterpret_cast<HeadlessSlotHeader*>(
++      reinterpret_cast<uint8_t*>(m_headlessRingPtr) + size_t(slot) * m_headlessSlotSize);
++    uint32_t serial = m_headlessPendingSerial[slot];
++
++    if (!m_headlessImported && m_headlessStagePtr) {
++      uint8_t* dst = reinterpret_cast<uint8_t*>(sh) + kHeadlessSlotHeaderSize;
++      std::memcpy(dst, m_headlessStagePtr, m_headlessFrameBytes);
++    }
++
++    __atomic_store_n(&sh->state, serial << 1, __ATOMIC_RELEASE);
++    uint64_t pub = (uint64_t(serial) << 2) | uint64_t(slot);
++    auto* gh = reinterpret_cast<HeadlessRingHeader*>(m_headlessMap);
++    __atomic_store_n(&gh->published, pub, __ATOMIC_RELEASE);
++    m_headlessPending[slot] = false;
++  }
++
++
++  VkResult Presenter::presentHeadless(uint64_t frameId, const Rc<DxvkLatencyTracker>& tracker) {
++    if (m_images.empty() || !m_headlessMap ||
++        (!m_headlessImported && (!m_headlessStage || !m_headlessStagePtr))) {
++      m_presentPending = false;
++      m_surfaceCond.notify_one();
++      return VK_ERROR_OUT_OF_DATE_KHR;
++    }
++
++    // Publish any slots whose GPU copy already finished.
++    for (uint32_t i = 0u; i < kHeadlessSlotCount; i++) {
++      if (m_headlessPending[i] &&
++          m_vkd->vkGetFenceStatus(m_vkd->device(), m_headlessFence[i]) == VK_SUCCESS)
++        finishHeadlessSlot(i);
++    }
++
++    uint32_t seq = ++m_headlessSeq;
++    uint32_t slot = (seq - 1u) % kHeadlessSlotCount;
++
++    if (m_headlessPending[slot]) {
++      VkResult wr = m_vkd->vkWaitForFences(m_vkd->device(), 1, &m_headlessFence[slot], VK_TRUE, ~0ull);
++      if (wr == VK_SUCCESS) {
++        finishHeadlessSlot(slot);
++      } else {
++        m_presentPending = false;
++        m_surfaceCond.notify_one();
++        return VK_ERROR_OUT_OF_DATE_KHR;
++      }
++    }
++
++    auto* sh = reinterpret_cast<HeadlessSlotHeader*>(
++      reinterpret_cast<uint8_t*>(m_headlessRingPtr) + size_t(slot) * m_headlessSlotSize);
++    sh->magic = kHeadlessMagic;
++    sh->width = m_headlessWidth;
++    sh->height = m_headlessHeight;
++    sh->format = m_headlessFormat;
++    sh->stride = (m_headlessFormat == 1u) ? m_headlessWidth : (m_headlessWidth * 4u);
++    __atomic_store_n(&sh->state, (seq << 1) | 1u, __ATOMIC_RELEASE);
++
++    m_vkd->vkResetFences(m_vkd->device(), 1, &m_headlessFence[slot]);
++
++    VkResult vr = VK_SUCCESS;
++    if (m_headlessFormat == 1u && m_headlessUseTransfer) {
++      VkSubmitInfo gfxSubmit = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
++      gfxSubmit.commandBufferCount = 1u;
++      gfxSubmit.pCommandBuffers = &m_headlessGfxCmd[m_imageIndex][slot];
++      gfxSubmit.signalSemaphoreCount = 1u;
++      gfxSubmit.pSignalSemaphores = &m_headlessSem[slot];
++      vr = m_vkd->vkQueueSubmit(m_device->queues().graphics.queueHandle, 1u, &gfxSubmit, VK_NULL_HANDLE);
++      if (vr == VK_SUCCESS) {
++        VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
++        VkSubmitInfo xferSubmit = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
++        xferSubmit.waitSemaphoreCount = 1u;
++        xferSubmit.pWaitSemaphores = &m_headlessSem[slot];
++        xferSubmit.pWaitDstStageMask = &waitStage;
++        xferSubmit.commandBufferCount = 1u;
++        xferSubmit.pCommandBuffers = &m_headlessXferCmd[slot];
++        vr = m_vkd->vkQueueSubmit(m_device->queues().transfer.queueHandle, 1u, &xferSubmit, m_headlessFence[slot]);
++      }
++    } else {
++      VkSubmitInfo gfxSubmit = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
++      gfxSubmit.commandBufferCount = 1u;
++      gfxSubmit.pCommandBuffers = &m_headlessGfxCmd[m_imageIndex][slot];
++      vr = m_vkd->vkQueueSubmit(m_device->queues().graphics.queueHandle, 1u, &gfxSubmit, m_headlessFence[slot]);
++    }
++
++    if (vr == VK_SUCCESS) {
++      m_headlessPending[slot] = true;
++      m_headlessPendingSerial[slot] = seq;
++      m_headlessFrames += 1u;
++      auto now = std::chrono::steady_clock::now();
++      if (m_headlessFrames == 1u) {
++        m_headlessLogT = now;
++        Logger::info(str::format("Presenter: headless first frame written (", m_headlessWidth, "x", m_headlessHeight,
++          ", fmt=", m_headlessFormat == 1u ? "nv12" : "rgba", ")"));
++      } else if ((m_headlessFrames % 300u) == 0u) {
++        double dt = std::chrono::duration<double>(now - m_headlessLogT).count();
++        if (dt > 0.0)
++          Logger::info(str::format("Presenter: headless ", m_headlessFrames, " frames, ", double(m_headlessFrames) / dt, " fps"));
++      }
++    } else {
++      Logger::err(str::format("Presenter: headless capture failed: ", vr));
++    }
++
++    // Emulate vsync pacing when the app asks for sync interval 1.
++    // DXVK_HEADLESS_HZ sets the pacing rate (0 = no pacing, default 144).
++    if (m_preferredSyncInterval != 0u) {
++      static const int headlessHz = [] {
++        std::string v = env::getEnvVar("DXVK_HEADLESS_HZ");
++        return v.empty() ? 144 : std::atoi(v.c_str());
++      }();
++      if (headlessHz > 0) {
++        auto now = std::chrono::steady_clock::now();
++        if (m_headlessNextFrame.time_since_epoch().count() == 0 || m_headlessNextFrame + std::chrono::milliseconds(100) < now)
++          m_headlessNextFrame = now;
++        m_headlessNextFrame += std::chrono::nanoseconds(1000000000LL / headlessHz);
++        if (m_headlessNextFrame > now)
++          std::this_thread::sleep_until(m_headlessNextFrame);
++      }
++    }
++
++    m_presentPending = false;
++    m_surfaceCond.notify_one();
++    return vr == VK_SUCCESS ? VK_SUCCESS : VK_ERROR_OUT_OF_DATE_KHR;
++  }
++
++
++  void Presenter::destroyHeadlessResources() {
++    m_device->waitForIdle();
++
++    m_images.clear();
++
++    for (uint32_t i = 0u; i < kHeadlessSlotCount; i++) {
++      if (m_headlessSlotBuf[i]) {
++        m_vkd->vkDestroyBuffer(m_vkd->device(), m_headlessSlotBuf[i], nullptr);
++        m_headlessSlotBuf[i] = VK_NULL_HANDLE;
++      }
++      if (m_headlessFence[i]) {
++        m_vkd->vkDestroyFence(m_vkd->device(), m_headlessFence[i], nullptr);
++        m_headlessFence[i] = VK_NULL_HANDLE;
++      }
++      if (m_headlessSem[i]) {
++        m_vkd->vkDestroySemaphore(m_vkd->device(), m_headlessSem[i], nullptr);
++        m_headlessSem[i] = VK_NULL_HANDLE;
++      }
++      if (m_headlessNv12Buf[i]) {
++        m_vkd->vkDestroyBuffer(m_vkd->device(), m_headlessNv12Buf[i], nullptr);
++        m_headlessNv12Buf[i] = VK_NULL_HANDLE;
++      }
++      if (m_headlessImgView[i]) {
++        m_vkd->vkDestroyImageView(m_vkd->device(), m_headlessImgView[i], nullptr);
++        m_headlessImgView[i] = VK_NULL_HANDLE;
++      }
++      m_headlessXferCmd[i] = VK_NULL_HANDLE;
++      for (uint32_t j = 0u; j < 3u; j++) {
++        m_headlessGfxCmd[j][i] = VK_NULL_HANDLE;
++        m_headlessDescSet[j][i] = VK_NULL_HANDLE;
++      }
++      m_headlessPending[i] = false;
++      m_headlessPendingSerial[i] = 0u;
++    }
++
++    if (m_headlessDescPool) {
++      m_vkd->vkDestroyDescriptorPool(m_vkd->device(), m_headlessDescPool, nullptr);
++      m_headlessDescPool = VK_NULL_HANDLE;
++    }
++    if (m_headlessPipeline) {
++      m_vkd->vkDestroyPipeline(m_vkd->device(), m_headlessPipeline, nullptr);
++      m_headlessPipeline = VK_NULL_HANDLE;
++    }
++    if (m_headlessPipeLayout) {
++      m_vkd->vkDestroyPipelineLayout(m_vkd->device(), m_headlessPipeLayout, nullptr);
++      m_headlessPipeLayout = VK_NULL_HANDLE;
++    }
++    if (m_headlessDescLayout) {
++      m_vkd->vkDestroyDescriptorSetLayout(m_vkd->device(), m_headlessDescLayout, nullptr);
++      m_headlessDescLayout = VK_NULL_HANDLE;
++    }
++    if (m_headlessShader) {
++      m_vkd->vkDestroyShaderModule(m_vkd->device(), m_headlessShader, nullptr);
++      m_headlessShader = VK_NULL_HANDLE;
++    }
++    if (m_headlessNv12Mem) {
++      m_vkd->vkFreeMemory(m_vkd->device(), m_headlessNv12Mem, nullptr);
++      m_headlessNv12Mem = VK_NULL_HANDLE;
++    }
++    if (m_headlessXferPool) {
++      m_vkd->vkDestroyCommandPool(m_vkd->device(), m_headlessXferPool, nullptr);
++      m_headlessXferPool = VK_NULL_HANDLE;
++    }
++    if (m_headlessPool) {
++      m_vkd->vkDestroyCommandPool(m_vkd->device(), m_headlessPool, nullptr);
++      m_headlessPool = VK_NULL_HANDLE;
++    }
++    if (m_headlessImportMem) {
++      m_vkd->vkFreeMemory(m_vkd->device(), m_headlessImportMem, nullptr);
++      m_headlessImportMem = VK_NULL_HANDLE;
++    }
++    if (m_headlessStage) {
++      m_vkd->vkDestroyBuffer(m_vkd->device(), m_headlessStage, nullptr);
++      m_headlessStage = VK_NULL_HANDLE;
++    }
++    if (m_headlessStageMem) {
++      m_vkd->vkFreeMemory(m_vkd->device(), m_headlessStageMem, nullptr);
++      m_headlessStageMem = VK_NULL_HANDLE;
++      m_headlessStagePtr = nullptr;
++    }
++    if (m_headlessMap) {
++      UnmapViewOfFile(m_headlessMap);
++      m_headlessMap = nullptr;
++    }
++    if (m_headlessMapHandle) {
++      CloseHandle(reinterpret_cast<HANDLE>(m_headlessMapHandle));
++      m_headlessMapHandle = nullptr;
++    }
++    if (m_headlessFileHandle) {
++      CloseHandle(reinterpret_cast<HANDLE>(m_headlessFileHandle));
++      m_headlessFileHandle = nullptr;
++    }
++    m_headlessRingPtr = nullptr;
++    m_headlessMapSize = 0u;
++    m_headlessFormat = 0u;
++    m_headlessFrameBytes = 0u;
++    m_headlessUseTransfer = false;
++    m_headlessImported = false;
++  }
++
++
+   VkResult Presenter::softError(
+           VkResult                  vr) {
+     // Don't return these as an error state to the caller. The app can't
+diff --git a/src/dxvk/dxvk_presenter.h b/src/dxvk/dxvk_presenter.h
+index 8e403b2..2ae9d0f 100644
+--- a/src/dxvk/dxvk_presenter.h
++++ b/src/dxvk/dxvk_presenter.h
+@@ -1,8 +1,11 @@
+ #pragma once
+ 
++#include <chrono>
++#include <cstdio>
+ #include <functional>
+ #include <optional>
+ #include <queue>
++#include <string>
+ #include <vector>
+ 
+ #include "../util/log/log.h"
+@@ -275,6 +278,50 @@ namespace dxvk {
+     VkSurfaceKHR                m_surface     = VK_NULL_HANDLE;
+     VkSwapchainKHR              m_swapchain   = VK_NULL_HANDLE;
+ 
++    // Headless mode (DXVK_HEADLESS=1): render to offscreen images and
++    // export each presented frame to a shared-memory ring (3 slots, seqlock).
++    bool                        m_headless = false;
++    std::string                 m_headlessPath;
++    void*                       m_headlessFileHandle = nullptr;
++    void*                       m_headlessMapHandle = nullptr;
++    void*                       m_headlessMap = nullptr;
++    void*                       m_headlessRingPtr = nullptr;
++    uint64_t                    m_headlessMapSize = 0u;
++    uint64_t                    m_headlessDataOffset = 4096u;
++    uint32_t                    m_headlessWidth = 0u;
++    uint32_t                    m_headlessHeight = 0u;
++    uint32_t                    m_headlessSeq = 0u;
++    uint64_t                    m_headlessSlotSize = 0u;
++    uint32_t                    m_headlessFrames = 0u;
++    uint32_t                    m_headlessFormat = 0u; // 0 = RGBA8, 1 = NV12
++    uint64_t                    m_headlessFrameBytes = 0u;
++    bool                        m_headlessImported = false;
++    bool                        m_headlessUseTransfer = false;
++    VkDeviceMemory              m_headlessImportMem = VK_NULL_HANDLE;
++    VkBuffer                    m_headlessSlotBuf[3] = { VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE };
++    bool                        m_headlessPending[3] = { false, false, false };
++    uint32_t                    m_headlessPendingSerial[3] = { 0u, 0u, 0u };
++    VkBuffer                    m_headlessStage = VK_NULL_HANDLE;
++    VkDeviceMemory              m_headlessStageMem = VK_NULL_HANDLE;
++    void*                       m_headlessStagePtr = nullptr;
++    VkShaderModule              m_headlessShader = VK_NULL_HANDLE;
++    VkDescriptorSetLayout       m_headlessDescLayout = VK_NULL_HANDLE;
++    VkPipelineLayout            m_headlessPipeLayout = VK_NULL_HANDLE;
++    VkPipeline                  m_headlessPipeline = VK_NULL_HANDLE;
++    VkDescriptorPool            m_headlessDescPool = VK_NULL_HANDLE;
++    VkImageView                 m_headlessImgView[3] = { VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE };
++    VkDescriptorSet             m_headlessDescSet[3][3] = { };
++    VkBuffer                    m_headlessNv12Buf[3] = { VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE };
++    VkDeviceMemory              m_headlessNv12Mem = VK_NULL_HANDLE;
++    VkCommandPool               m_headlessPool = VK_NULL_HANDLE;
++    VkCommandPool               m_headlessXferPool = VK_NULL_HANDLE;
++    VkCommandBuffer             m_headlessGfxCmd[3][3] = { };
++    VkCommandBuffer             m_headlessXferCmd[3] = { VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE };
++    VkSemaphore                 m_headlessSem[3] = { VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE };
++    VkFence                     m_headlessFence[3] = { VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE };
++    std::chrono::steady_clock::time_point m_headlessNextFrame = {};
++    std::chrono::steady_clock::time_point m_headlessLogT = {};
++
+     VkFullScreenExclusiveEXT    m_fullscreenMode = VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT;
+ 
+     std::vector<Rc<DxvkImage>>  m_images;
+@@ -328,6 +375,12 @@ namespace dxvk {
+ 
+     VkResult createSwapChain();
+ 
++    VkResult createHeadlessSwapChain();
++
++    VkResult presentHeadless(
++            uint64_t                frameId,
++      const Rc<DxvkLatencyTracker>& tracker);
++
+     VkResult getSupportedFormats(
+             std::vector<VkSurfaceFormatKHR>& formats) const;
+     
+@@ -372,6 +425,10 @@ namespace dxvk {
+ 
+     void destroySwapchain();
+ 
++    void destroyHeadlessResources();
++
++    void finishHeadlessSlot(uint32_t slot);
++
+     void destroySurface();
+ 
+     void destroyLatencySemaphore();
+diff --git a/src/dxvk/meson.build b/src/dxvk/meson.build
+index f58db33..491964c 100644
+--- a/src/dxvk/meson.build
++++ b/src/dxvk/meson.build
+@@ -22,6 +22,7 @@ dxvk_shaders = files([
+   'shaders/dxvk_clear_image3d_f.comp',
+ 
+   'shaders/dxvk_copy_buffer_image.comp',
++  'shaders/dxvk_headless_nv12.comp',
+   'shaders/dxvk_copy_color_1d.frag',
+   'shaders/dxvk_copy_color_2d.frag',
+   'shaders/dxvk_copy_color_ms.frag',
+diff --git a/src/dxvk/shaders/dxvk_headless_nv12.comp b/src/dxvk/shaders/dxvk_headless_nv12.comp
+new file mode 100644
+index 0000000..1e94c97
+--- /dev/null
++++ b/src/dxvk/shaders/dxvk_headless_nv12.comp
+@@ -0,0 +1,59 @@
++#version 450
++
++layout(
++  local_size_x = 16,
++  local_size_y = 8,
++  local_size_z = 1) in;
++
++layout(binding = 0, rgba8) readonly uniform image2D u_src;
++layout(std430, binding = 1) writeonly buffer DstBuf { uint data[]; } u_dst;
++
++layout(push_constant) uniform Info {
++  uvec2 size;
++} u_info;
++
++uint pack_y(vec3 c0, vec3 c1, vec3 c2, vec3 c3) {
++  const vec3 ky = vec3(46.5594, 156.6288, 15.8118);
++  uint y0 = uint(clamp(round(16.0 + dot(c0, ky)), 16.0, 235.0));
++  uint y1 = uint(clamp(round(16.0 + dot(c1, ky)), 16.0, 235.0));
++  uint y2 = uint(clamp(round(16.0 + dot(c2, ky)), 16.0, 235.0));
++  uint y3 = uint(clamp(round(16.0 + dot(c3, ky)), 16.0, 235.0));
++  return y0 | (y1 << 8) | (y2 << 16) | (y3 << 24);
++}
++
++void main() {
++  uint gx = gl_GlobalInvocationID.x;
++  uint gy = gl_GlobalInvocationID.y;
++  uint x0 = gx * 4u;
++  uint y0 = gy * 2u;
++  if (x0 >= u_info.size.x || y0 >= u_info.size.y)
++    return;
++
++  vec3 p00 = imageLoad(u_src, ivec2(int(x0),      int(y0))).rgb;
++  vec3 p10 = imageLoad(u_src, ivec2(int(x0 + 1u), int(y0))).rgb;
++  vec3 p20 = imageLoad(u_src, ivec2(int(x0 + 2u), int(y0))).rgb;
++  vec3 p30 = imageLoad(u_src, ivec2(int(x0 + 3u), int(y0))).rgb;
++
++  vec3 p01 = imageLoad(u_src, ivec2(int(x0),      int(y0 + 1u))).rgb;
++  vec3 p11 = imageLoad(u_src, ivec2(int(x0 + 1u), int(y0 + 1u))).rgb;
++  vec3 p21 = imageLoad(u_src, ivec2(int(x0 + 2u), int(y0 + 1u))).rgb;
++  vec3 p31 = imageLoad(u_src, ivec2(int(x0 + 3u), int(y0 + 1u))).rgb;
++
++  uint stride_u32 = u_info.size.x >> 2;
++  u_dst.data[y0 * stride_u32 + gx] = pack_y(p00, p10, p20, p30);
++  u_dst.data[(y0 + 1u) * stride_u32 + gx] = pack_y(p01, p11, p21, p31);
++
++  vec3 q0 = 0.25 * (p00 + p10 + p01 + p11);
++  vec3 q1 = 0.25 * (p20 + p30 + p21 + p31);
++
++  const vec3 ku = vec3(-25.6641, -86.3359, 112.0);
++  const vec3 kv = vec3(112.0, -101.7303, -10.2697);
++
++  uint u0 = uint(clamp(round(128.0 + dot(q0, ku)), 16.0, 240.0));
++  uint v0 = uint(clamp(round(128.0 + dot(q0, kv)), 16.0, 240.0));
++  uint u1 = uint(clamp(round(128.0 + dot(q1, ku)), 16.0, 240.0));
++  uint v1 = uint(clamp(round(128.0 + dot(q1, kv)), 16.0, 240.0));
++
++  uint uv_base = (u_info.size.x * u_info.size.y) >> 2;
++  u_dst.data[uv_base + gy * stride_u32 + gx] = u0 | (v0 << 8) | (u1 << 16) | (v1 << 24);
++}
+diff --git a/src/util/util_misc.h b/src/util/util_misc.h
+index 12ee999..6f9b663 100644
+--- a/src/util/util_misc.h
++++ b/src/util/util_misc.h
+@@ -21,6 +21,9 @@ namespace dxvk {
+    */
+   inline auto computeRefreshPeriod(uint64_t numerator, uint64_t denominator) {
+     using unit = std::chrono::nanoseconds;
++    // Headless displays may report a zero refresh rate; fall back to 60 Hz.
++    if (numerator == 0 || denominator == 0)
++      return unit(16666666);
+     unit::rep ns = unit::rep(unit::period::den * denominator)
+                  / unit::rep(unit::period::num * numerator);
+     return unit(ns);
+@@ -40,6 +43,8 @@ namespace dxvk {
+       return 0;
+ 
+     auto duration = std::chrono::duration_cast<Duration>(t1 - t0);
++    if (refreshPeriod.count() == 0)
++      return 0;
+     return duration.count() / refreshPeriod.count();
+   }
+ 
+diff --git a/src/vulkan/vulkan_loader.h b/src/vulkan/vulkan_loader.h
+index b1b3adb..6598abf 100644
+--- a/src/vulkan/vulkan_loader.h
++++ b/src/vulkan/vulkan_loader.h
+@@ -193,6 +193,7 @@ namespace dxvk::vk {
+     VULKAN_FN(vkFlushMappedMemoryRanges);
+     VULKAN_FN(vkInvalidateMappedMemoryRanges);
+     VULKAN_FN(vkGetDeviceMemoryCommitment);
++    VULKAN_FN(vkGetMemoryHostPointerPropertiesEXT);
+     VULKAN_FN(vkBindBufferMemory);
+     VULKAN_FN(vkBindImageMemory);
+     VULKAN_FN(vkGetBufferMemoryRequirements);
