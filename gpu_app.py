@@ -20,7 +20,7 @@ import modal
 ROOT = Path(__file__).resolve().parent
 
 APP_NAME = os.environ.get("MODAL_GPU_APP_NAME", "modal-cloud-gaming-gpu")
-VOLUME_NAME = os.environ.get("MODAL_VOLUME_NAME", "cloud-gaming-state")
+VOLUME_NAME = os.environ.get("MODAL_VOLUME_NAME", "cloud-gaming-data")
 SECRET_NAME = os.environ.get("MODAL_SECRET_NAME", "cloud-gaming-auth")
 DICT_NAME = os.environ.get("MODAL_DICT_NAME", "cloud-gaming-state")
 MODAL_GPU = os.environ.get("MODAL_GPU", "A10")
@@ -28,6 +28,10 @@ _raw_region = os.environ.get("MODAL_REGION", "eu").strip().lower()
 MODAL_REGION = None if _raw_region in ("", "any", "auto") else _raw_region
 
 app = modal.App(APP_NAME)
+if modal.is_local():
+    # New Volumes are v2 (faster commits, writes only changed blocks, no file limit).
+    # An existing Volume is kept as it is (v1 Volumes still work).
+    modal.Volume.objects.create(VOLUME_NAME, version=2, allow_existing=True)
 vol = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
 state_dict = modal.Dict.from_name(DICT_NAME, create_if_missing=True)
 auth_secret = modal.Secret.from_name(SECRET_NAME)

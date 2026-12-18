@@ -38,7 +38,7 @@ All prompts can be passed as flags (`uv run setup.py --help`):
 |---|---|---|
 | `--gpu` | `A10` | `A10` (recommended), `T4` (cheapest), `L4`, `L40S`, `RTX-PRO-6000` |
 | `--region` | `eu` | Broad regions (`eu`, `us`, `ap`, `any`) avoid higher pricing |
-| `--volume` | `cloud-gaming-state` | Modal Volume for Steam + games |
+| `--volume` | `cloud-gaming-data` | Modal Volume for Steam + games (new ones are Volumes v2) |
 | `--ssh-key` | auto-detect | Path to a public key, or `none` |
 | `--no-build` | | Deploy the dashboard only |
 

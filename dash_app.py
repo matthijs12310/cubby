@@ -86,7 +86,7 @@ def build_gpu(
     gpu_app_name: str = GPU_APP_NAME,
     gpu: str = MODAL_GPU,
     region: str = "eu",
-    volume_name: str = "cloud-gaming-state",
+    volume_name: str = "cloud-gaming-data",
     secret_name: str = SECRET_NAME,
     dict_name: str = DICT_NAME,
 ):

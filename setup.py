@@ -335,7 +335,7 @@ def main() -> None:
     ap.add_argument("--gpu-app", default=None, help="GPU app name (default: <app>-gpu)")
     ap.add_argument("--gpu", default=None, help=f"GPU type ({', '.join(VALID_GPUS)}; default: A10)")
     ap.add_argument("--region", default=None, help="Broad region (eu, us, ap, any; default: eu)")
-    ap.add_argument("--volume", default=None, help="Modal Volume name (default: cloud-gaming-state)")
+    ap.add_argument("--volume", default=None, help="Modal Volume name (default: cloud-gaming-data)")
     ap.add_argument("--secret", default=None, help="Dashboard auth secret name (default: cloud-gaming-auth)")
     ap.add_argument("--builder-secret", default=None, help="Cloud builder secret name (default: cloud-gaming-builder)")
     ap.add_argument("--dict", dest="dict_name", default=None, help="Modal Dict name (default: cloud-gaming-state)")
@@ -356,7 +356,7 @@ def main() -> None:
     gpu_app_name = args.gpu_app or os.environ.get("MODAL_GPU_APP_NAME") or f"{app_name}-gpu"
     gpu = ask_gpu(args.gpu or os.environ.get("MODAL_GPU"))
     region = ask("Region", "eu", args.region or os.environ.get("MODAL_REGION"), hint="eu · us · ap · any")
-    volume_name = ask("Volume", "cloud-gaming-state", args.volume or os.environ.get("MODAL_VOLUME_NAME"))
+    volume_name = ask("Volume", "cloud-gaming-data", args.volume or os.environ.get("MODAL_VOLUME_NAME"))
     secret_name = args.secret or os.environ.get("MODAL_SECRET_NAME") or "cloud-gaming-auth"
     builder_secret_name = args.builder_secret or os.environ.get("MODAL_BUILDER_SECRET_NAME") or "cloud-gaming-builder"
     dict_name = args.dict_name or os.environ.get("MODAL_DICT_NAME") or "cloud-gaming-state"
