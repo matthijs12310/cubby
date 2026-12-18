@@ -187,7 +187,7 @@ def find_modal() -> list[str]:
     probe = subprocess.run([sys.executable, "-m", "modal", "--version"], capture_output=True, text=True)
     if probe.returncode == 0:
         return [sys.executable, "-m", "modal"]
-    fail("Modal CLI not found. Install it with: pip install modal")
+    fail("Modal not found. Install it with: python3 -m pip install modal")
     return []
 
 
@@ -196,7 +196,7 @@ def ensure_modal_auth(modal_cmd: list[str]) -> None:
         return
     print(f"  {dim('Not signed in. Starting modal setup...')}\n")
     if subprocess.run([*modal_cmd, "setup"]).returncode != 0:
-        fail("modal setup failed.")
+        fail("Modal sign-in failed. Try: python3 -m modal setup")
     print()
 
 
@@ -204,7 +204,7 @@ def read_modal_toml_token() -> tuple[str, str]:
     """Read active profile token_id/token_secret from ~/.modal.toml (zero user copy-paste)."""
     cfg_path = Path.home() / ".modal.toml"
     if not cfg_path.is_file():
-        fail("~/.modal.toml not found. Run `modal setup` first.")
+        fail("~/.modal.toml not found. Run `python3 -m modal setup` first.")
 
     want_profile = os.environ.get("MODAL_PROFILE", "").strip()
     data: dict = {}
