@@ -1,6 +1,12 @@
 # Modal Cloud Gaming
 
-Self-hosted cloud gaming on [Modal](https://modal.com): run Steam and Windows games (DX11/DXVK) on an on-demand cloud GPU and stream directly to your desktop browser or handheld (e.g. AYN Thor) with WebCodecs H.264, 48 kHz stereo audio, keyboard/mouse Game mode, and 125 Hz controller support with rumble.
+Cloud gaming on your own [Modal](https://modal.com) account: run Steam and Windows games (DX11/DXVK) on an on-demand cloud GPU and stream directly to your desktop browser or handheld (e.g. AYN Thor) with WebCodecs H.264, 48 kHz stereo audio, keyboard/mouse Game mode, and 125 Hz controller support with rumble.
+
+### What is Modal?
+
+[Modal](https://modal.com) is a serverless cloud platform for running code on CPUs and GPUs. You pay per second, only while a container runs — when you stop playing, the GPU shuts down and costs nothing.
+
+The free **Starter plan** includes **$30 of compute credit every month**. That is enough for many hours of A10 play to try it out. See [Modal pricing](https://modal.com/pricing).
 
 ## Quick Start
 

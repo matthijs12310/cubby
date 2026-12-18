@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-command setup for Modal Cloud Gaming (self-hosted on your own Modal account).
+"""One-command setup for Modal Cloud Gaming (deploys to your own Modal account).
 
 Deploys the fast dashboard app (~10 s), prints your live HTTPS URL immediately,
 and spawns the first-time GPU image build (~4-5 min) in Modal's cloud.
