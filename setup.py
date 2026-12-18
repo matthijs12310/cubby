@@ -344,7 +344,8 @@ def main() -> None:
     ap.add_argument("--no-build", action="store_true", help="Deploy dashboard only; skip spawning GPU image build")
     args = ap.parse_args()
 
-    print(f"\n  {green(LOGO)} {bold('Modal Cloud Gaming')}\n")
+    if not os.environ.get("MCG_BOOTSTRAPPED"):  # install.sh / install.ps1 already printed the header
+        print(f"\n  {green(LOGO)} {bold('Modal Cloud Gaming')}\n")
 
     modal_cmd = find_modal()
     ensure_modal_auth(modal_cmd)

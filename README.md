@@ -10,23 +10,21 @@ The free **Starter plan** includes **$30 of compute credit every month**. That i
 
 ## Quick Start
 
-Paste into a terminal. It installs [uv](https://docs.astral.sh/uv/) (which brings its own Python and Modal), signs you in to Modal, and deploys.
+Paste one line into a terminal. It checks what you have, offers to install what is missing ([git](https://git-scm.com), [uv](https://docs.astral.sh/uv/) — which brings its own Python and Modal), signs you in to Modal, and deploys.
 
-**Linux / macOS / WSL**
+**Linux / macOS / WSL / Cloud Shell**
 
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh && source $HOME/.local/bin/env
-git clone https://github.com/matthijs12310/modal-cloud-gaming.git && cd modal-cloud-gaming
-uv run setup.py
+bash <(curl -fsSL https://raw.githubusercontent.com/matthijs12310/modal-cloud-gaming/main/install.sh)
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"; $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
-git clone https://github.com/matthijs12310/modal-cloud-gaming.git; cd modal-cloud-gaming
-uv run setup.py
+irm https://raw.githubusercontent.com/matthijs12310/modal-cloud-gaming/main/install.ps1 | iex
 ```
+
+Already cloned? Run `bash install.sh` or `powershell -ExecutionPolicy Bypass -File install.ps1` in the folder.
 
 Setup takes about 15 seconds. The GPU image then builds in Modal's cloud (~5 min) — you can close your terminal and watch progress in the dashboard. After that, a GPU boots in ~15–20 s.
 
