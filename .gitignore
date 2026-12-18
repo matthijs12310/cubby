@@ -25,6 +25,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+uv.lock
 venv/
 
 # Private agent notes (contain local paths / personal data)

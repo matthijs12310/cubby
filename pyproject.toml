@@ -1,0 +1,9 @@
+[project]
+name = "modal-cloud-gaming"
+version = "0.1.0"
+description = "Cloud gaming on your own Modal account"
+requires-python = ">=3.11"
+dependencies = ["modal"]
+
+[tool.uv]
+package = false

@@ -10,12 +10,22 @@ The free **Starter plan** includes **$30 of compute credit every month**. That i
 
 ## Quick Start
 
+Paste into a terminal. It installs [uv](https://docs.astral.sh/uv/) (which brings its own Python and Modal), signs you in to Modal, and deploys.
+
+**Linux / macOS / WSL**
+
 ```bash
-git clone https://github.com/matthijs12310/modal-cloud-gaming.git
-cd modal-cloud-gaming
-python3 -m pip install modal
-python3 -m modal setup   # sign in to your own Modal account
-python3 setup.py         # pick passphrase, GPU, region → prints your dashboard URL
+curl -LsSf https://astral.sh/uv/install.sh | sh && source $HOME/.local/bin/env
+git clone https://github.com/matthijs12310/modal-cloud-gaming.git && cd modal-cloud-gaming
+uv run setup.py
+```
+
+**Windows (PowerShell)**
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"; $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
+git clone https://github.com/matthijs12310/modal-cloud-gaming.git; cd modal-cloud-gaming
+uv run setup.py
 ```
 
 Setup takes about 15 seconds. The GPU image then builds in Modal's cloud (~5 min) — you can close your terminal and watch progress in the dashboard. After that, a GPU boots in ~15–20 s.
@@ -24,7 +34,7 @@ Open the printed `https://<you>--modal-cloud-gaming-dashboard.modal.run` URL. In
 
 ### Options
 
-All prompts can be passed as flags (`python3 setup.py --help`):
+All prompts can be passed as flags (`uv run setup.py --help`):
 
 | Flag | Default | Notes |
 |---|---|---|
@@ -56,16 +66,16 @@ Only one GPU container runs at a time.
 `setup.py` stores your Modal token in a separate secret (`cloud-gaming-builder`) so the cloud can build the GPU image. Only `build_gpu` can read it — never the GPU host or the dashboard. You can delete it after the first build:
 
 ```bash
-python3 -m modal secret delete cloud-gaming-builder
+uv run modal secret delete cloud-gaming-builder
 ```
 
-(Re-run `python3 setup.py` to rebuild later.)
+(Re-run `uv run setup.py` to rebuild later.)
 
 ## Backup / Transfer
 
 ```bash
-python3 -m modal volume get <volume-name> /steam-home ./backup
-python3 -m modal volume put <volume-name> ./backup /steam-home
+uv run modal volume get <volume-name> /steam-home ./backup
+uv run modal volume put <volume-name> ./backup /steam-home
 ```
 
 ## License
