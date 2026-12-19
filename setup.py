@@ -249,6 +249,24 @@ def read_modal_toml_token() -> tuple[str, str]:
     return str(prof["token_id"]), str(prof["token_secret"])
 
 
+def check_gpu_graphics(app_name: str, env: dict) -> str:
+    """Run the dashboard's ~30 s GPU probe. Returns ok, blocked or unknown (unknown: build anyway)."""
+    code = (
+        "import modal, sys\n"
+        "c = modal.Function.from_name(sys.argv[1], 'gpu_probe').spawn()\n"
+        "try:\n"
+        "    r = c.get(timeout=300)\n"
+        "except Exception as e:\n"
+        "    c.cancel()\n"
+        "    print('GPU_GRAPHICS=unknown', str(e)[:120])\n"
+        "else:\n"
+        "    print('GPU_GRAPHICS=' + ('ok' if r.get('ok') else 'blocked'), r.get('detail', ''))\n"
+    )
+    out = step("Checking GPU support", [[sys.executable, "-c", code, app_name]], log_name="gpu-check", env=env, fatal=False)
+    m = re.search(r"GPU_GRAPHICS=(ok|blocked|unknown)", out or "")
+    return m.group(1) if m else "unknown"
+
+
 # ── Prompts ──────────────────────────────────────────────────────────────────
 
 
@@ -342,6 +360,10 @@ def main() -> None:
     ap.add_argument("--ssh-key", default=None, help="Path to SSH public key, or 'none' to skip")
     ap.add_argument("--no-deploy", action="store_true", help="Create secrets only; do not deploy")
     ap.add_argument("--no-build", action="store_true", help="Deploy dashboard only; skip spawning GPU image build")
+    ap.add_argument(
+        "--cloud-gaming", choices=("auto", "on", "off"), default=None,
+        help="auto: build the GPU app only if this workspace allows GPU graphics (default); on: always; off: never",
+    )
     args = ap.parse_args()
 
     if not os.environ.get("MCG_BOOTSTRAPPED"):  # install.sh / install.ps1 already printed the header
@@ -360,6 +382,9 @@ def main() -> None:
     secret_name = args.secret or os.environ.get("MODAL_SECRET_NAME") or "cloud-gaming-auth"
     builder_secret_name = args.builder_secret or os.environ.get("MODAL_BUILDER_SECRET_NAME") or "cloud-gaming-builder"
     dict_name = args.dict_name or os.environ.get("MODAL_DICT_NAME") or "cloud-gaming-state"
+    cloud_gaming = (args.cloud_gaming or os.environ.get("MODAL_CLOUD_GAMING") or "auto").strip().lower()
+    if cloud_gaming not in ("auto", "on", "off"):
+        fail("--cloud-gaming must be auto, on or off")
 
     salt_hex, hash_hex = ask_passphrase()
     session_secret = secrets.token_hex(32)
@@ -403,6 +428,7 @@ def main() -> None:
         "MODAL_SECRET_NAME": secret_name,
         "MODAL_BUILDER_SECRET_NAME": builder_secret_name,
         "MODAL_DICT_NAME": dict_name,
+        "MODAL_CLOUD_GAMING": cloud_gaming,
     }
     output = step(
         "Deploying dashboard",
@@ -412,7 +438,17 @@ def main() -> None:
         env=env,
     ) or ""
 
-    if not args.no_build:
+    hold_msg = ""
+    if not args.no_build and cloud_gaming == "off":
+        hold_msg = "Cloud gaming is off. GPU build skipped."
+    elif not args.no_build and cloud_gaming == "auto":
+        graphics = check_gpu_graphics(app_name, env)
+        if graphics == "blocked":
+            hold_msg = ("Cloud gaming is on hold: Modal gives this workspace compute-only GPUs.\n"
+                        "  GPU build skipped. The dashboard can check again later.")
+    build = not args.no_build and not hold_msg
+
+    if build:
         spawn_code = (
             "import modal, sys; "
             "fn = modal.Function.from_name(sys.argv[1], 'build_gpu'); "
@@ -433,8 +469,11 @@ def main() -> None:
         log_path = _write_log("deploy", output)
         url = dim(f"see {log_path}")
     print(f"\n  {bold('Dashboard')}  {green(url)}")
-    if not args.no_build:
+    if build:
         print(f"  {dim('GPU image builds in the cloud (~5 min). Safe to close.')}")
+    elif hold_msg:
+        print(f"  {dim(hold_msg)}")
+    print(f"  {dim('Minecraft servers and the Windows VPS are in the dashboard sidebar.')}")
     print()
 
 

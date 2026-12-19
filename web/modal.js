@@ -72,7 +72,10 @@
 
   /* ---------------- Desktop pages (Play / Steam / Settings) ---------------- */
   let currentView = "play";
-  const views = { play: $("#viewPlay"), steam: $("#viewSteam"), settings: $("#viewSettings") };
+  const views = {
+    play: $("#viewPlay"), steam: $("#viewSteam"), settings: $("#viewSettings"),
+    minecraft: $("#viewMinecraft"), windows: $("#viewWindows"),
+  };
 
   function showView(name) {
     if (!views[name]) name = "play";
@@ -83,6 +86,12 @@
       if (b.dataset.val === name) b.setAttribute("aria-current", "page");
       else b.removeAttribute("aria-current");
     });
+    // Handheld: server pages open as a full-screen page over the stage.
+    const page = name === "minecraft" || name === "windows" ? name : "";
+    if (page) document.body.dataset.page = page;
+    else delete document.body.dataset.page;
+    $$('.dc-thumb-rail [data-act="mob-page"]').forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.val === name)));
+    document.dispatchEvent(new CustomEvent("mcg:view", { detail: name }));
   }
 
   // True when the desktop user is on a page other than Play (stream input is paused).
@@ -281,6 +290,7 @@
     error: null,
   };
   let statusKnown = false; // false until the first /api/modal/status reply
+  let startAfterProbe = false; // Start was pressed before this workspace's GPU check finished
   let painterEnabled = false;
   let dismissInsecureOverlay = false;
 
@@ -314,7 +324,10 @@
     mobPower.classList.toggle("starting", st === "starting" || st === "stopping" || isBuilding);
 
     const disStart = st !== "stopped" && st !== "error";
-    const disStop = st === "stopped" || st === "stopping" || isBuilding;
+    // On hold: the orb checks GPU support again instead of starting.
+    stageOrb.dataset.act = st === "unavailable" ? "gaming-check" : "start";
+    const onHold = st === "probing" || st === "unavailable" || st === "disabled";
+    const disStop = st === "stopped" || st === "stopping" || isBuilding || onHold;
     const disStream = !running;
     $$('[data-act="start"]').forEach((b) => { b.disabled = disStart; });
     $$('[data-act="stop"]').forEach((b) => { b.disabled = disStop; });
@@ -322,7 +335,10 @@
     $("#applyResBtn").disabled = disStream;
 
     const pillState = running ? "running" : (st === "running" ? "starting" : st);
-    const pillText = { running: "Running", starting: "Starting", building: "Building", stopping: "Stopping", error: "Error" }[pillState] || "Stopped";
+    const pillText = {
+      running: "Running", starting: "Starting", building: "Building", stopping: "Stopping", error: "Error",
+      probing: "Checking", unavailable: "On hold", disabled: "Off",
+    }[pillState] || "Stopped";
     statusPill.dataset.state = pillState;
     statusPillText.textContent = pillText;
     $("#topMachine").textContent = modalState.region ? `${gpu} · ${modalState.region}` : gpu;
@@ -489,6 +505,24 @@
       stageOrb.setAttribute("aria-label", building ? "Building GPU image" : "Starting machine");
       stageLabel.textContent = building ? "Building GPU image" : `Starting your ${gpu}`;
       stageSub.textContent = `step ${steps.idx + 1} of ${steps.n} · ${fmtDur(steps.elapsed)}` + (building ? " · about 5 min, one time" : "");
+    } else if (st === "probing") {
+      stageOverlay.dataset.state = "starting";
+      stageOrb.disabled = true;
+      stageOrb.setAttribute("aria-label", "Checking GPU support");
+      stageLabel.textContent = "Checking GPU support";
+      stageSub.textContent = "one time per Modal workspace · about 30 s";
+    } else if (st === "unavailable") {
+      stageOverlay.dataset.state = "hold";
+      stageOrb.disabled = false;
+      stageOrb.setAttribute("aria-label", "Check GPU support again");
+      stageLabel.textContent = "Cloud gaming is on hold";
+      stageSub.textContent = "Modal doesn't allow GPU graphics on this workspace yet. Click to check again.";
+    } else if (st === "disabled") {
+      stageOverlay.dataset.state = "hold";
+      stageOrb.disabled = true;
+      stageOrb.setAttribute("aria-label", "Cloud gaming is off");
+      stageLabel.textContent = "Cloud gaming is off";
+      stageSub.textContent = "Turned off in setup (--cloud-gaming off)";
     } else if (st === "stopping") {
       stageOverlay.dataset.state = "stopping";
       stageOrb.disabled = true;
@@ -521,6 +555,11 @@
       if (!r.ok) throw new Error("HTTP " + r.status);
       modalState = await r.json();
       statusKnown = true;
+      if (startAfterProbe && modalState.status !== "probing") {
+        // The GPU check finished: start the machine the user asked for, if the workspace allows it.
+        startAfterProbe = false;
+        if (modalState.status === "stopped") setTimeout(() => triggerContainer("start"), 0);
+      }
       if (modalState.status === "running" && modalState.stream_ready) {
         fetchRemoteStatus();
       }
@@ -535,7 +574,7 @@
 
   function scheduleNextStatusPoll() {
     clearTimeout(pollTimer);
-    const fast = modalState.status === "building" || modalState.status === "starting" || modalState.status === "stopping" || modalState.op_in_progress;
+    const fast = ["building", "starting", "stopping", "probing"].includes(modalState.status) || modalState.op_in_progress;
     pollTimer = setTimeout(() => {
       if (document.visibilityState === "visible") fetchModalStatus(false);
     }, fast ? 2000 : 7000);
@@ -576,6 +615,7 @@
       const r = await fetch(`/api/modal/${action}`, { method: "POST" });
       const j = await r.json().catch(() => ({}));
       if (j.state) modalState = j.state;
+      if (action === "start" && modalState.status === "probing") startAfterProbe = true;
       renderModalUi();
       scheduleNextStatusPoll();
       if (!r.ok && j.error) {
@@ -1551,6 +1591,17 @@
 
     if (act === "start" || act === "stop") {
       await triggerContainer(act);
+    } else if (act === "gaming-check") {
+      try {
+        const r = await fetch("/api/modal/gaming/check", { method: "POST" });
+        const j = await r.json().catch(() => ({}));
+        if (j.state) modalState = j.state;
+        startAfterProbe = modalState.status === "probing";
+        renderModalUi();
+        scheduleNextStatusPoll();
+      } catch (_) {
+        toast("GPU check failed", true);
+      }
     } else if (act === "refresh") {
       actEl.classList.add("spin");
       await fetchModalStatus(true);
@@ -1572,7 +1623,8 @@
         connectStream(modalState.ws_url);
         toast("Reconnecting stream…");
       }
-    } else if (act === "nav") {
+    } else if (act === "nav" || act === "mob-page") {
+      if (act === "mob-page" && mobTab !== "none") setMobTab("none");
       showView(actEl.dataset.val || "play");
     } else if (act === "mob-play") {
       if (mobFs && railSummoned) hideRail();

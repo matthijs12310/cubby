@@ -8,6 +8,10 @@ Cloud gaming on your own [Modal](https://modal.com) account: run Steam and Windo
 
 The free **Starter plan** includes **$30 of compute credit every month**. That is enough for many hours of A10 play to try it out. See [Modal pricing](https://modal.com/pricing).
 
+The same dashboard also runs **Minecraft servers** and a **Windows VPS** on Modal CPUs. Those work on every Modal workspace.
+
+> **Status: cloud gaming is on hold for most new Modal workspaces.** Modal's default GPU runtime (gVisor) only allows CUDA compute, not graphics or video (Vulkan, NVENC), so games can't render. Some older workspaces still have it. Setup checks your workspace once; if it is not allowed, it skips the GPU build and the dashboard shows "on hold" instead of a black screen.
+
 ## Quick Start
 
 Paste one line into a terminal. It checks what you have, offers to install what is missing ([git](https://git-scm.com), [uv](https://docs.astral.sh/uv/) — which brings its own Python and Modal), signs you in to Modal, and deploys.
@@ -41,6 +45,7 @@ All prompts can be passed as flags (`uv run setup.py --help`):
 | `--volume` | `cloud-gaming-data` | Modal Volume for Steam + games (new ones are Volumes v2) |
 | `--ssh-key` | auto-detect | Path to a public key, or `none` |
 | `--no-build` | | Deploy the dashboard only |
+| `--cloud-gaming` | `auto` | `auto`: build the GPU app only if your Modal workspace allows GPU graphics (checked once, ~30 s). `on`: always. `off`: never |
 
 ## How It Works
 
@@ -49,8 +54,34 @@ Everything runs in **your own Modal account** as two apps:
 - **Dashboard** (`dash_app.py`) — small password-protected web app that scales to zero when idle. Starts/stops the GPU, shows live boot progress, and proxies settings and Steam actions.
 - **GPU host** (`gpu_app.py`) — GE-Proton + patched headless DXVK + NVENC H.264 streamer over WebSocket. Built in the cloud by the dashboard's `build_gpu` function.
 - **Persistence** — a private Modal Volume (`/persist`) keeps your Steam install, games and login. Nothing is baked into the image or committed to Git.
+- **Servers** — Minecraft servers and the Windows VPS are Modal Sandboxes started by the dashboard (code in `servers/`). Minecraft files live on a second Volume (`cloud-gaming-servers`); the Windows disk is saved as a Modal filesystem snapshot.
 
 Only one GPU container runs at a time.
+
+## Minecraft servers
+
+Sidebar → **Minecraft**. Each server is a [Paper](https://papermc.io) server (Java, plugins) in its own Modal Sandbox.
+
+- **Many servers**, each with its own world, version, RAM (2–12 GB), CPU, and `server.properties` settings (MOTD, difficulty, game mode, PvP, whitelist, seed, …).
+- **Join address:** the Modal tunnel (free, new `host:port` on every start, shown with a Copy button) or **[playit.gg](https://playit.gg)** (a fixed address; paste your agent's secret key in the server settings).
+- **Live console** with a command box (`op`, `whitelist add`, `say`, …) and the player list.
+- **Stops by itself** after N minutes with no players (default 10), and at the max run time. The world is saved first.
+- **Backups:** one click (also while the server runs), download as `.zip`, restore when stopped.
+- **Plugins:** upload `.jar` files (Modrinth, Hangar); they load at the next start.
+- **Cost:** about $0.36/h for 2 CPU + 2 GB while on, nothing while stopped (only Volume storage). Files live on the `cloud-gaming-servers` Volume.
+- "Latest" picks the newest Paper version with a stable build, and never moves a world to an older version.
+
+By starting a server you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA). Bedrock is not supported (Modal tunnels are TCP only).
+
+## Windows VPS
+
+Sidebar → **Windows VPS**. Windows Server 2025 in a [Modal Windows Sandbox](https://modal.com/docs/guide/sandbox-windows) (beta, CPU only, no GPU).
+
+- **Desktop in the dashboard** (noVNC, works on phones too) and **Remote Desktop (RDP)** from your PC: address, user, password and a `.rdp` file are on the page.
+- **Sizes:** 2 CPU / 4 GiB (~$0.52/h), 4 / 8 (~$1.04/h), 8 / 16 (~$2.09/h). Picked at each start.
+- **Saved disk:** on stop, the whole disk is saved (installed apps, files, settings). The next start boots it in about 10 s in your region. "Reset to clean Windows" deletes it.
+- **Keep open apps** (optional): also saves memory, so Windows wakes up with your apps still open in ~5 s. Modal can't pin the region for this, so it runs in US East, and the saved memory lasts 7 days (then it boots the saved disk).
+- **Stops by itself** when nobody watched the desktop (browser view or RDP) for N minutes (default 15), and at the max run time.
 
 ## Features
 

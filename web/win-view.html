@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Windows VPS</title>
+<style>
+  :root{--bg:#0f0f0f;--card:#232323;--line:#2f2f2f;--text:#d1d1d1;--sub:#a3a3a3;--accent:#7FEE64;--danger:#ff8a8a;
+    --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px var(--font);overflow:hidden}
+  #screen{position:absolute;inset:0 0 38px 0}
+  body.embed #screen{inset:0 0 34px 0}
+  .bar{position:absolute;left:0;right:0;bottom:0;height:38px;display:flex;align-items:center;gap:6px;padding:0 8px;
+    background:#181818;border-top:1px solid var(--line)}
+  body.embed .bar{height:34px}
+  .bar button{height:26px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);
+    font:12px var(--font);cursor:pointer}
+  .bar button:hover{border-color:#4a4a4a}
+  .bar .fill{flex:1}
+  #state{color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #state.ok{color:var(--accent)}#state.bad{color:var(--danger)}
+  #clip{position:absolute;right:8px;bottom:46px;width:min(360px,calc(100% - 16px));background:#181818;border:1px solid var(--line);
+    border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:6px}
+  #clip textarea{height:90px;resize:vertical;background:#0f0f0f;color:var(--text);border:1px solid var(--line);border-radius:4px;font:12px ui-monospace,monospace}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="screen"></div>
+<div id="clip" hidden>
+  <textarea id="clipText" placeholder="Text here is sent to the Windows clipboard. Text copied in Windows shows here."></textarea>
+  <div style="display:flex;gap:6px;justify-content:flex-end"><button type="button" id="clipSend">Send to Windows</button><button type="button" id="clipClose">Close</button></div>
+</div>
+<div class="bar">
+  <span id="state">Connecting…</span>
+  <span class="fill"></span>
+  <button type="button" id="cadBtn" title="Send Ctrl+Alt+Del">Ctrl+Alt+Del</button>
+  <button type="button" id="clipBtn" title="Clipboard">Clipboard</button>
+  <button type="button" id="scaleBtn" title="Fit to window or show 1:1">Fit</button>
+  <button type="button" id="fsBtn" title="Fullscreen">Fullscreen</button>
+</div>
+<script type="module">
+  import RFB from "/novnc/core/rfb.js";
+
+  const $ = (s) => document.querySelector(s);
+  const embed = new URLSearchParams(location.search).has("embed");
+  if (embed) document.body.classList.add("embed");
+  const state = $("#state");
+  let rfb = null;
+  let retry = 0;
+  let password = "";
+
+  function setState(text, cls = "") {
+    state.textContent = text;
+    state.className = cls;
+  }
+
+  async function creds() {
+    const r = await fetch("/api/win/creds", { cache: "no-store" });
+    if (r.status === 401) { location.href = "/login"; return ""; }
+    const j = await r.json();
+    return j.vnc_password || "";
+  }
+
+  async function connect() {
+    if (!password) password = await creds();
+    const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/win/vnc`;
+    rfb = new RFB($("#screen"), url, { credentials: { password }, wsProtocols: ["binary"] });
+    rfb.scaleViewport = localStorage.getItem("mcg_win_scale") !== "0";
+    rfb.clipViewport = !rfb.scaleViewport;
+    rfb.resizeSession = false;
+    rfb.focusOnClick = true;
+    $("#scaleBtn").textContent = rfb.scaleViewport ? "Fit" : "1:1";
+    rfb.addEventListener("connect", () => { retry = 0; setState("Connected · Windows Server 2025", "ok"); rfb.focus(); });
+    rfb.addEventListener("credentialsrequired", () => rfb.sendCredentials({ password }));
+    rfb.addEventListener("securityfailure", (e) => setState(`Login failed: ${e.detail.reason || "bad password"}`, "bad"));
+    rfb.addEventListener("clipboard", (e) => { $("#clipText").value = e.detail.text; });
+    rfb.addEventListener("disconnect", (e) => {
+      rfb = null;
+      if (retry > 8) return setState("Disconnected. Is Windows still running?", "bad");
+      retry += 1;
+      setState(e.detail.clean ? "Disconnected · reconnecting…" : "Connection lost · reconnecting…", "bad");
+      setTimeout(connect, Math.min(8000, 800 * retry));
+    });
+  }
+
+  $("#cadBtn").onclick = () => rfb && rfb.sendCtrlAltDel();
+  $("#scaleBtn").onclick = () => {
+    if (!rfb) return;
+    rfb.scaleViewport = !rfb.scaleViewport;
+    rfb.clipViewport = !rfb.scaleViewport;
+    localStorage.setItem("mcg_win_scale", rfb.scaleViewport ? "1" : "0");
+    $("#scaleBtn").textContent = rfb.scaleViewport ? "Fit" : "1:1";
+  };
+  $("#fsBtn").onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() => {});
+  };
+  $("#clipBtn").onclick = () => { $("#clip").hidden = !$("#clip").hidden; };
+  $("#clipClose").onclick = () => { $("#clip").hidden = true; rfb && rfb.focus(); };
+  $("#clipSend").onclick = () => { rfb && rfb.clipboardPasteFrom($("#clipText").value); $("#clip").hidden = true; rfb && rfb.focus(); };
+
+  connect().catch((e) => setState(`Could not connect: ${e.message}`, "bad"));
+</script>
+</body>
+</html>

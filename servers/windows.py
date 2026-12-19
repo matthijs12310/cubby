@@ -1,0 +1,365 @@
+"""Windows VPS: one Modal Windows Sandbox, watched by the `win_session` function.
+
+Flow (runs inside `win_session`, a small CPU function, one per session):
+  1. Boot Windows from the saved disk (filesystem snapshot) or Modal's base image.
+  2. Make sure TightVNC (for the in-dashboard noVNC viewer) and RDP are on; set passwords.
+  3. Publish the VNC/RDP tunnel addresses in the Dict.
+  4. Every few seconds: handle Stop/Restart requests, and stop when nobody has watched
+     the desktop (dashboard viewer or RDP) for `idle_min` minutes, or at the time limit.
+  5. On stop: save the disk (filesystem snapshot; optional memory snapshot), delete unused old ones.
+
+Dict keys: "win" (live state), "win_cmd" (stop request), "win_disk" (saved disk), "win_creds" (passwords).
+"""
+
+import secrets
+import socket
+import ssl
+import time
+
+import modal
+
+BASE_IMAGE = "modal/base/windows-server:latest"
+VNC_PORT = 5900
+RDP_PORT = 3389
+TIGHTVNC_MSI = "https://www.tightvnc.com/download/2.8.91/tightvnc-2.8.91-gpl-setup-64bit.msi"
+SETUP_VERSION = 2  # bump when SETUP_PS changes so old saved disks get the new setup
+
+# (cpu, memory MiB) presets; prices from Modal's Windows Sandbox docs.
+SIZES = {
+    "s": {"cpu": 2, "memory": 4096, "label": "2 CPU · 4 GiB"},
+    "m": {"cpu": 4, "memory": 8192, "label": "4 CPU · 8 GiB"},
+    "l": {"cpu": 8, "memory": 16384, "label": "8 CPU · 16 GiB"},
+}
+CPU_HOUR = 0.2129
+GIB_HOUR = 0.0240
+
+
+def size_cost(key: str) -> float:
+    s = SIZES.get(key) or SIZES["s"]
+    return round(s["cpu"] * CPU_HOUR + s["memory"] / 1024 * GIB_HOUR, 2)
+
+
+def default_state() -> dict:
+    return {
+        "status": "stopped",  # stopped, starting, running, saving, error
+        "step": "Stopped",
+        "call_id": None,
+        "sandbox_id": None,
+        "size": None,
+        "vnc": None,  # [host, port] (TLS)
+        "rdp": None,  # [host, port] (TCP)
+        "started_at": None,
+        "ready_at": None,
+        "idle_min": None,
+        "max_hours": None,
+        "last_active_at": None,
+        "error": None,
+    }
+
+
+def new_creds() -> dict:
+    # TightVNC passwords are max 8 characters. VNC is only reached through the dashboard proxy,
+    # but the tunnel itself is public, so it still gets a random password.
+    alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    vnc = "".join(secrets.choice(alphabet) for _ in range(8))
+    admin = "Mcg-" + "".join(secrets.choice(alphabet) for _ in range(14)) + "9!"
+    return {"vnc_pw": vnc, "admin_pw": admin}
+
+
+# Windows auto-logs in as Administrator with the password in the LSA secret "DefaultPassword".
+# When we change the password (for RDP), that secret must change too, or a cold boot of the
+# saved disk stops at "The user name or password is incorrect".
+LSA_STORE_CS = """
+using System;
+using System.Runtime.InteropServices;
+public static class McgLsa {
+  [StructLayout(LayoutKind.Sequential)] struct US { public UInt16 Length; public UInt16 MaximumLength; public IntPtr Buffer; }
+  [StructLayout(LayoutKind.Sequential)] struct OA { public int Length; public IntPtr RootDirectory; public IntPtr ObjectName;
+    public uint Attributes; public IntPtr SecurityDescriptor; public IntPtr SecurityQualityOfService; }
+  [DllImport("advapi32.dll")] static extern uint LsaOpenPolicy(IntPtr s, ref OA a, uint access, out IntPtr h);
+  [DllImport("advapi32.dll")] static extern uint LsaStorePrivateData(IntPtr h, ref US key, ref US data);
+  [DllImport("advapi32.dll")] static extern uint LsaClose(IntPtr h);
+  [DllImport("advapi32.dll")] static extern uint LsaNtStatusToWinError(uint s);
+  static US Make(string s) { var u = new US(); u.Buffer = Marshal.StringToHGlobalUni(s);
+    u.Length = (UInt16)(s.Length * 2); u.MaximumLength = (UInt16)(s.Length * 2 + 2); return u; }
+  public static uint Store(string key, string value) {
+    var a = new OA(); a.Length = Marshal.SizeOf(typeof(OA)); IntPtr h;
+    uint r = LsaOpenPolicy(IntPtr.Zero, ref a, 0x000F0FFF, out h);
+    if (r != 0) return LsaNtStatusToWinError(r);
+    var k = Make(key); var v = Make(value);
+    r = LsaStorePrivateData(h, ref k, ref v);
+    LsaClose(h); Marshal.FreeHGlobal(k.Buffer); Marshal.FreeHGlobal(v.Buffer);
+    return LsaNtStatusToWinError(r);
+  }
+}
+"""
+
+
+def setup_ps(creds: dict) -> str:
+    vnc_pw = creds["vnc_pw"]
+    admin_pw = creds["admin_pw"].replace("'", "''")
+    return "\n".join([
+        "$ErrorActionPreference = 'Continue'",
+        # TightVNC (for the dashboard viewer), only when missing.
+        "if (-not (Get-Service tvnserver -ErrorAction SilentlyContinue)) {",
+        "  $msi = \"$env:TEMP\\tvnc.msi\"",
+        f"  Invoke-WebRequest -UseBasicParsing '{TIGHTVNC_MSI}' -OutFile $msi",
+        "  $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @('/i', $msi, '/quiet', '/norestart',"
+        " 'ADDLOCAL=Server', 'SERVER_REGISTER_AS_SERVICE=1', 'SERVER_ADD_FIREWALL_EXCEPTION=1', 'SERVER_ALLOW_SAS=1',"
+        " 'SET_USEVNCAUTHENTICATION=1', 'VALUE_OF_USEVNCAUTHENTICATION=1',"
+        f" 'SET_PASSWORD=1', 'VALUE_OF_PASSWORD={vnc_pw}',"
+        " 'SET_USECONTROLAUTHENTICATION=1', 'VALUE_OF_USECONTROLAUTHENTICATION=1',"
+        f" 'SET_CONTROLPASSWORD=1', 'VALUE_OF_CONTROLPASSWORD={vnc_pw}')",
+        "  \"vnc msi exit: $($p.ExitCode)\"",
+        "  Remove-Item $msi -ErrorAction SilentlyContinue",
+        "}",
+        # RDP on (NLA stays on, the Windows default), firewall open.
+        "Set-ItemProperty 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server' -Name fDenyTSConnections -Value 0",
+        "Enable-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction SilentlyContinue",
+        # New Administrator password, and the same one for auto-logon.
+        f"net user Administrator '{admin_pw}' | Out-Null",
+        f"Add-Type -TypeDefinition @'\n{LSA_STORE_CS}\n'@",
+        f"\"autologon secret: \" + [McgLsa]::Store('DefaultPassword', '{admin_pw}')",
+        # The desktop must not lock or sleep while nobody watches it.
+        "powercfg /change monitor-timeout-ac 0; powercfg /change standby-timeout-ac 0",
+        "Set-ItemProperty 'HKCU:\\Control Panel\\Desktop' -Name ScreenSaveActive -Value 0 -ErrorAction SilentlyContinue",
+        "Start-Service tvnserver -ErrorAction SilentlyContinue",
+        "\"setup ok\"",
+    ])
+
+
+def _vnc_greets(host: str, port: int) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=6) as raw:
+            with ssl.create_default_context().wrap_socket(raw, server_hostname=host) as s:
+                s.settimeout(6)
+                return s.recv(4) == b"RFB "
+    except Exception:
+        return False
+
+
+def _rdp_in_use(sb) -> bool:
+    try:
+        p = sb.exec("cmd", "/c", f"netstat -an | findstr \":{RDP_PORT}\" | findstr ESTABLISHED", timeout=30)
+        out = p.stdout.read()
+        p.wait()
+        return "ESTABLISHED" in out
+    except Exception:
+        return False
+
+
+def run_session(state_dict, call_id: str, size: str, idle_min: float, max_hours: float, keep_disk: bool,
+                region: str | None, fast_resume: bool = False) -> dict:
+    """Default: boot the saved disk (filesystem snapshot) in `region` (~6-10 s); open apps close on stop.
+    fast_resume ("Keep open apps"): also save a memory snapshot on stop and resume from it (~3-8 s, open
+    apps stay). Modal can't pin the region for those, so they run in US East, and they expire 7 days
+    after the first snapshot of a chain."""
+    spec = SIZES.get(size) or SIZES["s"]
+    st = default_state()
+    st.update(status="starting", step="Starting", call_id=call_id, size=size, started_at=time.time(),
+              idle_min=idle_min, max_hours=max_hours, last_active_at=time.time(), fast_resume=fast_resume)
+    t0 = time.time()
+
+    def publish(**kw):
+        st.update(kw)
+        state_dict["win"] = dict(st)
+        print(f"[win {time.time() - t0:5.1f}s] {st['status']}: {st['step']}", flush=True)
+
+    publish()
+    state_dict.pop("win_cmd", None)
+
+    creds = state_dict.get("win_creds")
+    if not isinstance(creds, dict) or not creds.get("vnc_pw"):
+        creds = new_creds()
+        state_dict["win_creds"] = creds
+
+    disk = state_dict.get("win_disk")
+    disk = disk if isinstance(disk, dict) and disk.get("image_id") else None
+    mem_ok = bool(
+        fast_resume and disk and disk.get("mem_id") and disk.get("mem_size") == size
+        # A restored snapshot keeps the expiry of the first snapshot in its chain (7 days); start a new
+        # chain from the disk image well before that.
+        and float(disk.get("mem_expires") or 0) - time.time() > 12 * 3600
+    )
+    sb = None
+    resumed = False
+    try:
+        app = modal.App.lookup(state_dict_app_name(), create_if_missing=True)
+        chain_base = ""  # "" = Modal's base image (never deleted)
+        if mem_ok:
+            publish(step="Resuming Windows")
+            try:
+                sb = modal.Sandbox._experimental_from_snapshot(modal.SandboxSnapshot.from_id(disk["mem_id"]))
+                sb.tunnels(timeout=90)  # fails fast if the restored sandbox died
+                resumed = True
+                chain_base = disk.get("mem_base") or ""
+            except Exception as e:
+                print(f"[win] memory snapshot restore failed, booting the disk: {e!r}", flush=True)
+                if sb is not None:
+                    try:
+                        sb.terminate()
+                    except Exception:
+                        pass
+                sb = None
+                disk = {k: v for k, v in disk.items() if not k.startswith("mem_")}
+                state_dict["win_disk"] = disk
+                publish(step="Booting saved disk")
+        if sb is None:
+            image = modal.Image.from_id(disk["image_id"]) if disk else modal.Image.from_name(BASE_IMAGE)
+            chain_base = disk["image_id"] if disk else ""
+            kwargs = dict(
+                image=image, cpu=spec["cpu"], memory=spec["memory"],
+                # The watcher enforces max_hours; these are backstops if it ever dies. Restored snapshots
+                # keep these values, so they are fixed (Modal's idle limit counts tunnel use and execs).
+                timeout=24 * 3600, idle_timeout=2 * 3600,
+                encrypted_ports=[VNC_PORT], unencrypted_ports=[RDP_PORT],
+            )
+            publish(step=f"Waiting for a Windows machine{'' if fast_resume and keep_disk else f' ({region})' if region else ''}")
+            if fast_resume and keep_disk:
+                sb = modal.Sandbox.create(app=app, _experimental_enable_snapshot=True, **kwargs)
+            else:
+                try:
+                    sb = modal.Sandbox.create(app=app, region=region, **kwargs) if region else None
+                except Exception as e:
+                    print(f"[win] region {region} failed, using any region: {e!r}", flush=True)
+                if sb is None:
+                    sb = modal.Sandbox.create(app=app, **kwargs)
+        publish(sandbox_id=sb.object_id, step="Resuming Windows" if resumed else "Booting saved disk" if disk else "Booting Windows")
+
+        needs_setup = not disk or int(disk.get("setup_version") or 0) < SETUP_VERSION
+        if not resumed and (needs_setup or creds.get("set_on") != (disk or {}).get("image_id")):
+            # Fresh Windows (or new passwords): install the viewer, turn on RDP, set passwords.
+            publish(step="Setting up remote desktop")
+            p = sb.exec("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                        setup_ps(creds), timeout=600)
+            out = p.stdout.read()
+            p.wait()
+            print(out, flush=True)
+
+        tun = sb.tunnels()
+        vnc = list(tun[VNC_PORT].tls_socket)
+        rdp = list(tun[RDP_PORT].tcp_socket)
+        publish(vnc=vnc, rdp=rdp, step="Waiting for the desktop")
+        deadline = time.time() + 180
+        while not _vnc_greets(*vnc):
+            if time.time() > deadline:
+                raise RuntimeError("VNC did not start in 3 min")
+            time.sleep(1)
+        try:
+            p = sb.exec("cmd", "/c", "echo %MODAL_REGION%", timeout=30)
+            st["where"] = p.stdout.read().strip() or None
+            p.wait()
+        except Exception:
+            pass
+        if needs_setup and keep_disk and not resumed:
+            # Save the disk right away, so the next boot skips the install even if this session crashes.
+            publish(step="Saving disk")
+            _save_disk(state_dict, sb, chain_base=chain_base if fast_resume else None)
+        publish(status="running", step="Running", ready_at=time.time(), last_active_at=time.time())
+
+        reason = _watch(state_dict, sb, st, publish, idle_min, max_hours)
+        if sb.poll() is not None:
+            publish(status="stopped", step="Windows stopped",
+                    error=None if reason == "stop" else "Windows ended on its own (Modal limit or crash).")
+            return dict(st)
+
+        cmd = state_dict.get("win_cmd") or {}
+        if keep_disk and not (isinstance(cmd, dict) and cmd.get("discard")):
+            publish(status="saving", step="Saving disk")
+            _save_disk(state_dict, sb, chain_base=chain_base if fast_resume else None)
+            if fast_resume:
+                publish(step="Saving memory")
+                _save_memory(state_dict, sb, size, chain_base, inherited=resumed)
+        publish(step="Stopping")
+    except Exception as e:
+        print(f"win_session error: {e!r}", flush=True)
+        publish(status="error", step="Failed", error=str(e)[:300])
+    finally:
+        if sb is not None:
+            try:
+                sb.terminate()
+            except Exception:
+                pass
+        state_dict.pop("win_cmd", None)
+    if st["status"] != "error":
+        publish(**{**default_state(), "step": "Stopped"})
+    return dict(st)
+
+
+def _watch(state_dict, sb, st, publish, idle_min, max_hours) -> str:
+    started = time.time()
+    last_rdp_check = 0.0
+    while True:
+        time.sleep(5)
+        if sb.poll() is not None:
+            return "ended"
+        cmd = state_dict.get("win_cmd")
+        if isinstance(cmd, dict) and cmd.get("action") == "stop":
+            return "stop"
+        now = time.time()
+        if now - started > max_hours * 3600:
+            print("time limit reached", flush=True)
+            return "limit"
+        viewer = state_dict.get("win_viewer_at") or 0
+        active = now - float(viewer) < 45
+        if not active and now - last_rdp_check > 30:
+            last_rdp_check = now
+            active = _rdp_in_use(sb)
+        if active:
+            if now - st["last_active_at"] > 25:
+                publish(last_active_at=now)
+        elif idle_min > 0 and now - st["last_active_at"] > idle_min * 60:
+            print("idle limit reached", flush=True)
+            return "idle"
+
+
+def _save_disk(state_dict, sb, chain_base: str | None) -> None:
+    """Durable save: a filesystem snapshot (kept until replaced; it does not need older images).
+
+    chain_base: image the memory-snapshot chain booted from, or None when this save ends the chain.
+    Memory snapshots break if that image is deleted, so it is kept while the chain lives.
+    """
+    old = state_dict.get("win_disk")
+    old = old if isinstance(old, dict) else {}
+    img = sb.snapshot_filesystem(timeout=900, ttl=None)
+    new = {"image_id": img.object_id, "saved_at": time.time(), "setup_version": SETUP_VERSION}
+    if chain_base is not None:
+        new.update({k: v for k, v in old.items() if k.startswith("mem_")})
+    state_dict["win_disk"] = new
+    creds = state_dict.get("win_creds")
+    if isinstance(creds, dict):
+        state_dict["win_creds"] = {**creds, "set_on": img.object_id}
+    for image_id in {old.get("image_id"), old.get("mem_base")} - {img.object_id, chain_base, None, ""}:
+        delete_image(image_id)
+
+
+def _save_memory(state_dict, sb, size: str, chain_base: str, inherited: bool) -> None:
+    """Fast-resume save: a memory snapshot (expires 7 days after the first one of its chain). Ends the sandbox."""
+    disk = state_dict.get("win_disk") or {}
+    try:
+        snap = sb._experimental_snapshot()
+    except Exception as e:
+        print(f"[win] memory snapshot failed (next start boots the disk): {e!r}", flush=True)
+        state_dict["win_disk"] = {k: v for k, v in disk.items() if not k.startswith("mem_")}
+        if chain_base not in ("", disk.get("image_id")):
+            delete_image(chain_base)
+        return
+    expires = float(disk.get("mem_expires") or 0) if inherited else time.time() + 7 * 24 * 3600
+    old_base = disk.get("mem_base")
+    state_dict["win_disk"] = {**disk, "mem_id": snap.object_id, "mem_size": size, "mem_expires": expires,
+                              "mem_saved_at": time.time(), "mem_base": chain_base}
+    if old_base and old_base not in (chain_base, disk.get("image_id")):
+        delete_image(old_base)  # image of the previous, now replaced chain
+
+
+def delete_image(image_id: str) -> None:
+    try:
+        modal.Image.objects.delete(image_id)
+    except Exception as e:
+        print(f"could not delete old disk {image_id}: {e}", flush=True)
+
+
+def state_dict_app_name() -> str:
+    import os
+
+    return os.environ.get("MCG_MODAL_APP_NAME") or os.environ.get("MODAL_APP_NAME") or "modal-cloud-gaming"
