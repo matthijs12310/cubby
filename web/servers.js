@@ -1,4 +1,4 @@
-/* Minecraft server manager + Windows VPS pages. Loaded after modal.js. */
+/* Home, Minecraft and Windows VPS pages. Loaded after modal.js. */
 (() => {
   "use strict";
   const $ = (s, r = document) => r.querySelector(s);
@@ -49,7 +49,7 @@
     const s = Math.max(0, Date.now() / 1000 - t);
     return s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
   };
-  let view = "play";
+  let view = "home";
 
   /* =================================================================== Minecraft */
   const MC_LABEL = {
@@ -72,6 +72,7 @@
   const mcPriceText = (p) => (usd(p.low) === usd(p.high) ? `${usd(p.low)}/h` : `${usd(p.low)}-${usd(p.high)}/h`);
   const MC_PILL = { restarting: "starting", preparing: "starting", starting: "starting", running: "running", stopping: "stopping", error: "error" };
   let mcServers = [];
+  let mcLoaded = false;
   let mcSel = null; // selected server id, or "new"
   let mcTab = "console";
   let mcLogSeq = 0;
@@ -84,6 +85,7 @@
     try {
       const j = await api("GET", "/api/mc/servers");
       mcServers = j.servers || [];
+      mcLoaded = true;
       mcPricing = j.pricing || null;
       mcRenderList();
       if (mcSel && mcSel !== "new" && !mcServers.find((s) => s.id === mcSel)) mcSel = null;
@@ -97,7 +99,9 @@
       c.textContent = running ? `${running} on` : "";
     } catch (e) {
       $("#mcList").innerHTML = `<p class="empty-note">Could not load servers: ${esc(e.message)}</p>`;
+      if (!mcLoaded) $("#homeList").innerHTML = $("#mcList").innerHTML;
     }
+    homeRender();
   }
 
   function mcRenderList() {
@@ -1301,6 +1305,7 @@
       const j = await api("GET", "/api/win/status");
       win = j.state;
       winRender();
+      homeRender();
     } catch (e) {
       $("#winStatus").textContent = `Could not read Windows state: ${e.message}`;
     }
@@ -1419,26 +1424,27 @@
     winSchedule();
   }
 
+  async function winStop(force = false) {
+    if (force && !confirm("Force stop ends Windows now. The disk save in progress is lost. Continue?")) return;
+    winStopAt = Date.now();
+    winRender();
+    try {
+      await api("POST", "/api/win/stop", { force });
+      toast(force ? "Stopped" : "Saving and stopping…");
+    } catch (e) {
+      winStopAt = 0;
+      toast(e.message, true);
+    }
+    await winLoad();
+    winSchedule();
+  }
+
   function initWindows() {
     $("#winStartBtn").addEventListener("click", winStart);
     $("#winOrb").addEventListener("click", () => {
       if (win && (win.status === "stopped" || win.status === "error")) winStart();
     });
-    $("#winStopBtn").addEventListener("click", async () => {
-      const force = $("#winStopBtn").textContent.startsWith("Force");
-      if (force && !confirm("Force stop ends Windows now. The disk save in progress is lost. Continue?")) return;
-      winStopAt = Date.now();
-      winRender();
-      try {
-        await api("POST", "/api/win/stop", { force });
-        toast(force ? "Stopped" : "Saving and stopping…");
-      } catch (e) {
-        winStopAt = 0;
-        toast(e.message, true);
-      }
-      await winLoad();
-      winSchedule();
-    });
+    $("#winStopBtn").addEventListener("click", () => winStop($("#winStopBtn").textContent.startsWith("Force")));
     $("#winSizes").addEventListener("click", (e) => {
       const b = e.target.closest("[data-size]");
       if (!b || b.disabled) return;
@@ -1488,9 +1494,120 @@
     });
   }
 
+  /* =================================================================== Home */
+  let homePollT = null;
+
+  function homeRender() {
+    if (view !== "home" || !mcLoaded) return;
+    const pill = (state, text) => `<span class="status-pill sm" data-state="${state}"><span class="dot"></span>${esc(text)}</span>`;
+    const btn = (act, label, cls, off = false, id = "") => `<button type="button" class="btn sm ${cls}" data-home="${act}" data-id="${esc(id)}" ${off ? "disabled" : ""}>${label}</button>`;
+    const card = (o) => `<article class="panel home-card">
+        <div class="mc-item-top"><strong>${esc(o.name)}</strong>${o.pill}</div>
+        <p class="mc-item-sub mono">${esc(o.sub)}</p>
+        ${o.address ? `<div class="home-addr"><code class="mono">${esc(o.address)}</code><button type="button" class="btn sm" data-home="copy" data-text="${esc(o.address)}">Copy</button></div>` : ""}
+        ${o.note ? `<p class="hint">${esc(o.note)}</p>` : ""}
+        <div class="btn-row">${o.buttons}</div>
+      </article>`;
+    let on = 0;
+    let players = 0;
+    let low = 0;
+    let high = 0;
+
+    const cards = mcServers.map((s) => {
+      const st = s.state.status;
+      if (s.draft) {
+        return card({ name: s.name, pill: pill("stopped", "Not finished"), sub: "Minecraft", note: "",
+          buttons: `<a class="btn sm primary" href="#minecraft" data-home="draft" data-id="${esc(s.id)}">Continue</a>` });
+      }
+      const off = st === "stopped" || st === "error";
+      const n = (s.state.players || []).length;
+      if (!off) {
+        on += 1;
+        players += n;
+        low += s.cost_hour.low;
+        high += s.cost_hour.high;
+      }
+      const j = s.state.join;
+      return card({
+        name: s.name, pill: pill(MC_PILL[st] || "stopped", MC_LABEL[st] || st),
+        sub: `Minecraft ${s.state.version && !off ? s.state.version : s.version} · ${st === "running" ? `${n} online` : mcPriceText(s.cost_hour)}`,
+        address: st === "running" && j ? j[s.address] || j.modal : "",
+        note: st === "error" ? s.state.error : off ? "" : s.state.step && st !== "running" ? s.state.step : "",
+        buttons: (off ? btn("start", "Start", "primary", false, s.id) : btn("stop", st === "stopping" ? "Stopping…" : "Stop", "danger", st === "stopping", s.id))
+          + `<a class="btn sm" href="#minecraft/${esc(s.id)}">Open</a>`,
+      });
+    });
+
+    if (win) {
+      const st = win.status;
+      const off = st === "stopped" || st === "error";
+      const size = win.sizes?.[off ? winSize : win.size || winSize];
+      if (!off) {
+        on += 1;
+        low += size?.cost_hour || 0;
+        high += size?.cost_hour || 0;
+      }
+      const saving = st === "saving" || !!winStopAt;
+      cards.push(card({
+        name: "Windows VPS", pill: pill({ starting: "starting", running: "running", saving: "stopping", error: "error" }[st] || "stopped", WIN_LABEL[st] || st),
+        sub: size ? `${size.label} · ${usd(size.cost_hour)}/h` : "Windows Server 2025",
+        note: st === "error" ? win.error : st === "starting" ? win.step : "",
+        buttons: (off ? btn("win-start", "Start", "primary") : btn("win-stop", saving ? "Stopping…" : "Stop", "danger", saving)) + '<a class="btn sm" href="#windows">Open</a>',
+      }));
+    }
+
+    const tile = (label, value) => `<div class="tile"><div class="tile-label">${label}</div><div class="tile-value">${value}</div></div>`;
+    const total = mcServers.filter((s) => !s.draft).length + (win ? 1 : 0);
+    const put = (el, html) => { if (el._html !== html) el.innerHTML = el._html = html; }; // no redraw while nothing changed: keeps the focus
+    put($("#homeTiles"), tile("On now", `${on} of ${total}`) + tile("Players online", players) + tile("Cost now", on ? mcPriceText({ low, high }) : "$0.00/h"));
+    if (!mcServers.length) {
+      cards.unshift('<div class="empty-card"><strong>No Minecraft servers yet</strong><p>A server runs only while you play, and stops itself when it is empty.</p><a class="btn sm primary" href="#minecraft" data-home="new">New server</a></div>');
+    }
+    put($("#homeList"), cards.join(""));
+  }
+
+  function homeSchedule() {
+    clearTimeout(homePollT);
+    if (view !== "home" || document.hidden) return;
+    const busy = mcServers.some((s) => !["stopped", "running", "error"].includes(s.state.status)) || ["starting", "saving"].includes(win?.status);
+    homePollT = setTimeout(homeLoad, busy ? 2500 : 6000);
+  }
+
+  async function homeLoad() {
+    await Promise.all([mcLoad(), winLoad()]);
+    homeSchedule();
+  }
+
+  function initHome() {
+    $("#viewHome").addEventListener("click", async (e) => {
+      const t = e.target.closest("[data-home]");
+      if (!t) return;
+      const { home: act, id } = t.dataset;
+      // The link itself opens the Minecraft page.
+      if (act === "new") {
+        mcLoadVersions();
+        return mcSelect("new");
+      }
+      if (act === "draft") return mcSelect(id);
+      if (act === "copy") return copy(t.dataset.text, "Address");
+      t.disabled = true;
+      if (act === "start") await mcAction(() => api("POST", `/api/mc/servers/${id}/start`), "Starting server…");
+      if (act === "stop") await mcAction(() => api("POST", `/api/mc/servers/${id}/stop`, { force: false }), "Saving world and stopping…");
+      if (act === "win-start") await winStart();
+      if (act === "win-stop") await winStop();
+      $("#homeList")._html = ""; // the button works again when it failed
+      homeRender();
+      homeSchedule();
+    });
+  }
+
   /* =================================================================== view switching */
   function onView(name) {
     view = name;
+    if (view === "home") {
+      homeRender();
+      homeLoad();
+    } else clearTimeout(homePollT);
     if (view === "minecraft") {
       if (mcSel && !mcOpenFromUrl()) mcSyncUrl();
       mcLoad().then(() => { mcPollLog(); mcSchedule(); });
@@ -1504,13 +1621,15 @@
   document.addEventListener("mcg:view", (e) => onView(e.detail));
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return;
+    if (view === "home") homeLoad();
     if (view === "minecraft") mcSchedule();
     if (view === "windows") winSchedule();
   });
 
+  initHome();
   initMinecraft();
   initWindows();
-  if (document.body.dataset.view && document.body.dataset.view !== "play") onView(document.body.dataset.view); // page from the address
-  // Sidebar badges on load.
-  setTimeout(() => { mcLoad(); winLoad(); }, 800);
+  onView(document.body.dataset.view || "home"); // the page from the address
+  // Menu badges on load.
+  setTimeout(() => { if (view !== "home") { mcLoad(); winLoad(); } }, 800);
 })();

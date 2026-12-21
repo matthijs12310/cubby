@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Modal Cloud Gaming — one-step installer for Linux, macOS, WSL and cloud shells.
+# Cubby — one-step installer for Linux, macOS, WSL and cloud shells.
 #
 #   bash <(curl -fsSL https://raw.githubusercontent.com/matthijs12310/modal-cloud-gaming/main/install.sh)
 #
@@ -72,7 +72,7 @@ pkg_install() {
   fi
 }
 
-printf '\n  %s◆%s %sModal Cloud Gaming%s\n\n' "$G" "$N" "$B" "$N"
+printf '\n  %s◆%s %sCubby%s\n\n' "$G" "$N" "$B" "$N"
 have curl || die "curl is needed. Install it, then run this again."
 
 # ── 1. project files ────────────────────────────────────────────────────────

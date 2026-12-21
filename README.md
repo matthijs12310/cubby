@@ -1,16 +1,10 @@
-# Modal Cloud Gaming
+# Cubby
 
-Cloud gaming on your own [Modal](https://modal.com) account: run Steam and Windows games (DX11/DXVK) on an on-demand cloud GPU and stream directly to your desktop browser or handheld (e.g. AYN Thor) with WebCodecs H.264, 48 kHz stereo audio, keyboard/mouse Game mode, and 125 Hz controller support with rumble.
+Minecraft servers and a Windows VPS on your own [Modal](https://modal.com) account, in one password-protected dashboard. Start a server when you want to play; it stops by itself when it is empty.
 
 ### What is Modal?
 
-[Modal](https://modal.com) is a serverless cloud platform for running code on CPUs and GPUs. You pay per second, only while a container runs — when you stop playing, the GPU shuts down and costs nothing.
-
-The free **Starter plan** includes **$30 of compute credit every month**. That is enough for many hours of A10 play to try it out. See [Modal pricing](https://modal.com/pricing).
-
-The same dashboard also runs **Minecraft servers** and a **Windows VPS** on Modal CPUs. Those work on every Modal workspace.
-
-> **Status: cloud gaming is on hold for most new Modal workspaces.** Modal's default GPU runtime (gVisor) only allows CUDA compute, not graphics or video (Vulkan, NVENC), so games can't render. Some older workspaces still have it. Setup checks your workspace once; if it is not allowed, it skips the GPU build and the dashboard shows "on hold" instead of a black screen.
+[Modal](https://modal.com) is a serverless cloud platform. You pay per second, only while something runs. The free **Starter plan** includes **$30 of compute credit every month**. See [Modal pricing](https://modal.com/pricing).
 
 ## Quick Start
 
@@ -30,9 +24,9 @@ irm https://raw.githubusercontent.com/matthijs12310/modal-cloud-gaming/main/inst
 
 Already cloned? Run `bash install.sh` or `powershell -ExecutionPolicy Bypass -File install.ps1` in the folder.
 
-Setup takes about 15 seconds. The GPU image then builds in Modal's cloud (~5 min) — you can close your terminal and watch progress in the dashboard. After that, a GPU boots in ~15–20 s.
+Setup asks for an app name, a region and a passphrase. The first deploy takes a few minutes, later ones about 10 seconds.
 
-Open the printed `https://<you>--cubby.<region>.modal.run` URL. In Chrome you can install it as an app (PWA) for fullscreen landscape play.
+Open the printed `https://<you>--cubby.<region>.modal.run` URL. In Chrome you can install it as an app.
 
 ### Options
 
@@ -40,23 +34,19 @@ All prompts can be passed as flags (`uv run setup.py --help`):
 
 | Flag | Default | Notes |
 |---|---|---|
-| `--gpu` | `A10` | `A10` (recommended), `T4` (cheapest), `L4`, `L40S`, `RTX-PRO-6000` |
 | `--region` | `eu` | Broad regions (`eu`, `us`, `ap`, `any`) avoid higher pricing |
-| `--volume` | `cloud-gaming-data` | Modal Volume for Steam + games (new ones are Volumes v2) |
-| `--ssh-key` | auto-detect | Path to a public key, or `none` |
-| `--no-build` | | Deploy the dashboard only |
-| `--cloud-gaming` | `auto` | `auto`: build the GPU app only if your Modal workspace allows GPU graphics (checked once, ~30 s). `on`: always. `off`: never |
+| `--volume` | `cloud-gaming-servers` | Modal Volume for the Minecraft servers |
+| `--no-deploy` | | Save the passphrase only |
 
 ## How It Works
 
-Everything runs in **your own Modal account** as two apps:
+Everything runs in **your own Modal account**:
 
-- **Dashboard** (`dash_app.py`) — small password-protected web app that scales to zero when idle. Starts/stops the GPU, shows live boot progress, and proxies settings and Steam actions.
-- **GPU host** (`gpu_app.py`) — GE-Proton + patched headless DXVK + NVENC H.264 streamer over WebSocket. Built in the cloud by the dashboard's `build_gpu` function.
-- **Persistence** — a private Modal Volume (`/persist`) keeps your Steam install, games and login. Nothing is baked into the image or committed to Git.
-- **Servers** — Minecraft servers run in Modal Functions (or Sandboxes, your choice) and the Windows VPS in a Modal Sandbox, started by the dashboard (code in `servers/`). Minecraft files live on a second Volume (`cloud-gaming-servers`); the Windows disk is saved as a Modal filesystem snapshot.
+- **Dashboard** (`dash_app.py`, `web/`): a small web app that stops when nobody uses it. The home page shows what is on and what it costs.
+- **Minecraft servers** run in Modal Functions (or Sandboxes, your choice). Their files live on the `cloud-gaming-servers` Volume.
+- **Windows VPS** runs in a Modal Sandbox. Its disk is saved as a Modal filesystem snapshot.
 
-Only one GPU container runs at a time.
+The code of the servers is in `servers/`. Some names still say "cloud-gaming": this project started as a cloud gaming setup, which was removed (it is still in the Git history).
 
 ## Minecraft servers
 
@@ -90,28 +80,16 @@ Sidebar → **Windows VPS**. Windows Server 2025 in a [Modal Windows Sandbox](ht
 - **Keep open apps** (optional): also saves memory, so Windows wakes up with your apps still open in ~5 s. Modal can't pin the region for this, so it runs in US East, and the saved memory lasts 7 days (then it boots the saved disk).
 - **Stops by itself** when nobody watched the desktop (browser view or RDP) for N minutes (default 15), and at the max run time.
 
-## Features
+## Security
 
-- **Desktop layout:** top bar controls, large 16:9 stream stage, stats bar, slide-over settings drawer.
-- **Handheld layout:** left thumb rail with Quick Access panels and full controller navigation (`D-pad`, `A`, `B`, `LB`/`RB`). In fullscreen the rail hides; bring it back with **`Select + Start`** (hold 0.35 s), the left-edge pill, or a swipe from the left edge.
-- **Steam accounts:** switch accounts or sign out without deleting downloaded games.
-- **Security:** `scrypt` passphrase + signed `HttpOnly` cookie, per-IP login rate limit, fresh 256-bit stream token on every boot, key-only SSH.
+`scrypt` passphrase, signed `HttpOnly` cookie, a login rate limit per IP, and a fresh token for every server start. Your Modal token is not stored in the cloud.
 
-### About the builder secret
+## Backup
 
-`setup.py` stores your Modal token in a separate secret (`cloud-gaming-builder`) so the cloud can build the GPU image. Only `build_gpu` can read it — never the GPU host or the dashboard. You can delete it after the first build:
+Backups of a world are in the dashboard. To copy all server files to your PC:
 
 ```bash
-uv run modal secret delete cloud-gaming-builder
-```
-
-(Re-run `uv run setup.py` to rebuild later.)
-
-## Backup / Transfer
-
-```bash
-uv run modal volume get <volume-name> /steam-home ./backup
-uv run modal volume put <volume-name> ./backup /steam-home
+uv run modal volume get cloud-gaming-servers /servers ./backup
 ```
 
 ## License

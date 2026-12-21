@@ -1,4 +1,4 @@
-# Modal Cloud Gaming - one-step installer for Windows (PowerShell 5.1+).
+# Cubby - one-step installer for Windows (PowerShell 5.1+).
 #
 #   irm https://raw.githubusercontent.com/matthijs12310/modal-cloud-gaming/main/install.ps1 | iex
 #
@@ -50,7 +50,7 @@
     }
 
     Write-Host ''
-    Write-Host "  $Logo " -ForegroundColor Green -NoNewline; Write-Host 'Modal Cloud Gaming'
+    Write-Host "  $Logo " -ForegroundColor Green -NoNewline; Write-Host 'Cubby'
     Write-Host ''
 
     # -- 1. project files ----------------------------------------------------
