@@ -32,6 +32,7 @@ PAPER_API = "https://fill.papermc.io/v3/projects/paper"
 MC_OVERHEAD_MB = 1024  # JVM non-heap + supervisor
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
 FILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ +()-]{0,120}$")
+WAKE_RE = re.compile(r"^[A-Za-z0-9_-]{24}$")
 MAX_UPLOAD = 64 * 1024 * 1024
 IMPORT_PART = 8 * 1024 * 1024  # same as in web/servers.js
 MAX_IMPORT_PARTS = 1280  # 10 GB
@@ -474,6 +475,62 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
     async def mc_start(sid: str, req: Request):
         if not is_authed(req):
             return unauthorized()
+        return await _start_server(sid)
+
+    # ---- friends link: a secret address where anyone can see and start one server, nothing else
+    async def _by_wake_token(token: str):
+        if WAKE_RE.fullmatch(token):
+            for sid, cfg in (await _servers()).items():
+                if cfg.get("wake_token") and secrets.compare_digest(cfg["wake_token"], token):
+                    return sid, cfg
+        return None, None
+
+    async def _wake_view(sid: str, cfg: dict) -> dict:
+        st = await _mc_state(sid, cfg)
+        join = st.get("join") or {}
+        status = {"stopped": "off", "running": "on", "error": "bad"}.get(st["status"], "wait")
+        return {"ok": True, "name": cfg["name"], "version": st.get("version") or cfg["version"], "status": status,
+                "step": st.get("step") or "", "stopping": st["status"] == "stopping", "idle_min": cfg["idle_min"],
+                "address": ((join.get("playit") if cfg["address"] == "playit" else None) or join.get("modal"))
+                if status == "on" else None,
+                "players": st.get("players") or [], "max_players": st.get("max_players")}
+
+    @fastapi_app.get("/api/join/{token}")
+    async def wake_state(token: str):
+        sid, cfg = await _by_wake_token(token)
+        return await _wake_view(sid, cfg) if sid else err("not found", 404)
+
+    @fastapi_app.post("/api/join/{token}")
+    async def wake_start(token: str):
+        sid, cfg = await _by_wake_token(token)
+        if not sid:
+            return err("not found", 404)
+        r = await _start_server(sid)
+        if not isinstance(r, dict):
+            return err("could not start", 502)  # the details are for the owner only
+        return await _wake_view(sid, cfg)
+
+    @fastapi_app.post("/api/mc/servers/{sid}/wake")
+    async def wake_set(sid: str, req: Request):
+        """Turns the friends link on ("on"), makes a new one ("new") or turns it off ("off")."""
+        if not is_authed(req):
+            return unauthorized()
+        action = (await _body(req)).get("action")
+        if action not in ("on", "new", "off"):
+            return err("Bad action")
+        async with mc_lock:
+            servers = await _servers()
+            if sid not in servers:
+                return err("Server not found", 404)
+            cfg = servers[sid]
+            if action == "off":
+                cfg.pop("wake_token", None)
+            elif action == "new" or not cfg.get("wake_token"):
+                cfg["wake_token"] = secrets.token_urlsafe(18)
+            await state_dict.put.aio("mc_servers", servers)
+        return {"ok": True, "wake_token": cfg.get("wake_token")}
+
+    async def _start_server(sid: str):
         async with mc_lock:
             cfg = (await _servers()).get(sid)
             if not cfg:

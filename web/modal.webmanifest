@@ -1,7 +1,7 @@
 {
   "id": "/modal",
-  "name": "Cloud Gaming",
-  "short_name": "Gaming",
+  "name": "Cubby",
+  "short_name": "Cubby",
   "start_url": "/modal",
   "scope": "/",
   "display": "fullscreen",

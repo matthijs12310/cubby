@@ -45,8 +45,8 @@ a{text-decoration:none}
 .brand{display:flex;align-items:center;gap:9px;color:var(--text-hi)}
 .brand-mark{width:20px;height:20px;color:var(--accent)}
 .brand strong{font-size:14px;font-weight:600;letter-spacing:-.01em}
-.crumb-sep{color:var(--line-2);font-size:18px;font-weight:300}
-.crumb{color:var(--sub);font-size:13px}
+.brand-text{display:flex;flex-direction:column;line-height:1.2}
+.brand-text small{color:var(--sub);font-size:11px}
 .topbar-fill{flex:1}
 
 .status-pill{

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#181818">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex, nofollow">
+<title>Minecraft server</title>
+<style>
+  :root{--bg:#181818;--card:#232323;--line:#2f2f2f;--line-2:#3a3a3a;--text:#d1d1d1;--hi:#ededed;--sub:#a3a3a3;--accent:#7FEE64;--ink:#0b1a07;--err:#ff8a8a;--wait:#f5c451}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  [hidden]{display:none!important}
+  body{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--text);font:15px/1.5 "Inter Variable","Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;display:grid;place-items:center;padding:20px;-webkit-font-smoothing:antialiased}
+  main{width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:24px}
+  h1{margin:0;font-size:22px;line-height:1.25;font-weight:600;color:var(--hi);letter-spacing:-.02em;overflow-wrap:anywhere}
+  .meta{margin:4px 0 0;color:var(--sub);font-size:13px}
+  .status{display:flex;align-items:center;gap:10px;margin:22px 0 0;color:var(--hi);font-weight:600}
+  .dot{width:10px;height:10px;border-radius:50%;background:#747474;flex:none}
+  [data-state="on"] .dot{background:var(--accent)}
+  [data-state="wait"] .dot{background:var(--wait);animation:p 1.2s ease-in-out infinite}
+  [data-state="bad"] .dot{background:var(--err)}
+  @keyframes p{50%{opacity:.3}}
+  .hint{margin:4px 0 0;color:var(--sub);font-size:14px}
+  button{height:44px;border:0;border-radius:6px;padding:0 18px;background:var(--accent);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+  button:hover:not(:disabled){background:#95f57d}
+  button:disabled{opacity:.55;cursor:wait}
+  button:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+  #start{width:100%;margin-top:20px}
+  .addr{margin-top:20px;padding:14px;border:1px solid var(--line-2);border-radius:6px;background:#141414}
+  .addr span,.who span{display:block;color:var(--sub);font-size:13px}
+  .addr div{display:flex;align-items:center;gap:12px;margin-top:4px}
+  code{flex:1;min-width:0;color:var(--hi);font:15px/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;overflow-wrap:anywhere;user-select:all}
+  .addr button{height:36px;padding:0 14px}
+  .who{margin-top:16px;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main id="box">
+  <h1 id="name">Minecraft server</h1>
+  <p class="meta" id="meta"></p>
+  <div role="status">
+    <p class="status"><i class="dot"></i><span id="status">Loading…</span></p>
+    <p class="hint" id="hint"></p>
+  </div>
+  <button type="button" id="start" hidden>Start the server</button>
+  <div class="addr" id="addr" hidden><span>Join address</span><div><code id="address"></code><button type="button" id="copy">Copy</button></div></div>
+  <div class="who" id="who" hidden><span id="count"></span><b id="players"></b></div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+  const url = "/api/join/" + location.pathname.split("/")[2];
+  let timer = null, last = null, asked = 0;
+
+  function render(s) {
+    last = s;
+    const waiting = s.status === "wait" || (s.status === "off" && Date.now() - asked < 8000);
+    const state = waiting ? "wait" : s.status;
+    $("box").dataset.state = state;
+    document.title = s.name;
+    put("name", s.name);
+    put("meta", "Minecraft Java " + (s.version === "latest" ? "(newest version)" : s.version));
+    put("status", { off: "The server is off", wait: s.step || "Starting", on: "The server is on", bad: "The server has a problem" }[state]);
+    put("hint", {
+      off: "Anyone with this link can start it. It takes about a minute.",
+      wait: s.stopping ? "You can start it again in a moment." : "This takes about a minute. The address shows up here.",
+      on: s.idle_min ? `It turns off by itself after ${s.idle_min} minutes without players.` : "",
+      bad: "Ask the owner of the server to look at it.",
+    }[state]);
+    $("start").hidden = state !== "off";
+    $("start").disabled = false;
+    $("addr").hidden = !(state === "on" && s.address);
+    put("address", s.address || "");
+    $("who").hidden = state !== "on";
+    put("count", s.players.length ? `Online (${s.players.length}${s.max_players ? " of " + s.max_players : ""})` : "Nobody is online yet");
+    put("players", s.players.join(", "));
+  }
+
+  function fail(text, hint) {
+    $("box").dataset.state = "bad";
+    put("status", text);
+    put("hint", hint);
+    $("start").hidden = $("addr").hidden = $("who").hidden = true;
+  }
+
+  async function call(method) {
+    clearTimeout(timer);
+    let again = 5000;
+    try {
+      const r = await fetch(url, { method });
+      if (r.status === 404) return fail("This link does not work", "Ask the owner of the server for a new one.");
+      const j = await r.json();
+      if (!j.ok) { asked = 0; fail("The server could not start", "Try again in a minute, or ask the owner."); }
+      else render(j);
+      again = $("box").dataset.state === "wait" ? 2500 : 15000;
+    } catch (e) {
+      asked = 0;
+      fail("No connection", "Trying again…");
+    }
+    if (!document.hidden) timer = setTimeout(() => call("GET"), again);
+  }
+
+  $("start").addEventListener("click", () => {
+    asked = Date.now();
+    if (last) render({ ...last, status: "wait", step: "Starting" });
+    call("POST");
+  });
+  $("copy").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("address").textContent); put("copy", "Copied"); }
+    catch (e) { getSelection().selectAllChildren($("address")); put("copy", "Selected"); }
+    setTimeout(() => put("copy", "Copy"), 1500);
+  });
+  document.addEventListener("visibilitychange", () => (document.hidden ? clearTimeout(timer) : call("GET")));
+  call("GET");
+</script>
+</body>
+</html>

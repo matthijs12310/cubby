@@ -299,7 +299,40 @@
     } else {
       $("#mcMeta").textContent = "Pick a version and size. You can change everything later.";
     }
+    mcWakeRender(s);
     if (fillForm) mcFillForm(isNew ? null : s);
+  }
+
+  /* ---- friends link: a secret page where friends can start this server */
+  function mcWakeRender(s) {
+    $("#mcWakeFld").hidden = !s;
+    if (!s) return;
+    const btn = (act, label, cls = "") => `<button type="button" class="btn sm ${cls}" data-wake="${act}">${label}</button>`;
+    const link = s.wake_token ? `${location.origin}/join/${s.wake_token}` : "";
+    const html = link
+      ? `<p>Friends open this link to start the server and see the join address. They can't stop or change anything.</p>
+        <p><code class="mono">${esc(link)}</code></p>
+        <div class="row"><button type="button" class="btn sm primary" data-copy="${esc(link)}" data-copy-what="Link">Copy link</button>
+        <a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener">Open</a>${btn("new", "New link")}${btn("off", "Turn off")}</div>`
+      : `<p>Let friends start this server without your password. Anyone with the link can start it, which uses your Modal credits.</p>
+        <div class="row">${btn("on", "Make a link", "primary")}</div>`;
+    const box = $("#mcWake");
+    if (box._html !== html) box.innerHTML = box._html = html;
+  }
+
+  async function mcWakeClick(btn, s) {
+    const action = btn.dataset.wake;
+    if (action === "new" && !confirm("Make a new link? The old link stops working.")) return;
+    if (action === "off" && !confirm("Turn the friends link off? The link stops working.")) return;
+    btn.disabled = true;
+    try {
+      const j = await api("POST", `/api/mc/servers/${s.id}/wake`, { action });
+      toast(j.wake_token ? "Friends link is ready" : "Friends link is off");
+    } catch (e) {
+      toast(e.message, true);
+    }
+    btn.disabled = false;
+    await mcLoad();
   }
 
   function mcFillForm(s) {
@@ -726,7 +759,7 @@
         mcLoadVersions();
         return mcSelect("new");
       }
-      if (t.dataset.copy) return copy(t.dataset.copy, "Address");
+      if (t.dataset.copy) return copy(t.dataset.copy, t.dataset.copyWhat || "Address");
       if (t.dataset.tab) return mcSetTab(t.dataset.tab);
       if (t.dataset.mcPreset) {
         const p = MC_PRESETS.find((x) => x.id === t.dataset.mcPreset);
@@ -746,6 +779,7 @@
       if (t.dataset.player && t.type !== "submit") return mcPlayerDo(t.dataset.player, t.dataset.name || $("#mcPlayerName").value, s);
       if (t.dataset.pluginInstall) return mcInstall(t, s);
       if (t.id === "mcPluginUpdates") return mcCheckUpdates(t, s);
+      if (t.dataset.wake) return mcWakeClick(t, s);
       if (t.dataset.playit) return mcPlayitClick(t.dataset.playit, s);
       if (t.hasAttribute("data-fixed-address")) {
         mcSetTab("settings");

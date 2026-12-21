@@ -22,6 +22,7 @@ from pathlib import Path
 import modal
 
 ROOT = Path(__file__).resolve().parent
+VERSION = "0.9.0"  # shown under the name in the dashboard; keep pyproject.toml the same
 
 
 def _setting(name: str, default: str) -> str:
@@ -81,6 +82,11 @@ if modal.is_local():
 servers_volume = modal.Volume.from_name(SERVERS_VOLUME_NAME, create_if_missing=True)
 # Region for Minecraft / Windows sandboxes (None = anywhere).
 SERVERS_REGION = None if REGION.strip().lower() in ("", "any", "auto") else REGION
+# Web traffic goes through the Modal region closest to the servers. Modal only accepts this on the first
+# deploy of a function, so the region is part of the function name.
+ROUTING_REGION = next((v for k, v in {"eu": "eu-west", "uk": "eu-west", "us-west": "us-west", "ap": "ap-south"}.items()
+                       if (SERVERS_REGION or "").lower().startswith(k)), "us-east")
+WEB_NAME = f"cubby-{ROUTING_REGION}"
 
 dash_image = (
     modal.Image.debian_slim()
@@ -346,17 +352,20 @@ def mc_tool(sid: str, name: str, action: str) -> dict:
 
 
 @app.function(
+    name=WEB_NAME,
     image=dash_image,
     cpu=0.25,
     memory=256,
     scaledown_window=60,
     secrets=[auth_secret],
+    region=SERVERS_REGION,
+    routing_region=ROUTING_REGION,
 )
-@modal.asgi_app()
-def dashboard():
+@modal.asgi_app(label="cubby" if APP_NAME == "modal-cloud-gaming" else f"{APP_NAME}-cubby")
+def cubby():
     import httpx
     from fastapi import FastAPI, Request
-    from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+    from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 
     web_dir = Path("/opt/web")
     dash_salt_hex = os.environ.get("DASH_PASS_SALT", "").strip()
@@ -568,6 +577,11 @@ def dashboard():
         return FileResponse(f, media_type=media)
 
     # --- Public routes ---
+    @fastapi_app.get("/join/{token}")
+    async def join_page(token: str):
+        """Friends page of a Minecraft server. The page itself holds nothing private."""
+        return FileResponse(web_dir / "wake.html", headers={"X-Robots-Tag": "noindex, nofollow"})
+
     @fastapi_app.get("/healthz")
     async def healthz():
         return {"ok": True}
@@ -637,7 +651,7 @@ def dashboard():
     async def modal_page(req: Request):
         if not _is_authed(req):
             return RedirectResponse("/login", status_code=302)
-        return FileResponse(web_dir / "modal.html")
+        return HTMLResponse((web_dir / "modal.html").read_text(encoding="utf-8").replace("{{VERSION}}", VERSION))
 
     # --- Protected lifecycle routes ---
     @fastapi_app.get("/api/modal/status")

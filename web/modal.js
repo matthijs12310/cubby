@@ -348,7 +348,6 @@
     }[pillState] || "Stopped";
     statusPill.dataset.state = pillState;
     statusPillText.textContent = pillText;
-    $("#topMachine").textContent = modalState.region ? `${gpu} · ${modalState.region}` : gpu;
     $("#tileGpu").textContent = gpu;
     $("#tileRegion").textContent = modalState.region || "—";
     renderSessionTimer();
