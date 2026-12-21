@@ -22,7 +22,7 @@ BASE_IMAGE = "modal/base/windows-server:latest"
 VNC_PORT = 5900
 RDP_PORT = 3389
 TIGHTVNC_MSI = "https://www.tightvnc.com/download/2.8.91/tightvnc-2.8.91-gpl-setup-64bit.msi"
-SETUP_VERSION = 2  # bump when SETUP_PS changes so old saved disks get the new setup
+SETUP_VERSION = 3  # bump when SETUP_PS changes so old saved disks get the new setup
 
 # (cpu, memory MiB) presets; prices from Modal's Windows Sandbox docs.
 SIZES = {
@@ -95,6 +95,38 @@ public static class McgLsa {
 """
 
 
+# RDP and the browser view share one desktop. Two things are needed for that:
+# - ForceAutoLogon off. Modal's image has it on: Windows then signs in on the screen again the moment
+#   RDP takes the desktop over, which ends RDP with "another connection was made to the remote computer".
+#   (AutoAdminLogon stays on, so Windows still signs in by itself at boot.)
+# - When RDP closes, a task gives the desktop back to the screen, so the browser view works again.
+#   The desktop is also "Disc" for a moment while RDP takes it over, so the task waits until it is free
+#   for 3 checks and no RDP client is connected or connecting.
+CONSOLE_RETURN_PS = r"""
+$free = 0
+for ($i = 0; $i -lt 120; $i++) {
+  Start-Sleep -Seconds 1
+  $row = @(query session) -match '^\s+Administrator\s+\d+\s+Disc' | Select-Object -First 1
+  if (-not $row) { $free = 0; if ($i -ge 4) { exit }; continue }
+  if (Get-NetTCPConnection -LocalPort 3389 -State Established -ErrorAction SilentlyContinue) { $free = 0; continue }
+  $free++
+  if ($free -ge 3 -and $row -match 'Administrator\s+(\d+)\s+Disc') { tscon $Matches[1] /dest:console; exit }
+}
+"""
+
+
+def rdp_share_ps() -> list[str]:
+    log = "Microsoft-Windows-TerminalServices-LocalSessionManager/Operational"
+    return [
+        "Set-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' -Name ForceAutoLogon -Value 0",
+        "New-Item -ItemType Directory -Force 'C:\\ProgramData\\mcg' | Out-Null",
+        f"Set-Content 'C:\\ProgramData\\mcg\\console-return.ps1' @'{CONSOLE_RETURN_PS}'@",
+        # Event 24 = a session was disconnected.
+        f"schtasks /create /f /tn McgConsoleReturn /ru SYSTEM /sc ONEVENT /ec '{log}' /mo '*[System[(EventID=24)]]'"
+        " /tr 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\\ProgramData\\mcg\\console-return.ps1'",
+    ]
+
+
 def setup_ps(creds: dict) -> str:
     vnc_pw = creds["vnc_pw"]
     admin_pw = creds["admin_pw"].replace("'", "''")
@@ -120,6 +152,7 @@ def setup_ps(creds: dict) -> str:
         f"net user Administrator '{admin_pw}' | Out-Null",
         f"Add-Type -TypeDefinition @'\n{LSA_STORE_CS}\n'@",
         f"\"autologon secret: \" + [McgLsa]::Store('DefaultPassword', '{admin_pw}')",
+        *rdp_share_ps(),
         # The desktop must not lock or sleep while nobody watches it.
         "powercfg /change monitor-timeout-ac 0; powercfg /change standby-timeout-ac 0",
         "Set-ItemProperty 'HKCU:\\Control Panel\\Desktop' -Name ScreenSaveActive -Value 0 -ErrorAction SilentlyContinue",
@@ -177,6 +210,7 @@ def run_session(state_dict, call_id: str, size: str, idle_min: float, max_hours:
     disk = disk if isinstance(disk, dict) and disk.get("image_id") else None
     mem_ok = bool(
         fast_resume and disk and disk.get("mem_id") and disk.get("mem_size") == size
+        and int(disk.get("setup_version") or 0) >= SETUP_VERSION  # a resumed Windows gets no new setup
         # A restored snapshot keeps the expiry of the first snapshot in its chain (7 days); start a new
         # chain from the disk image well before that.
         and float(disk.get("mem_expires") or 0) - time.time() > 12 * 3600

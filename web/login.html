@@ -81,7 +81,7 @@
         body: JSON.stringify({ password: pass.value }),
       });
       if (r.ok) {
-        location.href = "/";
+        location.href = "/" + location.hash;
         return;
       }
       if (r.status === 429) err.textContent = "Too many attempts. Try again later.";

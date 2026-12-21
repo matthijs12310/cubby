@@ -1,9 +1,10 @@
-"""Minecraft server supervisor. Runs inside the Modal Sandbox of one server.
+"""Minecraft server supervisor. Runs inside the Modal Function or Sandbox of one server.
 
 - Downloads the Paper jar for MC_VERSION (cached on the Volume) and picks a matching Java.
 - Runs the server, keeps the console log, accepts console commands.
 - Small HTTP API on :8080 (Bearer MC_TOKEN) for the dashboard: state, log, command, stop, backup.
 - Stops itself after MC_IDLE_MIN minutes with no players, then commits the Volume.
+- SIGUSR1 = Modal interrupts this machine: warns players, saves and stops within ~20 s.
 - Optional playit.gg agent (PLAYIT_SECRET) for a fixed join address.
 
 Standard library only.
@@ -34,6 +35,10 @@ RAM_MB = int(os.environ.get("MC_RAM_MB", "2048"))
 IDLE_MIN = float(os.environ.get("MC_IDLE_MIN", "10"))
 PROPS = json.loads(os.environ.get("MC_PROPS", "{}") or "{}")
 PLAYIT_SECRET = os.environ.get("PLAYIT_SECRET", "").strip()
+DEADLINE = float(os.environ.get("MC_DEADLINE", "0") or 0)  # end of "max run time" (epoch), 0 = none
+ADDRESS = os.environ.get("MC_ADDRESS", "modal")
+RESUMED = os.environ.get("MC_RESUMED", "")  # "saved"/"unsaved" when Modal started this server again
+BOOT_ID = f"{time.time():.0f}-{os.getpid()}"
 PAPER_API = "https://fill.papermc.io/v3/projects/paper"
 UA = "modal-cloud-gaming (minecraft manager)"
 JAVA_DIRS = {25: "/opt/java/25", 21: "/opt/java/21", 17: "/opt/java/17"}
@@ -43,6 +48,7 @@ lock = threading.Lock()
 log_lines: list[tuple[int, str]] = []
 log_seq = 0
 state = {
+    "boot": BOOT_ID,
     "status": "preparing",  # preparing, starting, running, stopping, stopped, error
     "step": "Preparing",
     "version": VERSION,
@@ -55,9 +61,14 @@ state = {
     "idle_min": IDLE_MIN,
     "error": None,
     "backup": None,
+    "stop_at": None,  # when Stop was pressed, and after how many seconds the server is ended by force
+    "stop_limit": None,
+    "killed": False,
 }
 proc: subprocess.Popen | None = None
 stop_requested = threading.Event()
+ready = threading.Event()  # Minecraft finished loading
+interrupted = threading.Event()  # by Modal: every second counts
 
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
@@ -206,7 +217,9 @@ def reader() -> None:
         line = raw.decode("utf-8", errors="replace")
         log(line)
         if m := DONE_RE.search(line):
-            set_state(status="running", step="Running", ready_at=time.time(), last_player_at=time.time())
+            ready.set()
+            if not stop_requested.is_set():  # a stop during the start stays "stopping"
+                set_state(status="running", step="Running", ready_at=time.time(), last_player_at=time.time())
         elif m := JOIN_RE.search(line):
             with lock:
                 if m.group(1) not in state["players"]:
@@ -233,6 +246,12 @@ def idle_watch() -> None:
             running = state["status"] == "running"
             players = len(state["players"])
             idle_for = time.time() - state["last_player_at"]
+        if running and DEADLINE and time.time() > DEADLINE:
+            log("[manager] Max run time reached. Saving and stopping.")
+            send("say The max run time is reached. The server saves the world and stops.")
+            time.sleep(5)
+            request_stop()
+            return
         if running:
             send("list")  # keeps the player list exact
             if players == 0 and IDLE_MIN > 0 and idle_for > IDLE_MIN * 60:
@@ -249,14 +268,53 @@ def request_stop() -> None:
     threading.Thread(target=_stop, daemon=True).start()
 
 
-def _stop() -> None:
-    if not send("stop"):
-        return
-    deadline = time.time() + 90
-    while proc and proc.poll() is None and time.time() < deadline:
-        time.sleep(0.5)
-    if proc and proc.poll() is None:
-        log("[manager] Server did not stop in 90 s, killing it.")
+def interrupt() -> None:
+    """Modal needs this machine: we have ~30 s. Modal then starts the server again elsewhere."""
+    if stop_requested.is_set():
+        return  # already saving and stopping
+    stop_requested.set()
+    interrupted.set()
+    with lock:
+        players = len(state["players"])
+    set_state(status="stopping", step="Modal needs this machine. Saving the world")
+    log("[manager] Modal interrupts this machine (not a crash). Saving the world; the server starts again by itself.")
+    if not proc:
+        commit_volume()
+        os._exit(1)
+    if ready.is_set():
+        where = "the same address" if ADDRESS == "playit" else "the new address from the dashboard"
+        if players:
+            send('title @a title {"text":"Server is moving","color":"yellow"}')
+            send(f"say This server moves to another machine. The world is saved. Join again in 1-2 minutes with {where}.")
+        send("save-all flush")
+        if players:
+            time.sleep(6)  # time to read it
+            send(f"kick @a Server is moving to another machine. World saved. Join again in 1-2 minutes with {where}.")
+    _stop(limit=14)
+
+
+def _stop(limit: float = 90) -> None:
+    """Saves and stops Minecraft, also while it is still loading."""
+    if not proc:
+        return  # main() sees stop_requested and does not start it
+    deadline = time.time() + limit
+    set_state(stop_at=time.time(), stop_limit=limit)
+    if ready.is_set():
+        # Again every 5 s: a command in the first tick after loading can fail inside Minecraft.
+        next_try = 0.0
+        while proc.poll() is None and time.time() < deadline:
+            if time.time() >= next_try:
+                send("stop")
+                next_try = time.time() + 5
+            time.sleep(0.5)
+    else:
+        log("[manager] Stopped while starting.")
+        proc.terminate()  # no commands yet; Minecraft saves and closes on this signal too
+        while proc.poll() is None and time.time() < deadline:
+            time.sleep(0.5)
+    if proc.poll() is None:
+        log(f"[manager] Server did not stop in {limit:g} s, killing it.")
+        set_state(killed=True, step="Not answering, ended by force")
         proc.kill()
 
 
@@ -289,6 +347,57 @@ def backup(label: str = "") -> str:
             send("save-on")
         set_state(backup=None)
         commit_volume()
+
+
+PLAYER_RE = re.compile(r"[A-Za-z0-9_.]{1,20}")
+PLAYER_CMDS = {
+    "op": "op {}", "deop": "deop {}", "kick": "kick {}", "ban": "ban {}", "unban": "pardon {}",
+    "whitelist-add": "whitelist add {}", "whitelist-remove": "whitelist remove {}",
+    "whitelist-on": "whitelist on", "whitelist-off": "whitelist off",
+}
+
+
+def player_lists() -> dict:
+    """Names in Minecraft's own files (the server writes them right after a command)."""
+    out = {}
+    for key, name in (("ops", "ops.json"), ("whitelist", "whitelist.json"), ("banned", "banned-players.json")):
+        try:
+            out[key] = [str(e.get("name")) for e in json.loads((SRV / name).read_text(encoding="utf-8")) if e.get("name")]
+        except Exception:
+            out[key] = []
+    try:
+        out["whitelist_on"] = "white-list=true" in (SRV / "server.properties").read_text(encoding="utf-8").splitlines()
+    except Exception:
+        out["whitelist_on"] = False
+    return out
+
+
+def player_action(action: str, name: str) -> tuple[bool, str]:
+    """Runs one command and returns what the server answered."""
+    if action not in PLAYER_CMDS:
+        return False, "Unknown action"
+    if "{}" in PLAYER_CMDS[action] and not PLAYER_RE.fullmatch(name):
+        return False, "This is not a valid player name"
+    if not ready.is_set() or stop_requested.is_set():
+        return False, "The server is not ready"
+    cmd = PLAYER_CMDS[action].format(name)
+    log(f"> {cmd}")
+    with lock:
+        start = log_seq
+    if not send(cmd):
+        return False, "The server is not answering"
+    end = time.time() + 5  # new names are looked up at Mojang first
+    while time.time() < end:
+        time.sleep(0.15)
+        with lock:
+            new = [t for n, t in log_lines if n > start]
+        for t in new:
+            m = re.search(r"\]: (?:System chat: )?(.+)$", t)
+            if m and not LIST_RE.search(t) and re.search(re.escape(name) if name else "whitelist", t, re.I) or m and re.search(
+                    r"does not exist|Nothing changed|already|not banned|not whitelisted|No player was found|error occurred", t):
+                bad = re.search(r"does not exist|No player was found|error occurred", t)
+                return not bad, m.group(1)[:200]
+    return True, "Sent. See the console for the answer."
 
 
 class Api(BaseHTTPRequestHandler):
@@ -325,13 +434,17 @@ class Api(BaseHTTPRequestHandler):
             with lock:
                 s = dict(state, players=list(state["players"]), now=time.time())
             return self._json(s)
+        if self.path == "/api/players":
+            with lock:
+                online = list(state["players"])
+            return self._json({"ok": True, "online": online, **player_lists()})
         if self.path.startswith("/api/log"):
             m = re.search(r"since=(\d+)", self.path)
             since = int(m.group(1)) if m else 0
             with lock:
                 lines = [(n, t) for n, t in log_lines if n > since][-1000:]
                 last = log_seq
-            return self._json({"seq": last, "lines": lines})
+            return self._json({"seq": last, "lines": lines, "boot": BOOT_ID})
         self._json({"ok": False, "error": "not found"}, 404)
 
     def do_POST(self):
@@ -345,6 +458,15 @@ class Api(BaseHTTPRequestHandler):
             log(f"> {cmd}")
             ok = send(cmd)
             return self._json({"ok": ok}, 200 if ok else 409)
+        if self.path == "/api/players":
+            ok, text = player_action(str(body.get("action") or ""), str(body.get("name") or "").strip())
+            return self._json({"ok": ok, "text": text, **({} if ok else {"error": text})}, 200 if ok else 409)
+        if self.path == "/api/playit":  # connected or disconnected while the server runs
+            secret = str(body.get("secret") or "").strip()
+            if secret and not re.fullmatch(r"[A-Za-z0-9_-]{16,200}", secret):
+                return self._json({"ok": False, "error": "bad key"}, 400)
+            threading.Thread(target=start_playit, args=(secret,), daemon=True).start()
+            return self._json({"ok": True})
         if self.path == "/api/stop":
             request_stop()
             return self._json({"ok": True})
@@ -356,9 +478,28 @@ class Api(BaseHTTPRequestHandler):
         self._json({"ok": False, "error": "not found"}, 404)
 
 
-def start_playit() -> None:
-    if not PLAYIT_SECRET:
-        return
+playit_proc = None
+playit_lock = threading.Lock()
+
+
+def start_playit(secret: str | None = None) -> None:
+    """Starts the agent; with a new secret, the old agent stops first ("" only stops it)."""
+    global PLAYIT_SECRET, ADDRESS, playit_proc
+    with playit_lock:
+        if secret is not None:
+            if secret == PLAYIT_SECRET and playit_proc and playit_proc.poll() is None:
+                return
+            if playit_proc and playit_proc.poll() is None:
+                playit_proc.terminate()
+                log("[manager] playit.gg agent stopped.")
+            playit_proc = None
+            PLAYIT_SECRET, ADDRESS = secret, ("playit" if secret else "modal")
+        if PLAYIT_SECRET:
+            _start_playit()
+
+
+def _start_playit() -> None:
+    global playit_proc
     try:
         BIN.mkdir(parents=True, exist_ok=True)
         exe = BIN / "playit"
@@ -370,12 +511,14 @@ def start_playit() -> None:
         p = subprocess.Popen([str(exe), f"--secret={PLAYIT_SECRET}", "--platform-docker",
                               f"--cert-dir={BIN / 'playit-certs'}", "--socket-path=/tmp/playitd.sock"],
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        playit_proc = p
+        hide = PLAYIT_SECRET
 
         def pump():
             for raw in iter(p.stdout.readline, b""):
                 txt = raw.decode("utf-8", errors="replace").strip()
                 if txt:
-                    log(f"[playit] {ANSI_RE.sub('', txt).replace(PLAYIT_SECRET, '***')[:300]}")
+                    log(f"[playit] {ANSI_RE.sub('', txt).replace(hide, '***')[:300]}")
 
         threading.Thread(target=pump, daemon=True).start()
         log("[manager] playit.gg agent started.")
@@ -388,6 +531,10 @@ def main() -> int:
     server = ThreadingHTTPServer(("0.0.0.0", 8080), Api)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: request_stop())
+    signal.signal(signal.SIGUSR1, lambda *_: threading.Thread(target=interrupt, daemon=True).start())
+    if RESUMED:
+        log("[manager] Modal moved this server to another machine. This was not a crash. "
+            + ("The world was saved." if RESUMED == "saved" else "The last minutes may be lost."))
 
     try:
         SRV.mkdir(parents=True, exist_ok=True)
@@ -403,12 +550,21 @@ def main() -> int:
         (SRV / ".mcg_version").write_text(version)
         (SRV / "eula.txt").write_text("# Accepted via the dashboard (https://aka.ms/MinecraftEULA)\neula=true\n")
         write_properties()
+        if stop_requested.is_set():
+            log("[manager] Stopped before Minecraft started.")
+            commit_volume()
+            set_state(status="stopped", step="Stopped")
+            time.sleep(3)  # last state read
+            return 0
         java = pick_java(java_min)
         heap = max(512, RAM_MB)
         cmd = [java, f"-Xms{heap}M", f"-Xmx{heap}M", *flags, "-jar", str(jar), "--nogui"]
         log(f"[manager] Starting Paper {version} #{build} with {Path(java).parent.parent.name} java, {heap} MB heap")
-        set_state(status="starting", step="Starting server")
+        if not stop_requested.is_set():
+            set_state(status="starting", step="Starting server")
         proc = subprocess.Popen(cmd, cwd=SRV, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if stop_requested.is_set():  # pressed just now, before proc was set
+            threading.Thread(target=_stop, daemon=True).start()
     except Exception as e:
         log(f"[manager] Start failed: {e}")
         set_state(status="error", step="Start failed", error=str(e)[:300])
@@ -423,7 +579,8 @@ def main() -> int:
     set_state(status="stopping", step="Saving to volume")
     commit_volume()
     set_state(status="stopped", step="Stopped")
-    time.sleep(3)  # last state read
+    if not interrupted.is_set():
+        time.sleep(3)  # last state read
     return 0 if rc == 0 or stop_requested.is_set() else rc
 
 

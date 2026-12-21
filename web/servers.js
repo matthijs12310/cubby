@@ -15,7 +15,8 @@
   }
 
   async function api(method, url, body, raw) {
-    const opt = { method, cache: "no-store", headers: {} };
+    // keepalive: a settings change still arrives when the page closes right after it.
+    const opt = { method, cache: "no-store", headers: {}, keepalive: method === "PATCH" };
     if (raw !== undefined) opt.body = raw;
     else if (body !== undefined) {
       opt.body = JSON.stringify(body);
@@ -23,7 +24,7 @@
     }
     const r = await fetch(url, opt);
     if (r.status === 401) {
-      location.href = "/login";
+      location.href = "/login" + location.hash;
       throw new Error("Signed out");
     }
     let j = {};
@@ -53,14 +54,29 @@
   /* =================================================================== Minecraft */
   const MC_LABEL = {
     stopped: "Stopped", preparing: "Preparing", starting: "Starting", running: "Running",
-    stopping: "Stopping", error: "Error",
+    stopping: "Stopping", restarting: "Restarting", error: "Error",
   };
-  const MC_PILL = { preparing: "starting", starting: "starting", running: "running", stopping: "stopping", error: "error" };
+  const MC_PRESETS = [
+    { id: "small", label: "Small", sub: "1-3 players", ram_mb: 2048, cpu_min: 0.5, cpu: 2 },
+    { id: "normal", label: "Normal", sub: "up to ~10 players", ram_mb: 3072, cpu_min: 0.5, cpu: 2 },
+    { id: "large", label: "Large", sub: "more players or plugins", ram_mb: 6144, cpu_min: 1, cpu: 4 },
+  ];
+  let mcPricing = null;
+  const usd = (n) => "$" + n.toFixed(2);
+  function mcPrice(c) {
+    if (!mcPricing) return null;
+    const rate = mcPricing[c.mode] || mcPricing.flex;
+    const mem = ((c.ram_mb + mcPricing.overhead_mb) / 1024) * rate.gib;
+    return { low: c.cpu_min * rate.cpu + mem, high: c.cpu * rate.cpu + mem };
+  }
+  const mcPriceText = (p) => (usd(p.low) === usd(p.high) ? `${usd(p.low)}/h` : `${usd(p.low)}-${usd(p.high)}/h`);
+  const MC_PILL = { restarting: "starting", preparing: "starting", starting: "starting", running: "running", stopping: "stopping", error: "error" };
   let mcServers = [];
   let mcSel = null; // selected server id, or "new"
   let mcTab = "console";
   let mcLogSeq = 0;
   let mcLogFor = null;
+  let mcLogBoot = null;
   let mcPollT = null;
   let mcVersionsLoaded = false;
 
@@ -68,9 +84,12 @@
     try {
       const j = await api("GET", "/api/mc/servers");
       mcServers = j.servers || [];
+      mcPricing = j.pricing || null;
       mcRenderList();
       if (mcSel && mcSel !== "new" && !mcServers.find((s) => s.id === mcSel)) mcSel = null;
-      if (!mcSel && mcServers.length) mcSelect(mcServers[0].id);
+      if (!mcSel && mcServers.length) {
+        if (!mcOpenFromUrl()) mcSelect(mcServers[0].id);
+      }
       else mcRenderDetail();
       const running = mcServers.filter((s) => s.state.status !== "stopped").length;
       const c = $("#navMcCount");
@@ -92,7 +111,7 @@
       const players = (s.state.players || []).length;
       return `<button type="button" class="mc-item" data-mc-id="${esc(s.id)}" aria-current="${s.id === mcSel}">
         <span class="mc-item-top"><strong>${esc(s.name)}</strong><span class="status-pill sm" data-state="${MC_PILL[st] || "stopped"}"><span class="dot"></span>${MC_LABEL[st] || st}</span></span>
-        <span class="mc-item-sub mono">Paper ${esc(s.state.version && st !== "stopped" ? s.state.version : s.version)} · ${s.ram_mb / 1024} GB · ${st === "running" ? players + " online" : "$" + s.cost_hour.toFixed(2) + "/h"}</span>
+        <span class="mc-item-sub mono">Paper ${esc(s.state.version && st !== "stopped" ? s.state.version : s.version)} · ${s.ram_mb / 1024} GB · ${st === "running" ? players + " online" : mcPriceText(s.cost_hour)}</span>
       </button>`;
     }).join("");
   }
@@ -101,10 +120,89 @@
     return mcServers.find((s) => s.id === mcSel) || null;
   }
 
+  // Server and tab in the address (#minecraft/my-server/settings), so a refresh keeps them.
+  function mcSyncUrl() {
+    if (view !== "minecraft") return;
+    const sid = mcSel && mcSel !== "new" ? `/${mcSel}${mcTab === "console" ? "" : `/${mcTab}`}` : "";
+    history.replaceState(null, "", `#minecraft${sid}`);
+  }
+
+  // Opens the server and tab from the address. False when the address names no known server.
+  function mcOpenFromUrl() {
+    const [page, sid, tab] = location.hash.split("/");
+    if (page !== "#minecraft" || !mcServers.some((s) => s.id === sid)) return false;
+    mcTab = ["settings", "files", "players"].includes(tab) ? tab : "console";
+    mcSelect(sid);
+    mcSetTab(mcTab);
+    return true;
+  }
+
+  /* Auto-save: every change to an existing server is saved by itself. */
+  let mcDirty = null; // id of the server with changes that are not sent yet
+  let mcSaveT = null;
+  let mcSaveQueue = Promise.resolve();
+
+  function mcSaveNote(text, kind = "") {
+    const n = $("#mcSaveNote");
+    n.textContent = text;
+    n.dataset.kind = kind;
+    n.hidden = !text;
+    clearTimeout(mcSaveNote._t);
+    if (kind === "ok") mcSaveNote._t = setTimeout(() => (n.hidden = true), 3500);
+  }
+
+  function mcQueueSave(delay) {
+    if (!mcSel || mcSel === "new") return;
+    mcDirty = mcSel;
+    mcSaveNote("Saving…");
+    clearTimeout(mcSaveT);
+    mcSaveT = setTimeout(mcFlushSave, delay);
+  }
+
+  function mcFlushSave() {
+    clearTimeout(mcSaveT);
+    if (!mcDirty) return mcSaveQueue;
+    const sid = mcDirty;
+    const body = mcFormData();
+    if (!body.name) {
+      mcSaveNote("Not saved: give the server a name", "bad");
+      return mcSaveQueue;
+    }
+    mcDirty = null;
+    mcSaveQueue = mcSaveQueue.then(async () => {
+      try {
+        const j = await api("PATCH", `/api/mc/servers/${sid}`, body);
+        const i = mcServers.findIndex((s) => s.id === sid);
+        if (i >= 0) {
+          mcServers[i] = { ...mcServers[i], ...j.server };
+          mcRenderList();
+          if (mcSel === sid) {
+            mcRenderDetail();
+            if (body.playit_secret) { // a key typed in by hand is saved: look for its tunnel
+              $("#mcForm").playit_secret.value = "";
+              mcPlayitDo("check", mcServers[i]);
+            }
+          }
+        }
+        if (!mcDirty) mcSaveNote(i >= 0 && mcServers[i].state.status !== "stopped" ? "Saved · applies at the next start" : "Saved", "ok");
+      } catch (e) {
+        if (!mcDirty) mcDirty = mcSel === sid ? sid : null; // try again with the next change
+        mcSaveNote(`Not saved: ${e.message}`, "bad");
+      }
+    });
+    return mcSaveQueue;
+  }
+
   function mcSelect(id) {
+    if (mcSel !== id) {
+      mcFlushSave(); // reads the form of the old server first
+      mcDirty = null;
+      mcSaveNote("");
+    }
     if (mcSel !== id) {
       mcLogSeq = 0;
       mcLogFor = null;
+      mcLogBoot = null;
       $("#mcConsole").textContent = "";
     }
     mcSel = id;
@@ -112,6 +210,8 @@
     mcRenderList();
     mcRenderDetail(true);
     if (id !== "new" && mcTab === "files") mcLoadFiles();
+    if (id !== "new" && mcTab === "players") mcLoadPlayers(true);
+    mcSyncUrl();
   }
 
   function mcSetTab(tab) {
@@ -119,8 +219,22 @@
     $$("#mcTabs [role=tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
     $$("#mcDetail [data-tab-body]").forEach((b) => (b.hidden = b.dataset.tabBody !== tab));
     if (tab === "files") mcLoadFiles();
+    if (tab === "players") mcLoadPlayers(true);
     if (tab === "console") mcPollLog();
+    if (tab === "settings") mcPlayitPoll(0);
+    mcSyncUrl();
   }
+
+  const mcKilled = new Set(); // servers that did not answer Stop and were ended by force (until the next start)
+
+  function mcStopText(state) {
+    if (state.killed) return "The server did not answer, so it was ended by force. The last minutes may be lost. Closing now.";
+    if (!state.stop_at) return "Stopping: the server closes and the files are saved.";
+    const secs = Math.max(0, Math.round(state.now - state.stop_at));
+    return `Stopping: the world is saved and the server closes (${secs} s). This usually takes less than 30 s. If the server does not answer, it is ended by itself after ${state.stop_limit} s.`;
+  }
+
+  const mcBusy = (st) => ["stopping", "preparing", "restarting"].includes(st);
 
   function mcRenderDetail(fillForm = false) {
     const box = $("#mcDetail");
@@ -137,24 +251,41 @@
     $("#mcStopBtn").hidden = isNew;
     $("#mcStartBtn").disabled = st !== "stopped";
     $("#mcStopBtn").disabled = st === "stopped" || st === "stopping";
-    $("#mcStopBtn").textContent = st === "stopping" || st === "preparing" ? "Force stop" : "Stop";
-    if (st === "stopping" || st === "preparing") $("#mcStopBtn").disabled = false;
+    $("#mcStopBtn").textContent = mcBusy(st) ? "Force stop" : "Stop";
+    if (mcBusy(st)) $("#mcStopBtn").disabled = false;
     $("#mcTabs").hidden = isNew;
     $("#mcDeleteBtn").hidden = isNew;
     $("#mcCancelBtn").hidden = !isNew;
-    $("#mcSaveBtn").textContent = isNew ? "Create server" : "Save";
+    $("#mcSaveBtn").hidden = !isNew; // existing servers save by themselves
 
     // Join address
     const join = $("#mcJoin");
-    const j = !isNew && st !== "stopped" ? s.state.join : null;
+    const j = !isNew && st !== "stopped" && st !== "stopping" ? s.state.join : null;
     const addr = j && (s.address === "playit" ? j.playit || j.modal : j.modal);
+    const viaPlayit = !!addr && addr === j.playit;
     join.hidden = !addr;
     if (addr) {
       const ready = st === "running";
-      join.innerHTML = `<div><span class="eyebrow">${s.address === "playit" ? "playit.gg address" : "Join address"}${ready ? "" : " (starting…)"}</span><code class="mono">${esc(addr)}</code></div><button type="button" class="btn sm" data-copy="${esc(addr)}">Copy</button>`;
+      join.innerHTML = `<div><span class="eyebrow">${viaPlayit ? "playit.gg address" : "Join address"}${ready ? "" : " (starting…)"}</span><code class="mono">${esc(addr)}</code></div><button type="button" class="btn sm" data-copy="${esc(addr)}">Copy</button>`;
+      if (!s.playit_secret_set) join.innerHTML += '<button type="button" class="btn sm" data-fixed-address>Get a fixed address</button>';
+    }
+    // Modal moved the server: say that it was not a crash.
+    const moved = isNew ? null : s.state.moved;
+    if (!isNew && s.state.killed) mcKilled.add(s.id);
+    else if (!isNew && ["preparing", "starting", "running"].includes(st)) mcKilled.delete(s.id);
+    const stopText = isNew ? "" : st === "stopping" ? mcStopText(s.state)
+      : st === "stopped" && mcKilled.has(s.id) ? "The server did not answer Stop and was ended by force. The last minutes may be lost." : "";
+    $("#mcNotice").hidden = !moved && !stopText;
+    if (stopText) $("#mcNotice").textContent = stopText;
+    if (moved && !stopText) {
+      const saved = moved.saved ? "The world was saved." : "The last minutes may be lost.";
+      const same = s.address === "playit" ? "The playit address stays the same." : "The join address is new.";
+      $("#mcNotice").textContent = moved.now
+        ? "Modal needs this machine, so the server moves to another one. This is not a crash. The world is saved first, and the server starts again by itself in 1-2 minutes."
+        : `Modal moved this server to another machine on ${fmtTime(moved.at)}. This was not a crash. ${saved} ${same}`;
     }
     if (!isNew) {
-      const parts = [`Paper ${s.state.version || s.version}${s.state.build ? " #" + s.state.build : ""}`, `${s.ram_mb / 1024} GB RAM`, `${s.cpu} CPU`, `~$${s.cost_hour.toFixed(2)}/h while on`];
+      const parts = [`Paper ${s.state.version || s.version}${s.state.build ? " #" + s.state.build : ""}`, `${s.ram_mb / 1024} GB RAM`, `max ${s.cpu} CPU`, `${mcPriceText(s.cost_hour)} while on`];
       if (st === "running" && s.state.ready_at) {
         const idle = s.state.idle_min > 0 && !(s.state.players || []).length
           ? ` · stops in ~${Math.max(0, Math.ceil((s.state.idle_min * 60 - (s.state.now - s.state.last_player_at)) / 60))} min if empty` : "";
@@ -173,18 +304,20 @@
 
   function mcFillForm(s) {
     const f = $("#mcForm");
-    const d = s || { name: "", version: "latest", ram_mb: 3072, cpu: 2, idle_min: 10, max_hours: 8, address: "modal",
+    const d = s || { name: "", version: "latest", ram_mb: 3072, cpu: 2, cpu_min: 0.5, mode: "flex", idle_min: 10, max_hours: 8, address: "modal",
       props: { motd: "A Modal Minecraft server", difficulty: "normal", gamemode: "survival", "max-players": 10, "view-distance": 10, pvp: true, "online-mode": true, "white-list": false } };
     f.name.value = d.name;
     mcEnsureVersion(d.version);
     f.version.value = d.version;
     f.ram_mb.value = String(d.ram_mb);
     f.cpu.value = String(Math.round(d.cpu));
+    f.cpu_min.value = String(d.cpu_min);
+    $$('input[name="mode"]', f).forEach((el) => (el.checked = el.value === d.mode));
     f.idle_min.value = String(d.idle_min);
     f.max_hours.value = String(d.max_hours);
     $$('input[name="address"]', f).forEach((r) => (r.checked = r.value === (d.address || "modal")));
-    f.playit_secret.value = d.playit_secret_set ? "********" : "";
-    f.playit_address.value = d.playit_address || "";
+    f.playit_secret.value = "";
+    if (mcPlayit.id !== (s && s.id)) mcPlayit = { id: s && s.id, step: "" };
     const p = d.props || {};
     $$("[name^='p.']", f).forEach((el) => {
       const k = el.name.slice(2);
@@ -192,6 +325,7 @@
       else el.value = p[k] ?? "";
     });
     mcFormChanged();
+    $("#mcAdv").open = !mcPresetOf(mcSizeOf(f));
   }
 
   function mcEnsureVersion(v) {
@@ -199,12 +333,36 @@
     if (v && !$$("option", sel).some((o) => o.value === v)) sel.add(new Option(v, v));
   }
 
-  function mcFormChanged() {
+  const mcSizeOf = (f) => ({
+    ram_mb: Number(f.ram_mb.value), cpu: Number(f.cpu.value), cpu_min: Number(f.cpu_min.value),
+    mode: f.querySelector('input[name="mode"]:checked')?.value || "flex",
+  });
+  const mcPresetOf = (c) => MC_PRESETS.find((p) => p.ram_mb === c.ram_mb && p.cpu === c.cpu && p.cpu_min === c.cpu_min);
+
+  function mcFormChanged(e) {
     const f = $("#mcForm");
+    if (Number(f.cpu_min.value) > Number(f.cpu.value)) {
+      // Reserved can't be more than max: move the one the user did not touch.
+      if (e?.target?.name === "cpu") f.cpu_min.value = f.cpu.value;
+      else f.cpu.value = f.cpu_min.value;
+    }
+    const size = mcSizeOf(f);
+    const preset = mcPresetOf(size);
+    $("#mcPresets").innerHTML = MC_PRESETS.map((p) => {
+      const price = mcPrice({ ...p, mode: size.mode });
+      return `<button type="button" class="size-opt" data-mc-preset="${p.id}" aria-pressed="${p === preset}">
+        <strong>${p.label}</strong><span>${p.sub}</span><span class="mono">${p.ram_mb / 1024} GB${price ? " · from " + usd(price.low) + "/h" : ""}</span></button>`;
+    }).join("");
     const playit = f.querySelector('input[name="address"]:checked')?.value === "playit";
     $$(".playit-only", f).forEach((el) => (el.hidden = !playit));
-    const cost = Number(f.cpu.value) * 0.142 + ((Number(f.ram_mb.value) + 1024) / 1024) * 0.024;
-    $("#mcCost").textContent = `About $${cost.toFixed(2)} per hour while the server is on. Nothing while it is stopped (only storage).`;
+    if (playit) {
+      mcPlayitRender();
+      if (!mcPlayit.step) mcPlayitPoll(0);
+    }
+    const p = mcPrice(size);
+    $("#mcCost").textContent = p
+      ? `While on: about ${usd(p.low)} per hour${usd(p.high) !== usd(p.low) ? ` when quiet, up to ${usd(p.high)} when very busy` : ""}. While stopped you pay nothing (only storage).`
+      : "";
   }
 
   async function mcLoadVersions() {
@@ -224,16 +382,89 @@
   function mcFormData() {
     const f = $("#mcForm");
     const body = {
-      name: f.name.value.trim(), version: f.version.value, ram_mb: Number(f.ram_mb.value), cpu: Number(f.cpu.value),
+      name: f.name.value.trim(), version: f.version.value, ...mcSizeOf(f),
       idle_min: Number(f.idle_min.value), max_hours: Number(f.max_hours.value),
       address: f.querySelector('input[name="address"]:checked')?.value || "modal",
-      playit_secret: f.playit_secret.value, playit_address: f.playit_address.value.trim(), props: {},
+      props: {},
     };
+    if (f.playit_secret.value.trim()) body.playit_secret = f.playit_secret.value.trim();
     $$("[name^='p.']", f).forEach((el) => {
       const k = el.name.slice(2);
       body.props[k] = el.type === "checkbox" ? el.checked : el.type === "number" ? Number(el.value || 0) : el.value;
     });
     return body;
+  }
+
+  /* ---- playit.gg: connect once per server, then the address never changes */
+  let mcPlayit = { id: null, step: "" }; // last answer of the playit check
+  let mcPlayitT = null;
+
+  function mcPlayitRender() {
+    const box = $("#mcPlayit");
+    const s = mcCurrent();
+    const p = s && mcPlayit.id === s.id ? mcPlayit : {};
+    $("#mcPlayitKey").hidden = !s || s.playit_secret_set || !mcPlayitChosen();
+    const btn = (act, label, cls = "") => `<button type="button" class="btn sm ${cls}" data-playit="${act}">${label}</button>`;
+    const problem = p.problem ? `<p class="playit-problem">${esc(p.problem)}</p>` : "";
+    let html;
+    if (!s) html = "<p>Create the server first. Then you can connect playit.gg here.</p>";
+    else if (p.step === "waiting") {
+      html = `<p><b>Approve it in the playit.gg tab.</b> Log in or make a free account there. This page continues by itself.</p>
+        <div class="row"><a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">Open playit.gg again</a>${btn("cancel", "Cancel")}</div>`;
+    } else if (!s.playit_secret_set) {
+      html = `<p>Friends always join with the same address, and it usually has the best ping. You need a free playit.gg account.</p>${problem}
+        <div class="row">${btn("connect", "Connect playit.gg", "primary")}</div>`;
+    } else if (p.step === "ready" || (!p.step && s.playit_address)) {
+      const addr = p.address || s.playit_address;
+      html = `<p>Connected. Fixed address:</p><div class="row"><code class="mono">${esc(addr)}</code><button type="button" class="btn sm" data-copy="${esc(addr)}">Copy</button>${btn("disconnect", "Disconnect")}</div>${problem}`;
+    } else if (p.step === "problem" || p.step === "bad_key") {
+      const manual = p.step === "problem" ? `<p>Or do it by hand: on playit.gg, add a <b>Minecraft Java</b> tunnel to this agent with local port <span class="mono">25565</span>. The address then shows up here by itself.</p>` : "";
+      html = `${problem}${manual}<div class="row">${p.step === "problem" ? btn("connect", "Try again", "primary") : ""}${btn("disconnect", "Disconnect")}</div>`;
+    } else html = `<p>Connected. playit.gg is making your address…</p>${problem}<div class="row">${btn("disconnect", "Disconnect")}</div>`;
+    if (box._html !== html) box.innerHTML = box._html = html; // no redraw while nothing changed: keeps the focus
+  }
+
+  const mcPlayitChosen = () => $("#mcForm").querySelector('input[name="address"]:checked')?.value === "playit";
+
+  function mcPlayitPoll(delay = 2500) {
+    clearTimeout(mcPlayitT);
+    mcPlayitT = setTimeout(async () => {
+      const s = mcCurrent();
+      if (!s || view !== "minecraft" || mcTab !== "settings" || !mcPlayitChosen()) return;
+      if (document.hidden) return mcPlayitPoll(); // the user is approving it in the other tab
+      await mcPlayitDo("check", s, true);
+    }, delay);
+  }
+
+  async function mcPlayitDo(action, s, quiet = false) {
+    try {
+      const j = await api("POST", `/api/mc/servers/${s.id}/playit/${action}`);
+      if (mcSel !== s.id) return;
+      const before = mcPlayit.step;
+      mcPlayit = { ...j, id: s.id };
+      const connected = ["pending", "ready", "problem", "bad_key"].includes(j.step);
+      if (connected !== s.playit_secret_set || (j.address && j.address !== s.playit_address)) await mcLoad();
+      if (j.step === "ready" && before && before !== "ready") {
+        toast(j.live === "next" ? "playit.gg is ready. It works from the next start." : "playit.gg is ready");
+      }
+    } catch (e) {
+      if (!quiet) toast(e.message, true);
+    }
+    mcPlayitRender();
+    if (["waiting", "pending"].includes(mcPlayit.step)) mcPlayitPoll();
+    else if (mcPlayit.step === "problem") mcPlayitPoll(8000);
+    return mcPlayit;
+  }
+
+  async function mcPlayitClick(action, s) {
+    if (action === "disconnect" && !confirm("Disconnect playit.gg? The fixed address of this server is deleted and friends can't use it any more.")) return;
+    // Open the tab during the click, or the browser blocks it as a popup.
+    const tab = action === "connect" && !s.playit_secret_set ? window.open("", "_blank") : null;
+    await mcFlushSave();
+    const j = await mcPlayitDo(action, s);
+    if (tab && j?.step === "waiting") { tab.opener = null; tab.location = j.url; }
+    else tab?.close();
+    if (action === "disconnect") mcFillForm(mcCurrent());
   }
 
   async function mcPollLog() {
@@ -246,11 +477,16 @@
       $("#mcConsole").textContent = "";
     }
     try {
-      const j = await api("GET", `/api/mc/servers/${s.id}/log?since=${mcLogSeq}`);
+      let j = await api("GET", `/api/mc/servers/${s.id}/log?since=${mcLogSeq}`);
+      if (mcLogBoot && j.boot !== mcLogBoot) {
+        // The server started again: its log starts at 1. Read it from the beginning.
+        $("#mcConsole").textContent += "\n--- server started again ---\n";
+        if (mcLogSeq) j = await api("GET", `/api/mc/servers/${s.id}/log?since=0`);
+      }
+      mcLogBoot = j.boot;
       if (j.lines && j.lines.length) {
         const pre = $("#mcConsole");
         const atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
-        if (j.seq < mcLogSeq) pre.textContent = ""; // supervisor restarted
         pre.textContent += j.lines.map((l) => l[1]).join("\n") + "\n";
         if (pre.textContent.length > 300000) pre.textContent = pre.textContent.slice(-200000);
         if (atBottom) pre.scrollTop = pre.scrollHeight;
@@ -259,6 +495,178 @@
     } catch {
       /* not answering yet */
     }
+  }
+
+  /* ---- players */
+  let mcPlayersT = null;
+
+  async function mcLoadPlayers(first = false) {
+    clearTimeout(mcPlayersT);
+    const s = mcCurrent();
+    if (!s || mcTab !== "players" || view !== "minecraft") return;
+    if (first) $("#mcPlayerLists").innerHTML = '<p class="empty-note">Loading…</p>';
+    if (!document.hidden) {
+      try {
+        const j = await api("GET", `/api/mc/servers/${s.id}/players`);
+        if (mcSel === s.id) mcRenderPlayers(j, s);
+      } catch (e) {
+        $("#mcPlayerLists").innerHTML = `<p class="empty-note">${esc(e.message)}</p>`;
+      }
+    }
+    mcPlayersT = setTimeout(mcLoadPlayers, 8000);
+  }
+
+  function mcRenderPlayers(j, s) {
+    const on = j.live && s.state.status === "running";
+    $("#mcPlayersHint").hidden = on;
+    $$("#mcPlayerForm button, #mcPlayerForm input").forEach((b) => (b.disabled = !on));
+    const btn = (act, name, label, cls = "") => `<button type="button" class="btn sm ${cls}" data-player="${act}" data-name="${esc(name)}" ${on ? "" : "disabled"}>${label}</button>`;
+    const isOp = new Set(j.ops);
+    const list = (title, names, row, empty, extra = "") => `<div class="files-head"><strong>${title}${names.length ? ` (${names.length})` : ""}</strong>${extra}</div>
+      <ul class="file-list">${names.length ? names.map((n) => `<li><span class="file-name mono">${esc(n)}</span>${row(n)}</li>`).join("") : `<li class="empty-note">${empty}</li>`}</ul>`;
+    const wl = `<button type="button" class="btn sm" data-player="${j.whitelist_on ? "whitelist-off" : "whitelist-on"}">Turn ${j.whitelist_on ? "off" : "on"}</button>`;
+    const html = list("Online", j.online, (n) => `${isOp.has(n) ? '<span class="badge-op">operator</span>' : btn("op", n, "Make operator")}${btn("kick", n, "Kick")}${btn("ban", n, "Ban", "danger")}`, "Nobody is online.")
+      + list("Whitelist", j.whitelist, (n) => btn("whitelist-remove", n, "Remove"), j.whitelist_on ? "Empty: nobody can join except operators." : "Empty.", wl)
+      + `<p class="hint">${j.whitelist_on ? "The whitelist is on: only these players and operators can join." : "The whitelist is off: everyone who knows the address can join."}</p>`
+      + list("Operators", j.ops, (n) => btn("deop", n, "Remove"), "No operators. Operators can use all commands in the game.")
+      + list("Banned", j.banned, (n) => btn("unban", n, "Unban"), "Nobody is banned.");
+    const box = $("#mcPlayerLists");
+    if (box._html !== html || !box.querySelector(".file-list")) box.innerHTML = box._html = html;
+  }
+
+  async function mcPlayerDo(action, name, s) {
+    name = (name || "").trim();
+    if (!action.startsWith("whitelist-o") && !/^[A-Za-z0-9_.]{1,20}$/.test(name)) return toast("Type a valid player name", true);
+    if (action === "ban" && !confirm(`Ban ${name}? They can't join until you unban them.`)) return;
+    try {
+      const j = await api("POST", `/api/mc/servers/${s.id}/players`, { action, name });
+      toast(j.text || "Done");
+      if ($("#mcPlayerName").value.trim() === name) $("#mcPlayerName").value = "";
+      if (action.startsWith("whitelist-o")) { // the same setting as in the Settings tab
+        await mcLoad();
+        $('#mcForm [name="p.white-list"]').checked = action === "whitelist-on";
+      }
+    } catch (e) {
+      toast(e.message, true);
+    }
+    mcLoadPlayers();
+  }
+
+  /* ---- import a world (sent in parts, so large files and slow uploads work) */
+  const IMPORT_PART = 8 * 1024 * 1024; // same as in servers/routes.py
+  let mcImporting = false;
+
+  async function mcImport(file, s) {
+    if (mcImporting) return toast("An import is already running", true);
+    if (!/\.zip$/i.test(file.name)) return toast("Choose a .zip file", true);
+    if (file.size > 10 * 1024 ** 3) return toast("The file is larger than 10 GB", true);
+    mcImporting = true;
+    const note = (text) => { $("#mcImportNote").textContent = text; };
+    const warn = (e) => e.preventDefault();
+    addEventListener("beforeunload", warn); // closing the page stops the upload
+    const base = `/api/mc/servers/${s.id}/import/`;
+    const uid = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+    try {
+      const parts = Math.max(1, Math.ceil(file.size / IMPORT_PART));
+      let next = 0;
+      let done = 0;
+      const worker = async () => {
+        while (next < parts) {
+          const n = next++;
+          const blob = file.slice(n * IMPORT_PART, (n + 1) * IMPORT_PART);
+          for (let attempt = 1; ; attempt++) {
+            try { await api("PUT", `${base}${uid}/${n}`, undefined, blob); break; }
+            catch (e) { if (attempt >= 3) { next = parts; throw e; } await new Promise((r) => setTimeout(r, 1500 * attempt)); }
+          }
+          done += 1;
+          note(`Uploading ${file.name}: ${Math.round((done / parts) * 100)}%. Keep this page open.`);
+        }
+      };
+      note(`Uploading ${file.name}: 0%. Keep this page open.`);
+      await Promise.all([worker(), worker(), worker()]);
+      removeEventListener("beforeunload", warn);
+      note("Checking the world…");
+      const { call } = await api("POST", base + uid, { parts });
+      let j;
+      do {
+        await new Promise((r) => setTimeout(r, 2000));
+        j = await api("GET", base + call);
+      } while (j.busy);
+      note(`Imported as ${j.name}${j.version ? ` (Minecraft ${j.version})` : ""}. Press Restore next to it to use this world.`);
+      toast("World imported");
+    } catch (e) {
+      note(`Import failed: ${e.message}`);
+      toast(e.message, true);
+    } finally {
+      removeEventListener("beforeunload", warn);
+      mcImporting = false;
+      if (mcSel === s.id) mcLoadFiles();
+    }
+  }
+
+  /* ---- plugin finder */
+  let mcInstalled = new Set();
+  let mcUpdates = {}; // file name -> newer version
+  let mcUpdatesFor = null;
+  let mcFound = [];
+  let mcFoundFor = null;
+
+  async function mcFind() {
+    const s = mcCurrent();
+    if (!s) return;
+    mcFoundFor = s.id;
+    mcFound = [];
+    $("#mcFound").innerHTML = '<li class="empty-note">Searching…</li>';
+    try {
+      const q = $("#mcFindText").value.trim();
+      const j = await api("GET", `/api/mc/servers/${s.id}/plugins/search?q=${encodeURIComponent(q)}`);
+      if (mcSel !== s.id) return;
+      mcFound = j.results;
+      mcRenderFound(j.version);
+    } catch (e) {
+      $("#mcFound").innerHTML = `<li class="empty-note">${esc(e.message)}</li>`;
+    }
+  }
+
+  function mcRenderFound(version = "") {
+    if (!mcFound.length) {
+      if (version) $("#mcFound").innerHTML = `<li class="empty-note">Nothing found for Minecraft ${esc(version)}.</li>`;
+      return;
+    }
+    const big = new Intl.NumberFormat("en", { notation: "compact" });
+    $("#mcFound").innerHTML = mcFound.map((p) => `<li class="found">
+      <span class="file-name"><a href="https://modrinth.com/plugin/${esc(p.slug)}" target="_blank" rel="noopener">${esc(p.title)}</a><small>${esc(p.about)}</small></span>
+      <span class="file-meta">${big.format(p.downloads)} downloads</span>
+      ${mcInstalled.has(p.id) ? '<span class="badge-op">installed</span>' : `<button type="button" class="btn sm" data-plugin-install="${esc(p.id)}">Install</button>`}</li>`).join("");
+  }
+
+  async function mcInstall(btn, s) {
+    btn.disabled = true;
+    btn.textContent = "Installing…";
+    try {
+      const j = await api("POST", `/api/mc/servers/${s.id}/plugins/install`, { id: btn.dataset.pluginInstall });
+      toast(`Installed ${j.installed.join(", ")}${s.state.status === "stopped" ? "" : ". Works from the next start"}`);
+      mcUpdates = {};
+    } catch (e) {
+      toast(e.message, true);
+    }
+    mcLoadFiles();
+  }
+
+  async function mcCheckUpdates(btn, s) {
+    btn.disabled = true;
+    try {
+      const j = await api("GET", `/api/mc/servers/${s.id}/plugins/updates`);
+      mcUpdatesFor = s.id;
+      mcUpdates = Object.fromEntries(j.plugins.filter((p) => p.update).map((p) => [p.file, p.new]));
+      const n = Object.keys(mcUpdates).length;
+      const none = j.plugins.filter((p) => !p.new).map((p) => p.title);
+      toast(none.length ? `No version for Minecraft ${j.version}: ${none.join(", ")}` : n ? `${n} update${n > 1 ? "s" : ""} found` : "All plugins from the finder are up to date", none.length > 0);
+    } catch (e) {
+      toast(e.message, true);
+    }
+    btn.disabled = false;
+    mcLoadFiles();
   }
 
   async function mcLoadFiles() {
@@ -274,9 +682,14 @@
           <button type="button" class="btn sm danger" data-mc-del="backups/${esc(b.name)}" aria-label="Delete backup">✕</button></li>`).join("")
         : `<li class="empty-note">No backups yet.</li>`;
       $("#mcPlugins").innerHTML = j.plugins.length ? j.plugins.map((p) => `<li>
-          <span class="file-name mono">${esc(p.name)}</span><span class="file-meta">${fmtSize(p.size)}</span>
+          <span class="file-name">${p.title ? `<a href="https://modrinth.com/plugin/${esc(p.slug)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : `<span class="mono">${esc(p.name)}</span>`}</span>
+          <span class="file-meta">${p.version ? esc(p.version) + " · " : ""}${fmtSize(p.size)}</span>
+          ${mcUpdates[p.name] && mcUpdatesFor === s.id ? `<button type="button" class="btn sm primary" data-plugin-install="${esc(p.id)}">Update to ${esc(mcUpdates[p.name])}</button>` : ""}
           <button type="button" class="btn sm danger" data-mc-del="plugins/${esc(p.name)}" aria-label="Delete plugin">✕</button></li>`).join("")
-        : `<li class="empty-note">No plugins. Upload Paper/Bukkit .jar files.</li>`;
+        : `<li class="empty-note">No plugins. Find one below, or upload a .jar file.</li>`;
+      mcInstalled = new Set(j.plugins.map((p) => p.id).filter(Boolean));
+      if (mcFoundFor !== s.id) mcFind();
+      else mcRenderFound();
     } catch (e) {
       toast(e.message, true);
     }
@@ -315,6 +728,14 @@
       }
       if (t.dataset.copy) return copy(t.dataset.copy, "Address");
       if (t.dataset.tab) return mcSetTab(t.dataset.tab);
+      if (t.dataset.mcPreset) {
+        const p = MC_PRESETS.find((x) => x.id === t.dataset.mcPreset);
+        const f = $("#mcForm");
+        for (const k of ["ram_mb", "cpu", "cpu_min"]) f[k].value = String(p[k]);
+        mcFormChanged();
+        mcQueueSave(300);
+        return $(`[data-mc-preset="${p.id}"]`).focus();
+      }
       const s = mcCurrent();
       if (t.id === "mcCancelBtn") {
         mcSel = mcServers[0]?.id || null;
@@ -322,10 +743,23 @@
         return mcRenderDetail(true);
       }
       if (!s) return;
+      if (t.dataset.player && t.type !== "submit") return mcPlayerDo(t.dataset.player, t.dataset.name || $("#mcPlayerName").value, s);
+      if (t.dataset.pluginInstall) return mcInstall(t, s);
+      if (t.id === "mcPluginUpdates") return mcCheckUpdates(t, s);
+      if (t.dataset.playit) return mcPlayitClick(t.dataset.playit, s);
+      if (t.hasAttribute("data-fixed-address")) {
+        mcSetTab("settings");
+        $('#mcForm input[name="address"][value="playit"]').checked = true;
+        mcFormChanged();
+        return $("#mcPlayit").scrollIntoView({ block: "center", behavior: "smooth" });
+      }
       if (t.id === "mcStartBtn") {
         t.disabled = true;
         toast("Starting server…");
-        return mcAction(() => api("POST", `/api/mc/servers/${s.id}/start`));
+        return mcAction(async () => {
+          await mcFlushSave(); // start with the newest settings
+          await api("POST", `/api/mc/servers/${s.id}/start`);
+        });
       }
       if (t.id === "mcStopBtn") {
         const force = t.textContent.startsWith("Force");
@@ -334,6 +768,7 @@
       }
       if (t.id === "mcDeleteBtn") {
         if (!confirm(`Delete "${s.name}" with its world, plugins and backups? This cannot be undone.`)) return;
+        mcDirty = null;
         mcSel = null;
         return mcAction(() => api("DELETE", `/api/mc/servers/${s.id}`), "Server deleted");
       }
@@ -355,27 +790,23 @@
       }
     });
 
-    $("#mcForm").addEventListener("change", mcFormChanged);
+    $("#mcForm").addEventListener("change", (e) => { mcFormChanged(e); mcQueueSave(300); });
+    $("#mcForm").addEventListener("input", (e) => { if (/^(text|password|number)$/.test(e.target.type)) mcQueueSave(1000); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) mcFlushSave(); });
     $("#mcForm").addEventListener("focusin", (e) => { if (e.target.name === "version") mcLoadVersions(); });
     $("#mcForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (mcSel !== "new") return void mcFlushSave(); // Enter key
       const body = mcFormData();
       if (!body.name) return toast("Give the server a name", true);
       const btn = $("#mcSaveBtn");
       btn.disabled = true;
       try {
-        if (mcSel === "new") {
-          const j = await api("POST", "/api/mc/servers", body);
-          toast("Server created. Press Start.");
-          await mcLoad();
-          mcSelect(j.id);
-          mcSetTab("console");
-        } else {
-          await api("PATCH", `/api/mc/servers/${mcSel}`, body);
-          toast("Saved. Applies at the next start.");
-          await mcLoad();
-          mcRenderDetail(true);
-        }
+        const j = await api("POST", "/api/mc/servers", body);
+        toast("Server created. Press Start.");
+        await mcLoad();
+        mcSelect(j.id);
+        mcSetTab("console");
       } catch (err) {
         toast(err.message, true);
       } finally {
@@ -395,6 +826,19 @@
       } catch (err) {
         toast(err.message, true);
       }
+    });
+
+    $("#mcPlayerForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (mcCurrent()) mcPlayerDo("whitelist-add", $("#mcPlayerName").value, mcCurrent());
+    });
+
+    $("#mcFindForm").addEventListener("submit", (e) => { e.preventDefault(); mcFind(); });
+
+    $("#mcImportInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      e.target.value = "";
+      if (file && mcCurrent()) mcImport(file, mcCurrent());
     });
 
     $("#mcPluginInput").addEventListener("change", async (e) => {
@@ -610,9 +1054,10 @@
   }
 
   /* =================================================================== view switching */
-  document.addEventListener("mcg:view", (e) => {
-    view = e.detail;
+  function onView(name) {
+    view = name;
     if (view === "minecraft") {
+      if (mcSel && !mcOpenFromUrl()) mcSyncUrl();
       mcLoad().then(() => { mcPollLog(); mcSchedule(); });
     } else clearTimeout(mcPollT);
     if (view === "windows") winLoad().then(winSchedule);
@@ -620,7 +1065,8 @@
       clearTimeout(winPollT);
       if (winFrameOn) winRender(); // unloads the viewer (it keeps Windows awake while open)
     }
-  });
+  }
+  document.addEventListener("mcg:view", (e) => onView(e.detail));
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return;
     if (view === "minecraft") mcSchedule();
@@ -629,6 +1075,7 @@
 
   initMinecraft();
   initWindows();
+  if (document.body.dataset.view && document.body.dataset.view !== "play") onView(document.body.dataset.view); // page from the address
   // Sidebar badges on load.
   setTimeout(() => { mcLoad(); winLoad(); }, 800);
 })();

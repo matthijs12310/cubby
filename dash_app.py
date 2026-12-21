@@ -108,6 +108,8 @@ mc_image = (
     )
 )
 
+mc_fn_image = mc_image.env(DEPLOY_ENV).add_local_python_source("servers", copy=True)
+
 win_image = modal.Image.debian_slim().env(DEPLOY_ENV).add_local_python_source("servers", copy=True)
 
 builder_image = (
@@ -280,7 +282,18 @@ def win_session(size: str = "s", idle_min: int = 15, max_hours: int = 8, keep_di
                                float(max_hours), keep_disk, SERVERS_REGION, fast_resume)
 
 
-@app.function(image=mc_image, cpu=1, memory=1024, timeout=1800, volumes={"/data": servers_volume})
+@app.function(
+    image=mc_fn_image, cpu=(0.5, 2), memory=4096, timeout=8 * 3600, region=SERVERS_REGION,
+    volumes={"/data": servers_volume}, single_use_containers=True,
+)
+def mc_server(sid: str, run_id: str) -> str:
+    """One running Minecraft server (cheap type). The dashboard sets CPU, RAM and timeout per start."""
+    from servers import mc_host
+
+    return mc_host.run_server(state_dict, servers_volume, sid, run_id)
+
+
+@app.function(image=mc_fn_image, cpu=1, memory=1024, timeout=1800, volumes={"/data": servers_volume})
 def mc_tool(sid: str, name: str, action: str) -> dict:
     """Backup or restore the world of a stopped Minecraft server on the servers Volume."""
     import shutil
@@ -288,6 +301,7 @@ def mc_tool(sid: str, name: str, action: str) -> dict:
 
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", sid):
         return {"ok": False, "error": "bad server id"}
+    servers_volume.reload()  # a warm container still sees the files of its previous call
     srv = Path("/data/servers") / sid
     worlds = ("world", "world_nether", "world_the_end")
     bdir = srv / "backups"
@@ -305,6 +319,15 @@ def mc_tool(sid: str, name: str, action: str) -> dict:
         tmp.replace(out)
         servers_volume.commit()
         return {"ok": True, "name": out.name}
+    if action == "import":  # name = "<upload id>:<number of parts>"
+        from servers import mc_import
+
+        if not re.fullmatch(r"[0-9a-f]{16}:[0-9]{1,5}", name):
+            return {"ok": False, "error": "bad upload id"}
+        uid, _, count = name.partition(":")
+        res = mc_import.run(srv, uid, int(count), servers_volume.reload)
+        servers_volume.commit()
+        return res
     if action == "restore":
         src = bdir / name
         if "/" in name or not src.is_file():
@@ -522,7 +545,8 @@ def dashboard():
 
     server_routes.register(
         fastapi_app, is_authed=_is_authed, state_dict=state_dict, volume=servers_volume, mc_image=mc_image,
-        region=SERVERS_REGION, win_session_fn=win_session, mc_restore_fn=mc_tool,
+        region=SERVERS_REGION, win_session_fn=win_session, mc_server_fn=mc_server,
+        mc_restore_fn=mc_tool,
     )
     novnc_dir = Path("/opt/novnc").resolve()
 

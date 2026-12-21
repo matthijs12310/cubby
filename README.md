@@ -54,21 +54,23 @@ Everything runs in **your own Modal account** as two apps:
 - **Dashboard** (`dash_app.py`) — small password-protected web app that scales to zero when idle. Starts/stops the GPU, shows live boot progress, and proxies settings and Steam actions.
 - **GPU host** (`gpu_app.py`) — GE-Proton + patched headless DXVK + NVENC H.264 streamer over WebSocket. Built in the cloud by the dashboard's `build_gpu` function.
 - **Persistence** — a private Modal Volume (`/persist`) keeps your Steam install, games and login. Nothing is baked into the image or committed to Git.
-- **Servers** — Minecraft servers and the Windows VPS are Modal Sandboxes started by the dashboard (code in `servers/`). Minecraft files live on a second Volume (`cloud-gaming-servers`); the Windows disk is saved as a Modal filesystem snapshot.
+- **Servers** — Minecraft servers run in Modal Functions (or Sandboxes, your choice) and the Windows VPS in a Modal Sandbox, started by the dashboard (code in `servers/`). Minecraft files live on a second Volume (`cloud-gaming-servers`); the Windows disk is saved as a Modal filesystem snapshot.
 
 Only one GPU container runs at a time.
 
 ## Minecraft servers
 
-Sidebar → **Minecraft**. Each server is a [Paper](https://papermc.io) server (Java, plugins) in its own Modal Sandbox.
+Sidebar → **Minecraft**. Each server is a [Paper](https://papermc.io) server (Java, plugins) in its own Modal container.
 
 - **Many servers**, each with its own world, version, RAM (2–12 GB), CPU, and `server.properties` settings (MOTD, difficulty, game mode, PvP, whitelist, seed, …).
-- **Join address:** the Modal tunnel (free, new `host:port` on every start, shown with a Copy button) or **[playit.gg](https://playit.gg)** (a fixed address; paste your agent's secret key in the server settings).
+- **Join address:** the Modal tunnel (free, new `host:port` on every start, shown with a Copy button) or **[playit.gg](https://playit.gg)** (a fixed address; press **Connect playit.gg** in the server settings and approve it).
 - **Live console** with a command box (`op`, `whitelist add`, `say`, …) and the player list.
 - **Stops by itself** after N minutes with no players (default 10), and at the max run time. The world is saved first.
-- **Backups:** one click (also while the server runs), download as `.zip`, restore when stopped.
-- **Plugins:** upload `.jar` files (Modrinth, Hangar); they load at the next start.
-- **Cost:** about $0.36/h for 2 CPU + 2 GB while on, nothing while stopped (only Volume storage). Files live on the `cloud-gaming-servers` Volume.
+- **Backups:** one click (also while the server runs), download as `.zip`, restore when stopped. **Import** a Java world from a `.zip`.
+- **Plugins:** find, install and update them from Modrinth, or upload `.jar` files. They load at the next start.
+- **Players:** see who is online, and manage the whitelist, operators and bans.
+- **Two types:** *Cheap* (default, a Modal Function) or *Never interrupted* (a Modal Sandbox, 3x the price). Modal can (rarely) move a cheap server to another machine: players get a warning, the world is saved, and the server starts again by itself in 1-2 minutes. The dashboard shows that it was not a crash.
+- **Cost:** a 3 GB server in the EU is about $0.06/h when quiet and up to $0.15/h when very busy (*Never interrupted*: $0.19–0.44/h). You pay for the reserved CPU (default half a core) plus the extra CPU the server really uses. Nothing while stopped (only Volume storage). Files live on the `cloud-gaming-servers` Volume.
 - "Latest" picks the newest Paper version with a stable build, and never moves a world to an older version.
 
 By starting a server you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA). Bedrock is not supported (Modal tunnels are TCP only).

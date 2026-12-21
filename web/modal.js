@@ -77,8 +77,15 @@
     minecraft: $("#viewMinecraft"), windows: $("#viewWindows"),
   };
 
-  function showView(name) {
+  // The page is kept in the address (#minecraft), so refresh, the back button and bookmarks work.
+  const viewFromUrl = () => decodeURIComponent(location.hash.slice(1)).split("/")[0];
+
+  function showView(name, addToHistory = true) {
     if (!views[name]) name = "play";
+    if (addToHistory && name !== currentView) {
+      history.pushState(null, "", name === "play" ? location.pathname : `#${name}`);
+    }
+    document.body.dataset.view = name;
     if (name !== "play" && currentView === "play" && typeof releaseAll === "function") releaseAll();
     currentView = name;
     for (const [k, el] of Object.entries(views)) el.hidden = k !== name;
@@ -253,8 +260,8 @@
       railSummoned = false;
       clearTimeout(railAutoTimer);
       clearGpFocus();
-    } else {
-      showView("play");
+    } else if (currentView !== "minecraft" && currentView !== "windows") {
+      showView("play", false); // the phone layout has no separate Steam and Settings pages
     }
     mountCardsForLayout();
     syncMobileRailClasses();
@@ -551,7 +558,7 @@
     statusPollInFlight = true;
     try {
       const r = await fetch("/api/modal/status" + (fresh ? "?fresh=1" : ""), { cache: "no-store" });
-      if (r.status === 401) { location.href = "/login"; return; }
+      if (r.status === 401) { location.href = "/login" + location.hash; return; }
       if (!r.ok) throw new Error("HTTP " + r.status);
       modalState = await r.json();
       statusKnown = true;
@@ -1663,11 +1670,11 @@
       }
     } else if (act === "logout") {
       await fetch("/api/logout", { method: "POST" }).catch(() => {});
-      location.href = "/login";
+      location.href = "/login" + location.hash;
     } else if (act === "steam-switch") {
       try {
         const r = await fetch("/api/steam/switch", { method: "POST" });
-        if (r.status === 401) { location.href = "/login"; return; }
+        if (r.status === 401) { location.href = "/login" + location.hash; return; }
         if (!r.ok) throw new Error("HTTP " + r.status);
         toast("Restarting Steam at account picker…");
       } catch (_) {
@@ -1678,7 +1685,7 @@
       if (!confirm("Sign out all remembered Steam accounts? Installed games stay intact.")) return;
       try {
         const r = await fetch("/api/steam/logout", { method: "POST" });
-        if (r.status === 401) { location.href = "/login"; return; }
+        if (r.status === 401) { location.href = "/login" + location.hash; return; }
         if (!r.ok) throw new Error("HTTP " + r.status);
         toast("Signed out Steam — restarting at login…");
       } catch (_) {
@@ -1705,6 +1712,8 @@
   });
 
   /* ---------------- Boot ---------------- */
+  if (["minecraft", "windows"].includes(viewFromUrl()) || detectLayout() === "desktop") showView(viewFromUrl(), false);
+  window.addEventListener("popstate", () => showView(viewFromUrl(), false));
   applyLayout(true);
   updateSettingLabels();
   updateGameState();

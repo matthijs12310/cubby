@@ -1,17 +1,19 @@
 """Dashboard API for the Minecraft server manager and the Windows VPS.
 
 `register(...)` is called from the `dashboard` ASGI function in dash_app.py. All routes need the
-dashboard login cookie. Minecraft servers run in Modal Sandboxes (one per server) with a
-small supervisor (servers/mc_supervisor.py); their files live on the servers Volume:
+dashboard login cookie. A Minecraft server runs in a Modal Function ("flex": cheap, can be moved by
+Modal, see servers/mc_host.py) or a Modal Sandbox ("steady": 3x the price, never interrupted), with a
+small supervisor (servers/mc_supervisor.py). The files live on the servers Volume:
 
   /servers/<id>/            Paper server folder (world, plugins, server.properties, backups/)
   /jars/                    cached Paper jars
   /bin/                     cached tools (playit agent)
 
-Dict keys: "mc_servers" (configs), "mc_run:<id>" (running sandbox), "win*" (see servers/windows.py).
+Dict keys: "mc_servers" (configs), "mc_run:<id>" (running server), "mc_net:<id>" (its addresses), "win*" (see servers/windows.py).
 """
 
 import asyncio
+import io
 import json
 import re
 import secrets
@@ -22,16 +24,17 @@ from pathlib import Path
 
 import modal
 
+from . import mc_host, playit, plugins, pricing
 from . import windows as win
 
 SUPERVISOR_SRC = (Path(__file__).parent / "mc_supervisor.py").read_text(encoding="utf-8")
 PAPER_API = "https://fill.papermc.io/v3/projects/paper"
-SANDBOX_CPU_HOUR = 0.142
-SANDBOX_GIB_HOUR = 0.024
 MC_OVERHEAD_MB = 1024  # JVM non-heap + supervisor
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
 FILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ +()-]{0,120}$")
 MAX_UPLOAD = 64 * 1024 * 1024
+IMPORT_PART = 8 * 1024 * 1024  # same as in web/servers.js
+MAX_IMPORT_PARTS = 1280  # 10 GB
 
 # server.properties keys the dashboard may set, with their kind.
 PROP_KINDS = {
@@ -45,9 +48,19 @@ DEFAULT_PROPS = {"motd": "A Modal Minecraft server", "difficulty": "normal", "ga
                  "max-players": 10, "view-distance": 10, "pvp": True, "online-mode": True, "white-list": False}
 
 
-def mc_cost(cfg: dict) -> float:
-    mem_gib = (int(cfg.get("ram_mb", 2048)) + MC_OVERHEAD_MB) / 1024
-    return round(float(cfg.get("cpu", 2)) * SANDBOX_CPU_HOUR + mem_gib * SANDBOX_GIB_HOUR, 3)
+def mc_cost(cfg: dict, region: str | None) -> dict:
+    """Price per hour: "low" = quiet (only the reserved CPU), "high" = all of the max CPU in use."""
+    rate = pricing.mc_rates(region)[cfg["mode"]]
+    mem = (int(cfg["ram_mb"]) + MC_OVERHEAD_MB) / 1024 * rate["gib"]
+    return {"low": round(cfg["cpu_min"] * rate["cpu"] + mem, 4), "high": round(cfg["cpu"] * rate["cpu"] + mem, 4)}
+
+
+def _with_defaults(cfg: dict) -> dict:
+    """Servers made before the "flex" type existed get the cheap defaults."""
+    cfg = {"mode": "flex", "cpu_min": 0.5, **cfg}
+    cfg["cpu"] = float(cfg.get("cpu") or 2)
+    cfg["cpu_min"] = min(float(cfg["cpu_min"]), cfg["cpu"])
+    return cfg
 
 
 def _clean_props(raw) -> dict:
@@ -83,6 +96,10 @@ def _clean_cfg(body: dict, old: dict | None = None) -> dict:
         cfg["ram_mb"] = max(1024, min(16384, int(body.get("ram_mb") or 3072) // 512 * 512))
     if "cpu" in body or not old:
         cfg["cpu"] = max(1.0, min(8.0, float(body.get("cpu") or 2)))
+    if "cpu_min" in body or not old:
+        cfg["cpu_min"] = max(0.25, min(8.0, float(body.get("cpu_min") or 0.5)))
+    if "mode" in body or not old:
+        cfg["mode"] = "steady" if body.get("mode") == "steady" else "flex"
     if "idle_min" in body or not old:
         cfg["idle_min"] = max(0, min(240, int(body.get("idle_min") if body.get("idle_min") is not None else 10)))
     if "max_hours" in body or not old:
@@ -90,26 +107,33 @@ def _clean_cfg(body: dict, old: dict | None = None) -> dict:
     if "address" in body or not old:
         cfg["address"] = "playit" if body.get("address") == "playit" else "modal"
     if "playit_secret" in body:
-        s = str(body.get("playit_secret") or "").strip()
-        if s != "********":  # the UI shows a mask for a saved secret
-            cfg["playit_secret"] = s[:200]
-    if "playit_address" in body:
-        cfg["playit_address"] = str(body.get("playit_address") or "").strip()[:120]
+        s = str(body.get("playit_secret") or "").strip()[:200]
+        if s and s != "********" and s != cfg.get("playit_secret"):  # a key typed in by hand
+            _forget_playit(cfg)
+            cfg.update(playit_secret=s, address="playit")
+    if cfg["address"] == "playit" and not cfg.get("playit_secret"):
+        cfg["address"] = "modal"  # only possible after playit is connected
     if "props" in body or not old:
         props = dict(DEFAULT_PROPS if not old else cfg.get("props") or {})
         props.update(_clean_props(body.get("props")))
         cfg["props"] = props
-    return cfg
+    return _with_defaults(cfg)
 
 
-def _public_cfg(cfg: dict) -> dict:
+def _forget_playit(cfg: dict) -> None:
+    for k in ("playit_secret", "playit_address", "playit_tunnel", "playit_problem"):
+        cfg.pop(k, None)
+
+
+def _public_cfg(cfg: dict, region: str | None) -> dict:
     out = {k: v for k, v in cfg.items() if k != "playit_secret"}
     out["playit_secret_set"] = bool(cfg.get("playit_secret"))
-    out["cost_hour"] = mc_cost(cfg)
+    out["cost_hour"] = mc_cost(cfg, region)
     return out
 
 
-def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, win_session_fn, mc_restore_fn):
+def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, win_session_fn, mc_server_fn,
+             mc_restore_fn):
     import httpx
     from fastapi import Request, WebSocket
     from fastapi.responses import JSONResponse, StreamingResponse
@@ -146,31 +170,53 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
 
     async def _servers() -> dict:
         s = await _dget("mc_servers", {})
-        return s if isinstance(s, dict) else {}
+        return {k: _with_defaults(v) for k, v in s.items()} if isinstance(s, dict) else {}
 
     # ------------------------------------------------------------------ Minecraft
     async def _run_info(sid: str) -> dict | None:
         r = await _dget(f"mc_run:{sid}")
-        return r if isinstance(r, dict) else None
+        if not isinstance(r, dict):
+            return None
+        if r.get("run_id"):
+            net = await _dget(f"mc_net:{sid}")
+            if isinstance(net, dict) and net.get("run_id") == r["run_id"]:
+                r = {**r, **net}
+        return r
+
+    async def _forget_run(sid: str) -> None:
+        await state_dict.pop.aio(f"mc_run:{sid}", None)
+        await state_dict.pop.aio(f"mc_net:{sid}", None)
 
     async def _running(sid: str) -> dict | None:
-        """Run record of a server whose sandbox is still alive (stale records are removed)."""
+        """Run record of a server that is still alive (stale records are removed)."""
         run = await _run_info(sid)
-        if run and await _sandbox_alive(run["sandbox_id"]):
+        if run and await _run_alive(run):
             return run
         if run:
-            await state_dict.pop.aio(f"mc_run:{sid}", None)
+            await _forget_run(sid)
         return None
 
-    async def _sandbox_alive(sandbox_id: str) -> bool:
+    async def _run_alive(run: dict) -> bool:
+        if run.get("run_id"):
+            if not run.get("call_id"):
+                return time.time() - run["started_at"] < 60  # being started right now
+            try:
+                await modal.FunctionCall.from_id(run["call_id"]).get.aio(timeout=0)
+            except TimeoutError:
+                return True
+            except Exception:
+                pass
+            return False
         try:
-            sb = await modal.Sandbox.from_id.aio(sandbox_id)
+            sb = await modal.Sandbox.from_id.aio(run["sandbox_id"])
             return (await sb.poll.aio()) is None
         except Exception:
             return False
 
     async def _sup(run: dict, method: str, path: str, body: dict | None = None, timeout: float = 6.0):
-        """Call the supervisor API inside the server sandbox."""
+        """Call the supervisor API of a running server."""
+        if not run.get("api_host"):
+            raise RuntimeError("still waiting for a machine")
         url = f"https://{run['api_host']}{'' if run.get('api_port', 443) == 443 else ':' + str(run['api_port'])}{path}"
         async with httpx.AsyncClient(timeout=timeout) as c:
             r = await c.request(method, url, json=body, headers={"Authorization": f"Bearer {run['token']}"})
@@ -181,27 +227,41 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         base = {"status": "stopped", "step": "Stopped", "players": [], "join": None}
         if not run:
             return base
+        if run.get("interruptions"):
+            base["moved"] = {"count": run["interruptions"], "at": run.get("interrupted_at"),
+                             "saved": bool(run.get("world_saved")), "now": bool(run.get("interrupting"))}
+        if run.get("interrupting"):
+            if await _run_alive(run):
+                return {**base, "status": "restarting", "step": "Modal is moving this server",
+                        "started_at": run.get("started_at")}
+            await _forget_run(sid)
+            return {**base, "moved": None}
         try:
             r = await _sup(run, "GET", "/api/state", timeout=4.0)
             if r.status_code == 200:
                 s = r.json()
+                if s.get("status") == "stopped":  # the container is still closing: Start would do nothing yet
+                    s.update(status="stopping", step="Almost done")
                 s["join"] = _join_address(run, cfg)
                 s["started_at"] = run.get("started_at")
+                s["moved"] = base.get("moved")
                 return s
         except Exception:
             pass
-        if await _sandbox_alive(run["sandbox_id"]):
-            # Sandbox is up but the supervisor API isn't answering yet.
-            return {**base, "status": "preparing", "step": "Booting container", "join": _join_address(run, cfg),
+        if await _run_alive(run):
+            # Started, but the supervisor API isn't answering yet.
+            step = "Booting container" if run.get("api_host") else "Waiting for a machine"
+            return {**base, "status": "preparing", "step": step, "join": _join_address(run, cfg),
                     "started_at": run.get("started_at")}
-        await state_dict.pop.aio(f"mc_run:{sid}", None)
-        return base
+        await _forget_run(sid)
+        return {**base, "moved": None}
 
     def _join_address(run: dict, cfg: dict) -> dict:
         out = {"modal": None, "playit": None}
         if run.get("join_host"):
             out["modal"] = f"{run['join_host']}:{run['join_port']}"
-        if cfg.get("address") == "playit":
+        started = run.get("cfg") or {}  # playit runs only if it was connected before this start
+        if started.get("address") == "playit" and started.get("playit_secret") == cfg.get("playit_secret"):
             out["playit"] = cfg.get("playit_address") or None
         return out
 
@@ -213,9 +273,10 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         states = await asyncio.gather(*[_mc_state(sid, cfg) for sid, cfg in servers.items()])
         items = []
         for (sid, cfg), st in zip(servers.items(), states):
-            items.append({"id": sid, **_public_cfg(cfg), "state": st})
+            items.append({"id": sid, **_public_cfg(cfg, region), "state": st})
         items.sort(key=lambda x: x.get("created_at") or 0)
-        return {"ok": True, "servers": items, "region": region}
+        return {"ok": True, "servers": items, "region": region,
+                "pricing": {**pricing.mc_rates(region), "overhead_mb": MC_OVERHEAD_MB}}
 
     @fastapi_app.get("/api/mc/versions")
     async def mc_versions(req: Request):
@@ -249,7 +310,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             cfg["created_at"] = time.time()
             servers[sid] = cfg
             await state_dict.put.aio("mc_servers", servers)
-        return {"ok": True, "id": sid, "server": {"id": sid, **_public_cfg(cfg)}}
+        return {"ok": True, "id": sid, "server": {"id": sid, **_public_cfg(cfg, region)}}
 
     @fastapi_app.patch("/api/mc/servers/{sid}")
     async def mc_update(sid: str, req: Request):
@@ -262,7 +323,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                 return err("Server not found", 404)
             servers[sid] = _clean_cfg(body, servers[sid])
             await state_dict.put.aio("mc_servers", servers)
-        return {"ok": True, "server": {"id": sid, **_public_cfg(servers[sid])}}
+        return {"ok": True, "server": {"id": sid, **_public_cfg(servers[sid], region)}}
 
     @fastapi_app.delete("/api/mc/servers/{sid}")
     async def mc_delete(sid: str, req: Request):
@@ -274,13 +335,140 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                 return err("Server not found", 404)
             if await _running(sid):
                 return err("Stop the server first.", 409)
-            servers.pop(sid)
+            cfg = servers.pop(sid)
             await state_dict.put.aio("mc_servers", servers)
+        await state_dict.pop.aio(f"mc_claim:{sid}", None)
+        await state_dict.pop.aio(f"mc_plugins:{sid}", None)
+        await _playit_remove_tunnel(cfg)
         try:
             await volume.remove_file.aio(f"/servers/{sid}", recursive=True)
         except Exception:
             pass  # never started: no folder
         return {"ok": True}
+
+    # ---- playit.gg: fixed join address
+    async def _playit_save(sid: str, forget: bool = False, **kw) -> dict | None:
+        async with mc_lock:
+            servers = await _servers()
+            if sid not in servers:
+                return None
+            if forget:
+                _forget_playit(servers[sid])
+            servers[sid].update(kw)
+            await state_dict.put.aio("mc_servers", servers)
+            return servers[sid]
+
+    async def _playit_remove_tunnel(cfg: dict) -> None:
+        """Only the tunnel that this dashboard made."""
+        if cfg.get("playit_secret") and cfg.get("playit_tunnel"):
+            try:
+                await playit.delete_tunnel(cfg["playit_secret"], cfg["playit_tunnel"])
+            except Exception as e:
+                print(f"[mc] playit tunnel not deleted: {e!r}", flush=True)
+
+    async def _playit_live(sid: str, secret: str) -> str:
+        """Gives a running server the new key (or none), so it does not need a restart.
+        Returns "live", "next" (old server code: from the next start) or "" (not running)."""
+        run = await _running(sid)
+        if not run or not run.get("api_host"):
+            return ""
+        started = run.get("cfg") or {}
+        if (started.get("playit_secret") or "") == secret and (started.get("address") == "playit") == bool(secret):
+            return "live"
+        try:
+            r = await _sup(run, "POST", "/api/playit", {"secret": secret})
+        except Exception:
+            return "next"
+        if r.status_code != 200:
+            return "next"
+        async with mc_lock:  # remember it, so the page shows the playit address
+            raw = await _dget(f"mc_run:{sid}")
+            if isinstance(raw, dict) and raw.get("token") == run.get("token"):
+                raw["cfg"] = {**(raw.get("cfg") or {}), "playit_secret": secret, "address": "playit" if secret else "modal"}
+                await state_dict.put.aio(f"mc_run:{sid}", raw)
+        return "live"
+
+    async def _playit_check(sid: str, cfg: dict, retry: bool = False) -> dict:
+        """One step further: approval -> key -> tunnel -> address. The page calls this until it is done."""
+        claim = await _dget(f"mc_claim:{sid}")
+        if claim:
+            wait = {"step": "waiting", "url": playit.claim_url(claim["code"]), "code": claim["code"]}
+            try:
+                step = await playit.claim_step(claim["code"])
+                if step == "UserRejected":
+                    await state_dict.pop.aio(f"mc_claim:{sid}", None)
+                    return {"step": "off", "problem": "You did not approve it on playit.gg."}
+                if step != "UserAccepted":
+                    return wait
+                key = await playit.claim_key(claim["code"])
+            except playit.PlayitError as e:
+                if e.code in ("CodeExpired", "CodeNotFound", "InvalidCode"):
+                    await state_dict.pop.aio(f"mc_claim:{sid}", None)
+                    return {"step": "off", "problem": "The link is too old. Connect again."}
+                return wait
+            cfg = await _playit_save(sid, forget=True, playit_secret=key, address="playit") or cfg
+            await state_dict.pop.aio(f"mc_claim:{sid}", None)
+        key = cfg.get("playit_secret")
+        if not key:
+            return {"step": "off"}
+        try:
+            t = await playit.find_tunnel(key)
+        except playit.PlayitError as e:
+            if e.bad_key:
+                return {"step": "bad_key", "problem": "playit.gg does not accept this key any more. Disconnect and connect again."}
+            return {"step": "problem", "problem": f"playit.gg answered: {e.code}"}
+        if not t["id"] and (retry or not cfg.get("playit_problem")):
+            # One maker at a time: the dashboard can run in several containers.
+            lock = f"mc_playit_lock:{sid}"
+            if not await state_dict.put.aio(lock, time.time(), skip_if_exists=True):
+                if time.time() - float(await _dget(lock, 0) or 0) > 60:
+                    await state_dict.pop.aio(lock, None)  # left behind by a stopped container
+                return {"step": "pending", "problem": ""}
+            try:
+                tid = await playit.create_tunnel(key, cfg["name"])
+                await _playit_save(sid, playit_tunnel=tid, playit_problem="")
+                return {"step": "pending", "problem": ""}
+            except playit.PlayitError as e:
+                text = playit.CREATE_ERRORS.get(e.code) or f"The tunnel could not be made ({e.code})."
+                cfg = await _playit_save(sid, playit_problem=text) or cfg
+            finally:
+                await state_dict.pop.aio(lock, None)
+        if t["address"]:
+            if t["address"] != cfg.get("playit_address") or cfg.get("playit_problem"):
+                await _playit_save(sid, playit_address=t["address"], playit_problem="")
+            live = await _playit_live(sid, key)
+            return {"step": "ready", "address": t["address"], "problem": t["problem"], "live": live}
+        if t["id"]:
+            return {"step": "pending", "problem": t["pending"]}
+        return {"step": "problem", "problem": cfg.get("playit_problem") or "No tunnel yet."}
+
+    async def _playit_route(sid: str, req: Request, action: str):
+        if not is_authed(req):
+            return unauthorized()
+        cfg = (await _servers()).get(sid)
+        if not cfg:
+            return err("Server not found", 404)
+        try:
+            if action == "connect" and not cfg.get("playit_secret"):
+                await state_dict.put.aio(f"mc_claim:{sid}", {"code": playit.new_code(), "at": time.time()})
+            if action == "cancel":
+                await state_dict.pop.aio(f"mc_claim:{sid}", None)
+            if action == "disconnect":
+                await state_dict.pop.aio(f"mc_claim:{sid}", None)
+                await _playit_remove_tunnel(cfg)
+                await _playit_save(sid, forget=True, address="modal")
+                await _playit_live(sid, "")
+                return {"ok": True, "step": "off"}
+            return {"ok": True, **await _playit_check(sid, cfg, retry=action == "connect")}
+        except httpx.HTTPError as e:
+            return err(f"playit.gg is not answering ({type(e).__name__}). Try again.", 502)
+
+    for _action in ("connect", "check", "cancel", "disconnect"):
+        def _make(action: str):
+            async def handler(sid: str, req: Request):
+                return await _playit_route(sid, req, action)
+            return handler
+        fastapi_app.post(f"/api/mc/servers/{{sid}}/playit/{_action}")(_make(_action))
 
     @fastapi_app.post("/api/mc/servers/{sid}/start")
     async def mc_start(sid: str, req: Request):
@@ -293,35 +481,39 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             if await _running(sid):
                 return {"ok": True, "already": True}
             if cfg.get("address") == "playit" and not cfg.get("playit_secret"):
-                return err("Add your playit.gg secret key in the server settings, or use the Modal address.")
-            token = secrets.token_urlsafe(24)
-            env = {
-                "MC_ID": sid, "MC_TOKEN": token, "MC_VERSION": cfg["version"], "MC_RAM_MB": str(cfg["ram_mb"]),
-                "MC_IDLE_MIN": str(cfg["idle_min"]), "MC_PROPS": json.dumps(cfg.get("props") or {}),
-                "PYTHONUNBUFFERED": "1",
-            }
-            if cfg.get("address") == "playit":
-                env["PLAYIT_SECRET"] = cfg.get("playit_secret") or ""
-            idle = int(cfg["idle_min"])
+                return err("Connect playit.gg in the server settings, or use the Modal address.")
+            run = {"token": secrets.token_urlsafe(24), "started_at": time.time(), "cfg": cfg}
+            cpu = (cfg["cpu_min"], cfg["cpu"])  # reserved (always paid), max (extra is paid while used)
+            memory = int(cfg["ram_mb"]) + MC_OVERHEAD_MB
+            # The supervisor stops the server at max_hours; Modal's own limit is only the backstop.
+            timeout = int(cfg["max_hours"]) * 3600 + 900
             try:
-                app = await modal.App.lookup.aio(win.state_dict_app_name(), create_if_missing=True)
-                sb = await modal.Sandbox.create.aio(
-                    "python3", "-c", SUPERVISOR_SRC,
-                    app=app, image=mc_image, env=env, volumes={"/data": volume},
-                    cpu=float(cfg["cpu"]), memory=int(cfg["ram_mb"]) + MC_OVERHEAD_MB,
-                    timeout=int(cfg["max_hours"]) * 3600,
-                    # Backstop if the supervisor hangs: Modal stops the sandbox when no tunnel is in use.
-                    idle_timeout=idle * 60 + 1200 if idle > 0 else None,
-                    region=region or None,
-                    encrypted_ports=[8080], unencrypted_ports=[25565],
-                )
-                tun = await sb.tunnels.aio(timeout=60)
-                api_host, api_port = tun[8080].tls_socket
-                join_host, join_port = tun[25565].tcp_socket
+                if cfg["mode"] == "flex":
+                    run["run_id"] = secrets.token_hex(8)
+                    await state_dict.pop.aio(f"mc_net:{sid}", None)
+                    await state_dict.put.aio(f"mc_run:{sid}", run)  # the Function reads its settings from here
+                    call = await mc_server_fn.with_options(cpu=cpu, memory=memory, timeout=timeout).spawn.aio(
+                        sid, run["run_id"])
+                    run["call_id"] = call.object_id
+                else:
+                    idle = int(cfg["idle_min"])
+                    app = await modal.App.lookup.aio(win.state_dict_app_name(), create_if_missing=True)
+                    sb = await modal.Sandbox.create.aio(
+                        "python3", "-c", SUPERVISOR_SRC,
+                        app=app, image=mc_image, env=mc_host.build_env(sid, run), volumes={"/data": volume},
+                        cpu=cpu, memory=memory, timeout=timeout,
+                        # Backstop if the supervisor hangs: Modal stops the sandbox when no tunnel is in use.
+                        idle_timeout=idle * 60 + 1200 if idle > 0 else None,
+                        region=region or None,
+                        encrypted_ports=[8080], unencrypted_ports=[25565],
+                    )
+                    tun = await sb.tunnels.aio(timeout=60)
+                    run["sandbox_id"] = sb.object_id
+                    run["api_host"], run["api_port"] = tun[8080].tls_socket
+                    run["join_host"], run["join_port"] = tun[25565].tcp_socket
             except Exception as e:
+                await _forget_run(sid)
                 return err(f"Could not start the server: {str(e)[:200]}", 502)
-            run = {"sandbox_id": sb.object_id, "token": token, "api_host": api_host, "api_port": api_port,
-                   "join_host": join_host, "join_port": join_port, "started_at": time.time()}
             await state_dict.put.aio(f"mc_run:{sid}", run)
         return {"ok": True}
 
@@ -334,19 +526,21 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         if not run:
             return {"ok": True}
         if body.get("force"):
+            await _forget_run(sid)  # first, so a moved server does not start again
             try:
-                sb = await modal.Sandbox.from_id.aio(run["sandbox_id"])
-                await sb.terminate.aio()
-            except Exception:
-                pass
-            await state_dict.pop.aio(f"mc_run:{sid}", None)
+                if run.get("call_id"):
+                    await modal.FunctionCall.from_id(run["call_id"]).cancel.aio(terminate_containers=True)
+                elif run.get("sandbox_id"):
+                    await (await modal.Sandbox.from_id.aio(run["sandbox_id"])).terminate.aio()
+            except Exception as e:
+                print(f"[mc] force stop {sid}: {e!r}", flush=True)
             return {"ok": True}
         try:
             r = await _sup(run, "POST", "/api/stop")
             return JSONResponse(r.json(), status_code=r.status_code)
         except Exception as e:
-            if not await _sandbox_alive(run["sandbox_id"]):
-                await state_dict.pop.aio(f"mc_run:{sid}", None)
+            if not await _run_alive(run):
+                await _forget_run(sid)
                 return {"ok": True}
             return err(f"Server is not answering ({str(e)[:80]}). Use Force stop.", 502)
 
@@ -382,6 +576,107 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         await mc_restore_fn.spawn.aio(sid, "", "backup")
         return {"ok": True, "note": "Backup started"}
 
+    # ---- players
+    @fastapi_app.get("/api/mc/servers/{sid}/players")
+    async def mc_players(sid: str, req: Request):
+        if not is_authed(req):
+            return unauthorized()
+        cfg = (await _servers()).get(sid)
+        if not cfg:
+            return err("Server not found", 404)
+        run = await _run_info(sid)
+        if run:
+            try:
+                r = await _sup(run, "GET", "/api/players")
+                if r.status_code == 404:
+                    return err("Restart the server once to manage players here.", 409)
+                return {**r.json(), "live": True}
+            except Exception:
+                pass  # still booting: show the saved lists
+        out = {"ok": True, "live": False, "online": [], "whitelist_on": bool((cfg.get("props") or {}).get("white-list"))}
+
+        async def names(file: str) -> list[str]:
+            try:
+                raw = b"".join([c async for c in volume.read_file.aio(f"/servers/{sid}/{file}")])
+                return [str(e["name"]) for e in json.loads(raw) if e.get("name")]
+            except Exception:
+                return []
+
+        out["ops"], out["whitelist"], out["banned"] = await asyncio.gather(
+            names("ops.json"), names("whitelist.json"), names("banned-players.json"))
+        return out
+
+    @fastapi_app.post("/api/mc/servers/{sid}/players")
+    async def mc_player_action(sid: str, req: Request):
+        if not is_authed(req):
+            return unauthorized()
+        body = await _body(req)
+        action = str(body.get("action") or "")
+        if action in ("whitelist-on", "whitelist-off"):
+            # Also a setting, so it stays the same after a restart.
+            async with mc_lock:
+                servers = await _servers()
+                if sid not in servers:
+                    return err("Server not found", 404)
+                servers[sid] = _clean_cfg({"props": {"white-list": action == "whitelist-on"}}, servers[sid])
+                await state_dict.put.aio("mc_servers", servers)
+            if not await _run_info(sid):
+                return {"ok": True, "text": "Saved"}
+        run = await _run_info(sid)
+        if not run:
+            return err("Start the server first.", 409)
+        try:
+            r = await _sup(run, "POST", "/api/players", {"action": action, "name": body.get("name")}, timeout=12)
+            return JSONResponse(r.json(), status_code=r.status_code)
+        except Exception as e:
+            return err(f"Server is not answering: {str(e)[:120]}", 502)
+
+    # ---- import a world: the page sends the zip in parts, mc_tool turns it into a normal backup
+    UPLOAD_RE = re.compile(r"[0-9a-f]{16}")
+
+    @fastapi_app.put("/api/mc/servers/{sid}/import/{uid}/{part}")
+    async def mc_import_part(sid: str, uid: str, part: int, req: Request):
+        if not is_authed(req):
+            return unauthorized()
+        if not UPLOAD_RE.fullmatch(uid) or not 0 <= part < MAX_IMPORT_PARTS:
+            return err("Bad upload")
+        if sid not in await _servers():
+            return err("Server not found", 404)
+        data = bytearray()
+        async for chunk in req.stream():
+            data += chunk
+            if len(data) > IMPORT_PART:
+                return err("Upload part is too large", 413)
+        async with volume.batch_upload.aio(force=True) as up:
+            up.put_file(io.BytesIO(bytes(data)), f"/servers/{sid}/import-{uid}/part-{part:05d}")
+        return {"ok": True}
+
+    @fastapi_app.post("/api/mc/servers/{sid}/import/{uid}")
+    async def mc_import_finish(sid: str, uid: str, req: Request):
+        if not is_authed(req):
+            return unauthorized()
+        if not UPLOAD_RE.fullmatch(uid) or sid not in await _servers():
+            return err("Bad upload")
+        parts = (await _body(req)).get("parts")
+        if not isinstance(parts, int) or not 1 <= parts <= MAX_IMPORT_PARTS:
+            return err("Bad upload")
+        call = await mc_restore_fn.spawn.aio(sid, f"{uid}:{parts}", "import")
+        return {"ok": True, "call": call.object_id}
+
+    @fastapi_app.get("/api/mc/servers/{sid}/import/{call_id}")
+    async def mc_import_status(sid: str, call_id: str, req: Request):
+        if not is_authed(req):
+            return unauthorized()
+        if not re.fullmatch(r"fc-[A-Za-z0-9]{10,40}", call_id):
+            return err("Bad upload")
+        try:
+            res = await modal.FunctionCall.from_id(call_id).get.aio(timeout=0)
+        except TimeoutError:
+            return {"ok": True, "busy": True}
+        except Exception as e:
+            return err(f"Import failed: {str(e)[:120]}", 502)
+        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
     async def _list_dir(path: str):
         try:
             return await volume.listdir.aio(path)
@@ -394,11 +689,14 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             return unauthorized()
         backups = [{"name": Path(e.path).name, "size": e.size, "mtime": e.mtime}
                    for e in await _list_dir(f"/servers/{sid}/backups") if e.path.endswith(".zip")]
-        plugins = [{"name": Path(e.path).name, "size": e.size, "mtime": e.mtime}
-                   for e in await _list_dir(f"/servers/{sid}/plugins") if e.path.endswith(".jar")]
+        jars = [{"name": Path(e.path).name, "size": e.size, "mtime": e.mtime}
+                for e in await _list_dir(f"/servers/{sid}/plugins") if e.path.endswith(".jar")]
+        known = await _dget(f"mc_plugins:{sid}", {}) or {}
+        for j in jars:  # installed with the plugin finder
+            j.update({k: known.get(j["name"], {}).get(k) for k in ("id", "title", "version", "slug")})
         backups.sort(key=lambda x: x["mtime"], reverse=True)
-        plugins.sort(key=lambda x: x["name"].lower())
-        return {"ok": True, "backups": backups, "plugins": plugins}
+        jars.sort(key=lambda x: (x["title"] or x["name"]).lower())
+        return {"ok": True, "backups": backups, "plugins": jars}
 
     @fastapi_app.get("/api/mc/servers/{sid}/backups/{name}")
     async def mc_backup_download(sid: str, name: str, req: Request):
@@ -435,7 +733,91 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             await volume.remove_file.aio(f"/servers/{sid}/{kind}/{name}")
         except Exception as e:
             return err(f"Could not delete: {str(e)[:120]}", 404)
+        if kind == "plugins":
+            await _plugins_note(sid, remove=[name])
         return {"ok": True}
+
+    # ---- plugin finder. "mc_plugins:<id>" keeps which file came from which Modrinth project.
+    async def _plugins_note(sid: str, add: dict | None = None, remove: list | None = None) -> None:
+        async with mc_lock:
+            known = dict(await _dget(f"mc_plugins:{sid}", {}) or {})
+            for name in remove or []:
+                known.pop(name, None)
+            known.update(add or {})
+            await state_dict.put.aio(f"mc_plugins:{sid}", known)
+
+    async def _mc_version(sid: str, cfg: dict, c) -> str:
+        """The Minecraft version this server will start with."""
+        if cfg["version"] != "latest":
+            return cfg["version"]
+        latest = await plugins.latest_paper(c)
+        try:
+            last = b"".join([x async for x in volume.read_file.aio(f"/servers/{sid}/.mcg_version")]).decode().strip()
+        except Exception:
+            return latest
+        newer = [int(x) for x in last.split(".")] > [int(x) for x in latest.split(".")] if re.fullmatch(r"[0-9.]+", last) else False
+        return last if newer else latest
+
+    async def _plugin_route(sid: str, req: Request, work):
+        if not is_authed(req):
+            return unauthorized()
+        cfg = (await _servers()).get(sid)
+        if not cfg:
+            return err("Server not found", 404)
+        try:
+            async with plugins.client() as c:
+                return {"ok": True, **await work(c, await _mc_version(sid, cfg, c))}
+        except plugins.PluginError as e:
+            return err(str(e))
+        except httpx.HTTPError as e:
+            return err(f"Modrinth is not answering ({type(e).__name__}). Try again.", 502)
+
+    @fastapi_app.get("/api/mc/servers/{sid}/plugins/search")
+    async def mc_plugin_search(sid: str, req: Request, q: str = ""):
+        async def work(c, mc):
+            return {"version": mc, "results": await plugins.search(c, q.strip(), mc)}
+        return await _plugin_route(sid, req, work)
+
+    @fastapi_app.get("/api/mc/servers/{sid}/plugins/updates")
+    async def mc_plugin_updates(sid: str, req: Request):
+        async def work(c, mc):
+            known = await _dget(f"mc_plugins:{sid}", {}) or {}
+
+            async def one(name, p):
+                v = await plugins.best_version(c, p["id"], mc)
+                return {"file": name, "id": p["id"], "title": p["title"], "new": v["version_number"] if v else None,
+                        "update": bool(v and v["id"] != p["version_id"])}
+            return {"version": mc, "plugins": await asyncio.gather(*[one(n, p) for n, p in list(known.items())[:50]])}
+        return await _plugin_route(sid, req, work)
+
+    @fastapi_app.post("/api/mc/servers/{sid}/plugins/install")
+    async def mc_plugin_install(sid: str, req: Request):
+        """Installs or updates one plugin, with the plugins that it needs."""
+        project = str((await _body(req)).get("id") or "")
+
+        async def work(c, mc):
+            known = await _dget(f"mc_plugins:{sid}", {}) or {}
+            here = {Path(e.path).name for e in await _list_dir(f"/servers/{sid}/plugins")}
+            known = {n: p for n, p in known.items() if n in here}
+            items = await plugins.plan(c, project, mc, {p["id"] for p in known.values()})
+            with tempfile.TemporaryDirectory() as tmp:
+                for i, item in enumerate(items):
+                    with open(f"{tmp}/{i}.jar", "wb") as f:
+                        await plugins.download(c, item, f)
+                async with volume.batch_upload.aio(force=True) as up:
+                    for i, item in enumerate(items):
+                        up.put_file(f"{tmp}/{i}.jar", f"/servers/{sid}/plugins/{item['file']}")
+            new = {x["file"]: {k: x[k] for k in ("id", "slug", "title", "version", "version_id")} for x in items}
+            ids = {x["id"] for x in items}
+            old = [n for n, p in known.items() if p["id"] in ids and n not in new]
+            for name in old:  # the previous version of the same plugin
+                try:
+                    await volume.remove_file.aio(f"/servers/{sid}/plugins/{name}")
+                except Exception:
+                    pass
+            await _plugins_note(sid, add=new, remove=old)
+            return {"installed": [f"{x['title']} {x['version']}" for x in items]}
+        return await _plugin_route(sid, req, work)
 
     @fastapi_app.put("/api/mc/servers/{sid}/plugins/{name}")
     async def mc_plugin_upload(sid: str, name: str, req: Request):

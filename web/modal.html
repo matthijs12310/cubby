@@ -239,10 +239,12 @@
             </div>
           </div>
           <div class="mc-join" id="mcJoin" hidden></div>
+          <p class="mc-notice" id="mcNotice" role="status" hidden></p>
           <p class="card-sub mono" id="mcMeta"></p>
           <div class="tabs" role="tablist" id="mcTabs">
             <button type="button" role="tab" data-tab="console" aria-selected="true">Console</button>
             <button type="button" role="tab" data-tab="settings" aria-selected="false">Settings</button>
+            <button type="button" role="tab" data-tab="players" aria-selected="false">Players</button>
             <button type="button" role="tab" data-tab="files" aria-selected="false">Backups &amp; plugins</button>
           </div>
 
@@ -259,11 +261,29 @@
           <form class="tab-body form-grid" data-tab-body="settings" id="mcForm" hidden autocomplete="off">
             <label class="fld"><span>Name</span><input name="name" maxlength="40" required></label>
             <label class="fld"><span>Minecraft version (Paper)</span><select name="version" id="mcVersionSel"><option value="latest">Latest</option></select></label>
-            <label class="fld"><span>RAM</span><select name="ram_mb">
-              <option value="2048">2 GB</option><option value="3072">3 GB</option><option value="4096">4 GB</option>
-              <option value="6144">6 GB</option><option value="8192">8 GB</option><option value="12288">12 GB</option></select></label>
-            <label class="fld"><span>CPU</span><select name="cpu">
-              <option value="1">1 core</option><option value="2">2 cores</option><option value="4">4 cores</option><option value="8">8 cores</option></select></label>
+            <div class="fld wide"><span>Size</span>
+              <div class="size-row" id="mcPresets" role="group" aria-label="Server size"></div>
+            </div>
+            <div class="fld wide"><span>Type</span>
+              <div class="seg-radio">
+                <label><input type="radio" name="mode" value="flex" checked> <span>Cheap <small>Modal can move the server to another machine (rare). The world is saved first, and it starts again by itself after 1-2 minutes.</small></span></label>
+                <label><input type="radio" name="mode" value="steady"> <span>Never interrupted <small>3x the price</small></span></label>
+              </div>
+            </div>
+            <details class="fld wide adv" id="mcAdv">
+              <summary>Advanced settings</summary>
+              <div class="form-grid">
+                <label class="fld"><span>RAM</span><select name="ram_mb">
+                  <option value="2048">2 GB</option><option value="3072">3 GB</option><option value="4096">4 GB</option>
+                  <option value="6144">6 GB</option><option value="8192">8 GB</option><option value="12288">12 GB</option></select></label>
+                <label class="fld"><span>Reserved CPU</span><select name="cpu_min">
+                  <option value="0.5">Half a core</option><option value="1">1 core</option><option value="2">2 cores</option><option value="4">4 cores</option><option value="8">8 cores</option></select>
+                  <small>You always pay for this. More = less chance of lag.</small></label>
+                <label class="fld"><span>Max CPU</span><select name="cpu">
+                  <option value="1">1 core</option><option value="2">2 cores</option><option value="4">4 cores</option><option value="8">8 cores</option></select>
+                  <small>The server can use up to this. You pay extra only while it does.</small></label>
+              </div>
+            </details>
             <label class="fld"><span>Stop when empty after</span><select name="idle_min">
               <option value="5">5 min</option><option value="10">10 min</option><option value="20">20 min</option>
               <option value="30">30 min</option><option value="60">1 hour</option><option value="0">Never (only Stop)</option></select></label>
@@ -273,14 +293,12 @@
             <div class="fld wide"><span>Join address</span>
               <div class="seg-radio">
                 <label><input type="radio" name="address" value="modal" checked> Modal tunnel <small>new address each start, nothing to set up</small></label>
-                <label><input type="radio" name="address" value="playit"> playit.gg <small>fixed address, free account</small></label>
+                <label><input type="radio" name="address" value="playit"> playit.gg <small>fixed address, best ping, free account</small></label>
               </div>
             </div>
-            <div class="fld wide playit-only">
-              <p class="panel-text">On <b>playit.gg</b>: create an account → <i>Agents</i> → add a Linux/Docker agent and copy its <b>secret key</b>. Then add a <i>Minecraft Java</i> tunnel to local port <span class="mono">25565</span>, and paste the address it shows below.</p>
-            </div>
-            <label class="fld playit-only"><span>playit.gg secret key</span><input name="playit_secret" type="password" placeholder="agent secret key"></label>
-            <label class="fld playit-only"><span>playit.gg address</span><input name="playit_address" placeholder="example.joinmc.link"></label>
+            <div class="wide playit-only playit-box" id="mcPlayit" role="status"></div>
+            <details class="wide playit-only" id="mcPlayitKey"><summary>I already have a playit secret key</summary>
+              <label class="fld"><span>playit.gg secret key</span><input name="playit_secret" type="password" autocomplete="off" placeholder="agent secret key"></label></details>
 
             <div class="fld wide"><span class="sec-title">Game</span></div>
             <label class="fld wide"><span>MOTD</span><input name="p.motd" maxlength="120"></label>
@@ -298,21 +316,43 @@
             </div>
             <p class="fld wide hint" id="mcCost"></p>
             <div class="fld wide btn-row">
-              <button type="submit" class="btn primary" id="mcSaveBtn">Save</button>
+              <button type="submit" class="btn primary" id="mcSaveBtn" hidden>Create server</button>
               <button type="button" class="btn" id="mcCancelBtn" hidden>Cancel</button>
               <span class="fill"></span>
               <button type="button" class="btn danger" id="mcDeleteBtn">Delete server</button>
             </div>
-            <p class="fld wide hint">Settings apply at the next start. By starting a server you accept the <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener">Minecraft EULA</a>.</p>
+            <p class="wide hint">Changes save by themselves and apply at the next start. By starting a server you accept the <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener">Minecraft EULA</a>.</p>
+            <p class="wide save-note" id="mcSaveNote" role="status" hidden></p>
           </form>
 
+          <div class="tab-body" data-tab-body="players" hidden>
+            <form class="player-add" id="mcPlayerForm" autocomplete="off">
+              <input type="text" id="mcPlayerName" maxlength="20" placeholder="Player name" aria-label="Player name" spellcheck="false">
+              <button type="submit" class="btn sm" data-player="whitelist-add">Add to whitelist</button>
+              <button type="button" class="btn sm" data-player="op">Make operator</button>
+              <button type="button" class="btn sm danger" data-player="ban">Ban</button>
+            </form>
+            <p class="hint" id="mcPlayersHint" hidden>Start the server to change players.</p>
+            <div id="mcPlayerLists"><p class="empty-note">Loading…</p></div>
+          </div>
+
           <div class="tab-body" data-tab-body="files" hidden>
-            <div class="files-head"><strong>World backups</strong><button type="button" class="btn sm" id="mcBackupBtn">Back up now</button></div>
+            <div class="files-head"><strong>World backups</strong><span class="btn-row">
+              <label class="btn sm" id="mcImportBtn">Import world .zip<input type="file" id="mcImportInput" accept=".zip,application/zip"></label>
+              <button type="button" class="btn sm" id="mcBackupBtn">Back up now</button></span></div>
+            <p class="hint" id="mcImportNote" role="status">Import takes a Java world: a singleplayer save folder or a server world, as .zip. It shows up in the list, then press Restore to use it.</p>
             <ul class="file-list" id="mcBackups"><li class="empty-note">No backups yet.</li></ul>
-            <div class="files-head"><strong>Plugins</strong>
-              <label class="btn sm">Upload .jar<input type="file" id="mcPluginInput" accept=".jar" multiple hidden></label></div>
+            <div class="files-head"><strong>Plugins</strong><span class="btn-row">
+              <button type="button" class="btn sm" id="mcPluginUpdates">Check for updates</button>
+              <label class="btn sm">Upload .jar<input type="file" id="mcPluginInput" accept=".jar" multiple hidden></label></span></div>
             <ul class="file-list" id="mcPlugins"><li class="empty-note">No plugins.</li></ul>
-            <p class="hint">Get Paper/Bukkit plugins from Modrinth or Hangar. New plugins load at the next start. Restore works when the server is stopped.</p>
+            <p class="hint">Plugin changes work from the next start. Only install plugins you trust: a plugin can read and change all files of your servers.</p>
+            <div class="files-head"><strong>Find plugins</strong></div>
+            <form class="player-add" id="mcFindForm" autocomplete="off">
+              <input type="search" id="mcFindText" maxlength="80" placeholder="Search on Modrinth, e.g. voice chat" aria-label="Search plugins">
+              <button type="submit" class="btn sm">Search</button>
+            </form>
+            <ul class="file-list" id="mcFound"></ul>
           </div>
         </div>
       </div>
