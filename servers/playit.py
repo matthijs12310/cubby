@@ -7,6 +7,8 @@ must not use the same agent. The calls are the ones playit's own open source age
 import secrets
 
 API = "https://api.playit.gg"
+AGENT_URL = "https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-linux-amd64"
+HELLO_S = 90  # how long say_hello runs at most
 AGENT_VERSION = "playit 2.1.1"
 LOCAL_PORT = 25565
 
@@ -14,7 +16,7 @@ LOCAL_PORT = 25565
 CREATE_ERRORS = {
     "RequiresVerifiedAccount": "Verify your email address on playit.gg first, then press Try again.",
     "RequiresPlayitPremium": "Your playit.gg account has no free tunnel left. Remove one there, then press Try again.",
-    "AgentVersionTooOld": "playit has not seen this server yet. Start it once, then press Try again.",
+    "AgentVersionTooOld": "playit.gg could not see this server. Press Try again.",
 }
 
 
@@ -94,6 +96,38 @@ async def create_tunnel(key: str, name: str) -> str:
             "enabled": True, "alloc": None, "name": name, "firewall_id": None,
         }, key)
     return d["id"]
+
+
+def say_hello(key: str, wanted) -> dict:
+    """playit makes a tunnel only after its agent ran once with this key. Runs the agent (without a Minecraft
+    server) until wanted() is False, at most HELLO_S seconds. Runs in a small Modal Function."""
+    import subprocess
+    import tempfile
+    import time
+    import urllib.request
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = Path("/data/bin/playit")  # the servers keep a copy here
+        if not exe.exists():
+            exe = Path(tmp) / "playit"
+            req = urllib.request.Request(AGENT_URL, headers={"User-Agent": "modal-cloud-gaming"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                exe.write_bytes(r.read())
+            exe.chmod(0o755)
+        p = subprocess.Popen([str(exe), f"--secret={key}", "--platform-docker", f"--cert-dir={tmp}/certs",
+                              f"--socket-path={tmp}/playitd.sock"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        end = time.time() + HELLO_S
+        try:
+            while time.time() < end and p.poll() is None and wanted():
+                time.sleep(2)
+            code = p.poll()
+        finally:
+            p.kill()
+            p.wait()
+    print(f"[playit] agent ran once{'' if code is None else f', but stopped by itself with code {code}'}", flush=True)
+    return {"ok": code is None}
 
 
 async def delete_tunnel(key: str, tunnel_id: str) -> None:

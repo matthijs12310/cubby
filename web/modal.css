@@ -536,3 +536,33 @@ body[data-layout="mobile"][data-page] .page-back{display:inline-block}
 body[data-layout="mobile"][data-page] .view .play-row{display:block;height:auto}
 body[data-layout="mobile"][data-page] .win-stage{height:auto;aspect-ratio:16/9;border:1px solid var(--line);border-radius:var(--radius)}
 body[data-layout="mobile"][data-page] .dc-mob-drawer{display:none!important}
+
+/* New server steps (plain on purpose; the design comes with the settings redesign) */
+#mcWiz{display:flex;flex-direction:column;gap:14px;margin-top:14px}
+#mcWiz .hint{margin:0}
+.wiz-step{margin:0;color:var(--sub);font-size:13px}
+.wiz-step b{color:var(--text-hi)}
+.wiz-list{display:flex;flex-direction:column;gap:8px}
+.wiz-card{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);cursor:pointer;font-size:13px}
+.wiz-card:has(input:checked){border-color:#3a5a30;background:var(--accent-bg)}
+.wiz-card b{color:var(--text-hi);font-weight:500}
+.wiz-card em{margin-left:4px;font-style:normal;font-size:11.5px;color:var(--accent)}
+.wiz-card small{display:block;margin-top:3px;color:var(--sub)}
+.wiz-check{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+.wiz-sum{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0;font-size:13px}
+.wiz-sum dt{color:var(--sub)}
+.wiz-sum dd{margin:0;color:var(--text-hi)}
+.tip{position:relative;display:inline-block}
+.tip-btn{width:16px;height:16px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--stage);color:var(--text);font-size:11px;line-height:14px;cursor:help}
+.tip-box{position:absolute;z-index:5;bottom:100%;left:50%;display:none;width:260px;padding:10px 12px;transform:translateX(-50%);border:1px solid var(--line);border-radius:var(--radius);background:var(--stage);color:var(--text);cursor:auto}
+.tip:hover .tip-box,.tip:focus-within .tip-box{display:block}
+.mc-todo{margin-top:12px}
+.mc-todo .fill{flex:1}
+.mc-todo ol{display:flex;flex-direction:column;gap:8px;margin:8px 0 0;padding-left:20px}
+.mc-todo .done{color:var(--dim)}
+.wiz-card em.modal{color:var(--amber)}
+.wiz-warn{margin:0;color:var(--amber);font-size:13px}
+#mcWiz .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}
+#mcWiz a:not(.btn),.playit-box a:not(.btn){color:#6cb6ff;text-decoration:underline}
+.rail-steps{display:flex;flex-direction:column;gap:10px;margin:0 0 10px;padding-left:20px}
+.rail-steps code{display:block;margin-top:4px;font-size:12px;white-space:pre-wrap}

@@ -239,6 +239,8 @@
           <div class="mc-join" id="mcJoin" hidden></div>
           <p class="mc-notice" id="mcNotice" role="status" hidden></p>
           <p class="card-sub mono" id="mcMeta"></p>
+          <div class="playit-box mc-todo" id="mcTodo" hidden></div>
+          <form id="mcWiz" autocomplete="off" hidden></form>
           <div class="tabs" role="tablist" id="mcTabs">
             <button type="button" role="tab" data-tab="console" aria-selected="true">Console</button>
             <button type="button" role="tab" data-tab="settings" aria-selected="false">Settings</button>
@@ -290,11 +292,18 @@
 
             <div class="fld wide"><span>Join address</span>
               <div class="seg-radio">
-                <label><input type="radio" name="address" value="modal" checked> Modal tunnel <small>new address each start, nothing to set up</small></label>
-                <label><input type="radio" name="address" value="playit"> playit.gg <small>fixed address, best ping, free account</small></label>
+                <label><input type="radio" name="address" value="playit"> <span>1. playit.gg (best) <small>Fixed address and the best ping. Needs a free account.</small></span></label>
+                <label><input type="radio" name="address" value="minekube"> <span>2. Minekube <small>Fixed address, no account. Needs the whitelist to stay private, and the player list in the game shows an ad for them.</small></span></label>
+                <label><input type="radio" name="address" value="modal" checked> <span>3. Modal tunnel <small>Nothing to set up, but a new address on every start and a higher ping.</small></span></label>
               </div>
             </div>
             <div class="wide playit-only playit-box" id="mcPlayit" role="status"></div>
+            <div class="wide minekube-only playit-box" hidden>
+              <label class="fld"><span>Name in the address</span><input name="minekube_name" maxlength="16" autocomplete="off" spellcheck="false"></label>
+              <p>Friends join <b class="mono" id="mcMinekubeAddr"></b></p>
+              <p>Minekube can show your server in its public server list, so strangers may find it. With the whitelist on, only players you add can join. Add yourself too, in the Players tab while the server is on.</p>
+              <p>Players who are not on the whitelist get no message: they end up in the Minekube lobby.</p>
+            </div>
             <details class="wide playit-only" id="mcPlayitKey"><summary>I already have a playit secret key</summary>
               <label class="fld"><span>playit.gg secret key</span><input name="playit_secret" type="password" autocomplete="off" placeholder="agent secret key"></label></details>
             <div class="fld wide" id="mcWakeFld"><span>Friends link</span>
@@ -318,8 +327,6 @@
             </div>
             <p class="fld wide hint" id="mcCost"></p>
             <div class="fld wide btn-row">
-              <button type="submit" class="btn primary" id="mcSaveBtn" hidden>Create server</button>
-              <button type="button" class="btn" id="mcCancelBtn" hidden>Cancel</button>
               <span class="fill"></span>
               <button type="button" class="btn danger" id="mcDeleteBtn">Delete server</button>
             </div>

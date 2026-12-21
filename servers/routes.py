@@ -107,7 +107,11 @@ def _clean_cfg(body: dict, old: dict | None = None) -> dict:
     if "max_hours" in body or not old:
         cfg["max_hours"] = max(1, min(23, int(body.get("max_hours") or 8)))
     if "address" in body or not old:
-        cfg["address"] = "playit" if body.get("address") == "playit" else "modal"
+        cfg["address"] = body.get("address") if body.get("address") in ("playit", "minekube") else "modal"
+    if body.get("minekube_name"):
+        cfg["minekube_name"] = _minekube_name(str(body["minekube_name"]))
+    if cfg["address"] == "minekube" and not cfg.get("minekube_name"):
+        cfg["minekube_name"] = _minekube_name(f"{cfg['name'][:11]}-{secrets.token_hex(2)}")
     if "playit_secret" in body:
         s = str(body.get("playit_secret") or "").strip()[:200]
         if s and s != "********" and s != cfg.get("playit_secret"):  # a key typed in by hand
@@ -119,7 +123,17 @@ def _clean_cfg(body: dict, old: dict | None = None) -> dict:
         props = dict(DEFAULT_PROPS if not old else cfg.get("props") or {})
         props.update(_clean_props(body.get("props")))
         cfg["props"] = props
+    if "draft" in body:  # still in the "New server" steps; keeps what the page needs to go on
+        cfg["draft"] = "playit" if body["draft"] == "playit" else "yes"
+        if not body["draft"]:
+            del cfg["draft"]
     return _with_defaults(cfg)
+
+
+def _minekube_name(text: str) -> str:
+    """Part of the address. Minekube takes 4 to 16 letters, numbers and dashes. Too short names get an ending."""
+    name = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:16].strip("-")
+    return name if len(name) >= 4 else f"{name or 'mc'}-{secrets.token_hex(3)}"
 
 
 def _forget_playit(cfg: dict) -> None:
@@ -245,6 +259,8 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                 if s.get("status") == "stopped":  # the container is still closing: Start would do nothing yet
                     s.update(status="stopping", step="Almost done")
                 s["join"] = _join_address(run, cfg)
+                if s.get("address_problem"):
+                    s["join"]["minekube"] = None
                 s["started_at"] = run.get("started_at")
                 s["moved"] = base.get("moved")
                 return s
@@ -259,12 +275,14 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         return {**base, "moved": None}
 
     def _join_address(run: dict, cfg: dict) -> dict:
-        out = {"modal": None, "playit": None}
+        out = {"modal": None, "playit": None, "minekube": None}
         if run.get("join_host"):
             out["modal"] = f"{run['join_host']}:{run['join_port']}"
         started = run.get("cfg") or {}  # playit runs only if it was connected before this start
         if started.get("address") == "playit" and started.get("playit_secret") == cfg.get("playit_secret"):
             out["playit"] = cfg.get("playit_address") or None
+        if started.get("address") == "minekube" and started.get("minekube_name") == cfg.get("minekube_name"):
+            out["minekube"] = f"{cfg['minekube_name']}.play.minekube.net"
         return out
 
     @fastapi_app.get("/api/mc/servers")
@@ -341,6 +359,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             await state_dict.put.aio("mc_servers", servers)
         await state_dict.pop.aio(f"mc_claim:{sid}", None)
         await state_dict.pop.aio(f"mc_plugins:{sid}", None)
+        await state_dict.pop.aio(f"mc_playit_hello:{sid}", None)
         await _playit_remove_tunnel(cfg)
         try:
             await volume.remove_file.aio(f"/servers/{sid}", recursive=True)
@@ -429,8 +448,21 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             try:
                 tid = await playit.create_tunnel(key, cfg["name"])
                 await _playit_save(sid, playit_tunnel=tid, playit_problem="")
+                await state_dict.pop.aio(f"mc_playit_hello:{sid}", None)  # the short run can stop
                 return {"step": "pending", "problem": ""}
             except playit.PlayitError as e:
+                if e.code == "AgentVersionTooOld":  # this agent never ran: run it shortly, without Minecraft
+                    hello = f"mc_playit_hello:{sid}"
+                    since = float(await _dget(hello, 0) or 0)
+                    if not since or retry:
+                        since = time.time()
+                        await state_dict.put.aio(hello, since)
+                        await mc_restore_fn.spawn.aio(sid, "", "playit")
+                    if time.time() - since < playit.HELLO_S + 20:
+                        await _playit_save(sid, playit_problem="")
+                        return {"step": "pending", "problem": "playit.gg meets this server for the first time. "
+                                                              "This takes about a minute."}
+                    await state_dict.pop.aio(hello, None)
                 text = playit.CREATE_ERRORS.get(e.code) or f"The tunnel could not be made ({e.code})."
                 cfg = await _playit_save(sid, playit_problem=text) or cfg
             finally:
@@ -457,6 +489,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                 await state_dict.pop.aio(f"mc_claim:{sid}", None)
             if action == "disconnect":
                 await state_dict.pop.aio(f"mc_claim:{sid}", None)
+                await state_dict.pop.aio(f"mc_playit_hello:{sid}", None)
                 await _playit_remove_tunnel(cfg)
                 await _playit_save(sid, forget=True, address="modal")
                 await _playit_live(sid, "")
@@ -493,7 +526,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         status = {"stopped": "off", "running": "on", "error": "bad"}.get(st["status"], "wait")
         return {"ok": True, "name": cfg["name"], "version": st.get("version") or cfg["version"], "status": status,
                 "step": st.get("step") or "", "stopping": st["status"] == "stopping", "idle_min": cfg["idle_min"],
-                "address": ((join.get("playit") if cfg["address"] == "playit" else None) or join.get("modal"))
+                "address": (join.get(cfg["address"]) or join.get("modal"))
                 if status == "on" else None,
                 "players": st.get("players") or [], "max_players": st.get("max_players")}
 
@@ -623,6 +656,8 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                 return err("Server not found", 404)
             if await _running(sid):
                 return {"ok": True, "already": True}
+            if cfg.get("draft"):
+                return err("Finish creating this server first.", 409)
             if cfg.get("address") == "playit" and not cfg.get("playit_secret"):
                 return err("Connect playit.gg in the server settings, or use the Modal address.")
             run = {"token": secrets.token_urlsafe(24), "started_at": time.time(), "cfg": cfg}

@@ -6,6 +6,7 @@
 - Stops itself after MC_IDLE_MIN minutes with no players, then commits the Volume.
 - SIGUSR1 = Modal interrupts this machine: warns players, saves and stops within ~20 s.
 - Optional playit.gg agent (PLAYIT_SECRET) for a fixed join address.
+- MC_ADDRESS=minekube: loads the Minekube Connect plugin, a fixed address without an account.
 
 Standard library only.
 """
@@ -39,6 +40,7 @@ DEADLINE = float(os.environ.get("MC_DEADLINE", "0") or 0)  # end of "max run tim
 ADDRESS = os.environ.get("MC_ADDRESS", "modal")
 RESUMED = os.environ.get("MC_RESUMED", "")  # "saved"/"unsaved" when Modal started this server again
 BOOT_ID = f"{time.time():.0f}-{os.getpid()}"
+CONNECT_REPO = "https://github.com/minekube/connect-java/releases"
 PAPER_API = "https://fill.papermc.io/v3/projects/paper"
 UA = "modal-cloud-gaming (minecraft manager)"
 JAVA_DIRS = {25: "/opt/java/25", 21: "/opt/java/21", 17: "/opt/java/17"}
@@ -64,6 +66,7 @@ state = {
     "stop_at": None,  # when Stop was pressed, and after how many seconds the server is ended by force
     "stop_limit": None,
     "killed": False,
+    "address_problem": None,
 }
 proc: subprocess.Popen | None = None
 stop_requested = threading.Event()
@@ -186,6 +189,42 @@ def write_properties() -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def set_line(path: Path, pattern: str, line: str, new_file: str) -> None:
+    """Replaces the line that matches, or makes the file (the server fills in the rest)."""
+    text = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+    new, n = re.subn(rf"(?m)^{pattern}.*$", line, text)
+    if not n:
+        new = (text.rstrip("\n") + "\n" if text.strip() else "") + new_file
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(new, encoding="utf-8")
+
+
+def minekube_plugin() -> Path:
+    """The newest Minekube Connect plugin, and the settings it needs."""
+    jar = None
+    try:
+        req = urllib.request.Request(f"{CONNECT_REPO}/latest", headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            tag = r.url.rsplit("/", 1)[-1]
+        if not re.fullmatch(r"v?[0-9][0-9.]*", tag):
+            raise RuntimeError(f"unknown version {tag[:30]}")
+        jar = JARS / f"minekube-{tag}.jar"
+        if not jar.exists():
+            set_state(step="Downloading Minekube Connect")
+            download(f"{CONNECT_REPO}/download/{tag}/connect-spigot.jar", jar)
+    except Exception as e:
+        old = sorted(JARS.glob("minekube-*.jar"), key=lambda p: p.stat().st_mtime)
+        if not old:
+            raise RuntimeError(f"Minekube Connect could not be downloaded: {str(e)[:120]}") from e
+        jar = old[-1]
+    # Their service opens a second connection while a player joins. Paper would refuse that as too fast.
+    set_line(SRV / "bukkit.yml", r"  connection-throttle:", "  connection-throttle: -1",
+             "settings:\n  connection-throttle: -1\n")
+    offline = f"allow-offline-mode-players: {str(not PROPS.get('online-mode', True)).lower()}"
+    set_line(SRV / "plugins" / "connect" / "config.yml", "allow-offline-mode-players:", offline, offline + "\n")
+    return jar
+
+
 def commit_volume() -> None:
     try:
         subprocess.run(["sync", str(DATA)], timeout=120)
@@ -220,6 +259,10 @@ def reader() -> None:
             ready.set()
             if not stop_requested.is_set():  # a stop during the start stays "stopping"
                 set_state(status="running", step="Running", ready_at=time.time(), last_player_at=time.time())
+        elif "[connect]" in line and (m := re.search("rejected the endpoint token|invalid endpoint name", line)):
+            why = "is not allowed" if "invalid" in m[0] else "belongs to someone else"
+            set_state(address_problem=f"This Minekube name {why}. Pick another name in the settings, "
+                                      "then restart the server. Until then, use the address shown here.")
         elif m := JOIN_RE.search(line):
             with lock:
                 if m.group(1) not in state["players"]:
@@ -282,7 +325,7 @@ def interrupt() -> None:
         commit_volume()
         os._exit(1)
     if ready.is_set():
-        where = "the same address" if ADDRESS == "playit" else "the new address from the dashboard"
+        where = "the same address" if ADDRESS in ("playit", "minekube") else "the new address from the dashboard"
         if players:
             send('title @a title {"text":"Server is moving","color":"yellow"}')
             send(f"say This server moves to another machine. The world is saved. Join again in 1-2 minutes with {where}.")
@@ -559,6 +602,8 @@ def main() -> int:
         java = pick_java(java_min)
         heap = max(512, RAM_MB)
         cmd = [java, f"-Xms{heap}M", f"-Xmx{heap}M", *flags, "-jar", str(jar), "--nogui"]
+        if ADDRESS == "minekube":
+            cmd.append(f"--add-plugin={minekube_plugin()}")
         log(f"[manager] Starting Paper {version} #{build} with {Path(java).parent.parent.name} java, {heap} MB heap")
         if not stop_requested.is_set():
             set_state(status="starting", step="Starting server")

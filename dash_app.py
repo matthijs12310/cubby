@@ -22,7 +22,7 @@ from pathlib import Path
 import modal
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.9.0"  # shown under the name in the dashboard; keep pyproject.toml the same
+VERSION = "0.12.1"  # shown under the name in the dashboard; keep pyproject.toml the same
 
 
 def _setting(name: str, default: str) -> str:
@@ -301,12 +301,17 @@ def mc_server(sid: str, run_id: str) -> str:
 
 @app.function(image=mc_fn_image, cpu=1, memory=1024, timeout=1800, volumes={"/data": servers_volume})
 def mc_tool(sid: str, name: str, action: str) -> dict:
-    """Backup or restore the world of a stopped Minecraft server on the servers Volume."""
+    """Backup or restore the world of a stopped Minecraft server on the servers Volume, or a short playit.gg run."""
     import shutil
     import zipfile
 
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", sid):
         return {"ok": False, "error": "bad server id"}
+    if action == "playit":
+        from servers import playit
+
+        key = ((state_dict.get("mc_servers") or {}).get(sid) or {}).get("playit_secret")
+        return playit.say_hello(key, lambda: state_dict.get(f"mc_playit_hello:{sid}")) if key else {"ok": False}
     servers_volume.reload()  # a warm container still sees the files of its previous call
     srv = Path("/data/servers") / sid
     worlds = ("world", "world_nether", "world_the_end")

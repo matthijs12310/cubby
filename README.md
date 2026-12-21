@@ -63,12 +63,15 @@ Only one GPU container runs at a time.
 Sidebar → **Minecraft**. Each server is a [Paper](https://papermc.io) server (Java, plugins) in its own Modal container.
 
 - **Many servers**, each with its own world, version, RAM (2–12 GB), CPU, and `server.properties` settings (MOTD, difficulty, game mode, PvP, whitelist, seed, …).
-- **Join address:** the Modal tunnel (free, new `host:port` on every start, shown with a Copy button) or **[playit.gg](https://playit.gg)** (a fixed address; press **Connect playit.gg** in the server settings and approve it).
+- **Join address**, best first:
+  1. **[playit.gg](https://playit.gg):** a fixed address with the best ping. Needs a free account: press **Connect playit.gg** in the server settings and approve it.
+  2. **[Minekube Connect](https://connect.minekube.com):** a fixed address without an account. It has a public server list, so keep the whitelist on for a private server. Players who are not on it get no message and end up in the Minekube lobby. The in-game player list shows an ad for Minekube.
+  3. **Modal tunnel:** nothing to set up, but a new `host:port` on every start and a higher ping.
 - **Live console** with a command box (`op`, `whitelist add`, `say`, …) and the player list.
 - **Stops by itself** after N minutes with no players (default 10), and at the max run time. The world is saved first.
 - **Backups:** one click (also while the server runs), download as `.zip`, restore when stopped. **Import** a Java world from a `.zip`.
 - **Plugins:** find, install and update them from Modrinth, or upload `.jar` files. They load at the next start.
-- **Friends link:** a secret link where friends can start the server and see the join address, without your password. Off by default.
+- **Friends link:** a link where friends can start the server and see the join address, without your password. Off by default.
 - **Join to start:** a sleeping listener on Railway starts the server when a friend joins (setup: [railway/README.md](railway/README.md)). You choose who can start it.
 - **Players:** see who is online, and manage the whitelist, operators and bans.
 - **Two types:** *Cheap* (default, a Modal Function) or *Never interrupted* (a Modal Sandbox, 3x the price). Modal can (rarely) move a cheap server to another machine: players get a warning, the world is saved, and the server starts again by itself in 1-2 minutes. The dashboard shows that it was not a crash.
