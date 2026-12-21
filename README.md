@@ -69,6 +69,7 @@ Sidebar → **Minecraft**. Each server is a [Paper](https://papermc.io) server (
 - **Backups:** one click (also while the server runs), download as `.zip`, restore when stopped. **Import** a Java world from a `.zip`.
 - **Plugins:** find, install and update them from Modrinth, or upload `.jar` files. They load at the next start.
 - **Friends link:** a secret link where friends can start the server and see the join address, without your password. Off by default.
+- **Join to start:** a sleeping listener on Railway starts the server when a friend joins (setup: [railway/README.md](railway/README.md)). You choose who can start it.
 - **Players:** see who is online, and manage the whitelist, operators and bans.
 - **Two types:** *Cheap* (default, a Modal Function) or *Never interrupted* (a Modal Sandbox, 3x the price). Modal can (rarely) move a cheap server to another machine: players get a warning, the world is saved, and the server starts again by itself in 1-2 minutes. The dashboard shows that it was not a crash.
 - **Cost:** a 3 GB server in the EU is about $0.06/h when quiet and up to $0.15/h when very busy (*Never interrupted*: $0.19–0.44/h). You pay for the reserved CPU (default half a core) plus the extra CPU the server really uses. Nothing while stopped (only Volume storage). Files live on the `cloud-gaming-servers` Volume.

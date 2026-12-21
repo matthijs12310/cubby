@@ -33,6 +33,7 @@ MC_OVERHEAD_MB = 1024  # JVM non-heap + supervisor
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
 FILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ +()-]{0,120}$")
 WAKE_RE = re.compile(r"^[A-Za-z0-9_-]{24}$")
+NAME_RE = re.compile(r"^[A-Za-z0-9_]{1,16}$")
 MAX_UPLOAD = 64 * 1024 * 1024
 IMPORT_PART = 8 * 1024 * 1024  # same as in web/servers.js
 MAX_IMPORT_PARTS = 1280  # 10 GB
@@ -478,10 +479,11 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         return await _start_server(sid)
 
     # ---- friends link: a secret address where anyone can see and start one server, nothing else
-    async def _by_wake_token(token: str):
+    async def _by_token(kind: str, token: str):
+        """Server of a friends link ("wake_token") or of a Railway listener ("gate_token")."""
         if WAKE_RE.fullmatch(token):
             for sid, cfg in (await _servers()).items():
-                if cfg.get("wake_token") and secrets.compare_digest(cfg["wake_token"], token):
+                if cfg.get(kind) and secrets.compare_digest(cfg[kind], token):
                     return sid, cfg
         return None, None
 
@@ -497,18 +499,94 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
 
     @fastapi_app.get("/api/join/{token}")
     async def wake_state(token: str):
-        sid, cfg = await _by_wake_token(token)
+        sid, cfg = await _by_token("wake_token", token)
         return await _wake_view(sid, cfg) if sid else err("not found", 404)
 
     @fastapi_app.post("/api/join/{token}")
     async def wake_start(token: str):
-        sid, cfg = await _by_wake_token(token)
+        sid, cfg = await _by_token("wake_token", token)
         if not sid:
             return err("not found", 404)
         r = await _start_server(sid)
         if not isinstance(r, dict):
             return err("could not start", 502)  # the details are for the owner only
         return await _wake_view(sid, cfg)
+
+    # ---- join to start: the listener on Railway (railway/main.py) asks here
+    async def _gate_view(sid: str, cfg: dict) -> dict:
+        v = await _wake_view(sid, cfg)
+        run = await _run_info(sid) if v["status"] == "on" else None
+        # Players can be sent on (since Minecraft 1.20.5) if the server was started with that setting.
+        num = [int(x) for x in re.findall(r"\d+", str(v["version"]))]
+        transfer = bool(run and (run.get("cfg") or {}).get("gate_token")) and num >= [1, 20, 5]
+        return {"ok": True, "name": v["name"], "status": v["status"], "address": v["address"], "transfer": transfer,
+                "online": len(v["players"]),
+                "max_players": (cfg.get("props") or {}).get("max-players")}
+
+    async def _may_start(sid: str, cfg: dict, player: str) -> bool:
+        """The name is what the player's game says. The server itself checks the real account later."""
+        who = cfg.get("gate_who") or "anyone"
+        if who == "anyone":
+            return True
+        names = cfg.get("gate_names") or []
+        if who == "whitelist":  # operators can always join a server with a whitelist
+            lists = await asyncio.gather(_names(sid, "whitelist.json"), _names(sid, "ops.json"))
+            names = lists[0] + lists[1]
+        return player.lower() in {n.lower() for n in names}
+
+    @fastapi_app.get("/api/gate/{token}")
+    async def gate_state(token: str):
+        sid, cfg = await _by_token("gate_token", token)
+        return await _gate_view(sid, cfg) if sid else err("not found", 404)
+
+    @fastapi_app.post("/api/gate/{token}")
+    async def gate_start(token: str, req: Request):
+        sid, cfg = await _by_token("gate_token", token)
+        if not sid:
+            return err("not found", 404)
+        player = str((await _body(req)).get("player") or "")
+        if not NAME_RE.fullmatch(player) or not await _may_start(sid, cfg, player):
+            return err("not allowed", 403)
+        if not isinstance(await _start_server(sid), dict):
+            return err("could not start", 502)
+        print(f"[mc] {sid} started by joining: {player}", flush=True)
+        return await _gate_view(sid, cfg)
+
+    @fastapi_app.post("/api/mc/servers/{sid}/gate")
+    async def gate_set(sid: str, req: Request):
+        """Join to start: on/off, who may start the server, and the Railway address to show."""
+        if not is_authed(req):
+            return unauthorized()
+        body = await _body(req)
+        new: dict = {}
+        if "who" in body:
+            if body["who"] not in ("anyone", "whitelist", "custom"):
+                return err("Bad choice")
+            new["gate_who"] = body["who"]
+        if "names" in body:
+            names = [n for n in re.split(r"[\s,;]+", str(body["names"])[:4000]) if n]
+            bad = [n for n in names if not NAME_RE.fullmatch(n)]
+            if bad:
+                return err(f"This is not a valid player name: {bad[0][:20]}")
+            new["gate_names"] = list(dict.fromkeys(names))[:200]
+        if "address" in body:
+            address = str(body["address"] or "").strip()
+            if address and not re.fullmatch(r"[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?", address):
+                return err("This is not a valid address. It looks like name.proxy.rlwy.net:12345")
+            new["gate_address"] = address
+        async with mc_lock:
+            servers = await _servers()
+            if sid not in servers:
+                return err("Server not found", 404)
+            cfg = servers[sid]
+            if body.get("action") == "off":
+                for k in ("gate_token", "gate_address"):
+                    cfg.pop(k, None)
+            else:
+                cfg.update(new)
+                cfg.setdefault("gate_token", secrets.token_urlsafe(18))
+            await state_dict.put.aio("mc_servers", servers)
+        return {"ok": True, "server": {"id": sid, **_public_cfg(cfg, region)}}
 
     @fastapi_app.post("/api/mc/servers/{sid}/wake")
     async def wake_set(sid: str, req: Request):
@@ -529,6 +607,14 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                 cfg["wake_token"] = secrets.token_urlsafe(18)
             await state_dict.put.aio("mc_servers", servers)
         return {"ok": True, "wake_token": cfg.get("wake_token")}
+
+    async def _names(sid: str, file: str) -> list[str]:
+        """Player names in one of the server's own list files."""
+        try:
+            raw = b"".join([c async for c in volume.read_file.aio(f"/servers/{sid}/{file}")])
+            return [str(e["name"]) for e in json.loads(raw) if e.get("name")]
+        except Exception:
+            return []
 
     async def _start_server(sid: str):
         async with mc_lock:
@@ -652,15 +738,8 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                 pass  # still booting: show the saved lists
         out = {"ok": True, "live": False, "online": [], "whitelist_on": bool((cfg.get("props") or {}).get("white-list"))}
 
-        async def names(file: str) -> list[str]:
-            try:
-                raw = b"".join([c async for c in volume.read_file.aio(f"/servers/{sid}/{file}")])
-                return [str(e["name"]) for e in json.loads(raw) if e.get("name")]
-            except Exception:
-                return []
-
         out["ops"], out["whitelist"], out["banned"] = await asyncio.gather(
-            names("ops.json"), names("whitelist.json"), names("banned-players.json"))
+            _names(sid, "ops.json"), _names(sid, "whitelist.json"), _names(sid, "banned-players.json"))
         return out
 
     @fastapi_app.post("/api/mc/servers/{sid}/players")

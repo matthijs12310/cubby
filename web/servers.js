@@ -300,6 +300,7 @@
       $("#mcMeta").textContent = "Pick a version and size. You can change everything later.";
     }
     mcWakeRender(s);
+    mcGateRender(s);
     if (fillForm) mcFillForm(isNew ? null : s);
   }
 
@@ -318,6 +319,49 @@
         <div class="row">${btn("on", "Make a link", "primary")}</div>`;
     const box = $("#mcWake");
     if (box._html !== html) box.innerHTML = box._html = html;
+  }
+
+  /* ---- join to start: a sleeping listener on Railway starts the server when someone joins */
+  function mcGateRender(s) {
+    $("#mcGateFld").hidden = !s;
+    if (!s) return;
+    const btn = (act, label, cls = "") => `<button type="button" class="btn sm ${cls}" data-gate="${act}">${label}</button>`;
+    const who = s.gate_who || "anyone";
+    const pick = (v, label, sub) => `<label><input type="radio" name="gate_who" data-gate-set="who" value="${v}" ${who === v ? "checked" : ""}> ${label} <small>${sub}</small></label>`;
+    const names = (s.gate_names || []).join(", ");
+    const html = !s.gate_token
+      ? `<p>Friends join one fixed address in Minecraft, and the server starts by itself. Then their game goes on to your real address, so playing does not go through Railway. You need a free Railway account.</p>
+        <div class="row">${btn("on", "Turn on", "primary")}</div>`
+      : `${s.gate_address ? `<p>Friends join with this address, also when the server is off:</p>
+          <div class="row gate-row"><code class="mono">${esc(s.gate_address)}</code><button type="button" class="btn sm" data-copy="${esc(s.gate_address)}">Copy</button></div>`
+        : "<p>Almost there. Set up the listener on Railway, then paste its address below.</p>"}
+        <div class="gate-who" role="radiogroup" aria-label="Who can start the server"><b>Who can start the server</b>
+          ${pick("anyone", "Anyone", "everyone who knows the address")}
+          ${pick("whitelist", "Whitelisted players", "the whitelist and operators in the Players tab")}
+          ${pick("custom", "Custom", "only the players you type here")}</div>
+        ${who === "custom" ? `<label class="fld"><span>Players who can start it</span><input data-gate-set="names" value="${esc(names)}" placeholder="Steve, Alex" autocomplete="off" spellcheck="false"></label>` : ""}
+        <p class="hint">Minecraft older than 1.20.5 shows the real address to join instead. Restart the server once after turning this on.</p>
+        <p class="hint">This is only about starting. When the server is on, its own whitelist and bans decide who gets in.</p>
+        <details ${s.gate_address ? "" : "open"}><summary>Railway setup</summary>
+          <p>Put the <span class="mono">railway</span> folder of this project on Railway, with this secret setting. The steps are in its README.</p>
+          <div class="row gate-row"><code class="mono">GATE_URL=${esc(location.origin)}/api/gate/…</code><button type="button" class="btn sm" data-copy="GATE_URL=${esc(location.origin)}/api/gate/${esc(s.gate_token)}" data-copy-what="Setting">Copy</button></div>
+          <label class="fld"><span>Address from Railway</span><input data-gate-set="address" value="${esc(s.gate_address || "")}" placeholder="name.proxy.rlwy.net:12345" autocomplete="off" spellcheck="false"></label></details>
+        <div class="row">${btn("off", "Turn off")}</div>`;
+    const box = $("#mcGate");
+    if (box._html !== html) box.innerHTML = box._html = html;
+  }
+
+  async function mcGateSend(s, body) {
+    try {
+      const j = await api("POST", `/api/mc/servers/${s.id}/gate`, body);
+      const i = mcServers.findIndex((x) => x.id === s.id);
+      if (i >= 0) mcServers[i] = { ...mcServers[i], gate_token: undefined, gate_address: undefined, ...j.server };
+      toast(body.action === "off" ? "Join to start is off" : "Saved");
+    } catch (e) {
+      toast(e.message, true);
+      $("#mcGate")._html = ""; // show the saved values again
+    }
+    mcRenderDetail();
   }
 
   async function mcWakeClick(btn, s) {
@@ -751,6 +795,13 @@
   }
 
   function initMinecraft() {
+    // Saved on its own, not with the rest of the settings form.
+    $("#mcGate").addEventListener("input", (e) => e.stopPropagation());
+    $("#mcGate").addEventListener("change", (e) => {
+      e.stopPropagation();
+      const s = mcCurrent();
+      if (s && e.target.dataset.gateSet) mcGateSend(s, { [e.target.dataset.gateSet]: e.target.value });
+    });
     $("#viewMinecraft").addEventListener("click", async (e) => {
       const t = e.target.closest("button, a");
       if (!t) return;
@@ -780,6 +831,10 @@
       if (t.dataset.pluginInstall) return mcInstall(t, s);
       if (t.id === "mcPluginUpdates") return mcCheckUpdates(t, s);
       if (t.dataset.wake) return mcWakeClick(t, s);
+      if (t.dataset.gate) {
+        if (t.dataset.gate === "off" && !confirm("Turn join to start off? The Railway address stops working for this server.")) return;
+        return mcGateSend(s, { action: t.dataset.gate });
+      }
       if (t.dataset.playit) return mcPlayitClick(t.dataset.playit, s);
       if (t.hasAttribute("data-fixed-address")) {
         mcSetTab("settings");

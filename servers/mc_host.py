@@ -25,7 +25,9 @@ def build_env(sid: str, run: dict) -> dict:
     cfg = run["cfg"]
     env = {
         "MC_ID": sid, "MC_TOKEN": run["token"], "MC_VERSION": cfg["version"], "MC_RAM_MB": str(cfg["ram_mb"]),
-        "MC_IDLE_MIN": str(cfg["idle_min"]), "MC_PROPS": json.dumps(cfg.get("props") or {}),
+        "MC_IDLE_MIN": str(cfg["idle_min"]),
+        # accepts-transfers: the Railway listener may send players on to this server.
+        "MC_PROPS": json.dumps({**(cfg.get("props") or {}), "accepts-transfers": bool(cfg.get("gate_token"))}),
         "MC_DEADLINE": str(run["started_at"] + int(cfg["max_hours"]) * 3600),
         "MC_ADDRESS": cfg.get("address") or "modal",
         "PYTHONUNBUFFERED": "1",

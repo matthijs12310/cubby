@@ -430,6 +430,13 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 .mc-join>div{flex:1;min-width:0}
 .playit-box{padding:12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--card);color:var(--sub);font-size:13px}
 .playit-box p{margin:0 0 10px}
+.gate-who{display:grid;gap:6px;margin:14px 0}
+.gate-who b{color:var(--text-hi);font-weight:500}
+.gate-who small{color:var(--dim)}
+.gate-row{margin-bottom:10px}
+#mcGate details{margin:12px 0}
+#mcGate summary{cursor:pointer;margin-bottom:8px}
+#mcGate .fld{margin-bottom:10px}
 .playit-box .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .playit-box code{color:var(--text-hi);font-size:14px;word-break:break-all}
 .playit-problem{color:var(--amber)}
