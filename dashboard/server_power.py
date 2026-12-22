@@ -108,6 +108,7 @@ class ServerPower:
             "name": settings.get("CONNECT_ENDPOINT", ""),
             "secret": settings.get("PLAYIT_SECRET", ""),
             "icon": settings["MC_ICON"],
+            "icon_is_own": bool(settings["MC_ICON_IS_OWN"]),
         })
         if answer.status_code == 200:
             await self.remember_settings(server_id, run, {key: config.get(key) for key in RESTART_SETTINGS})

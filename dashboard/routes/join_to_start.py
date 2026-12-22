@@ -92,7 +92,7 @@ def make_public_router(cubby: Cubby) -> APIRouter:
     @router.get("/api/gate/{code}")
     async def show(code: str):
         server_id, config = await find_by_code(cubby, "gate_token", code)
-        return await what_listener_sees(cubby, server_id, config)
+        return {**await what_listener_sees(cubby, server_id, config), "icon": await cubby.pictures.for_minecraft(server_id, config)}
 
     @router.post("/api/gate/{code}")
     async def start(code: str, request: Request):

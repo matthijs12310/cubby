@@ -48,6 +48,7 @@ RAM_MB = int(os.environ.get("MC_RAM_MB", "2048"))
 IDLE_MIN = float(os.environ.get("MC_IDLE_MIN", "10"))
 PROPS = json.loads(os.environ.get("MC_PROPS", "{}") or "{}")
 ICON = os.environ.get("MC_ICON", "")
+ICON_IS_OWN = bool(os.environ.get("MC_ICON_IS_OWN"))  # your own picture, not a drawn icon
 ALLOW = [n for n in os.environ.get("MC_ALLOW", "").split(",") if n]  # goes on the whitelist at the first start
 PLAYIT_SECRET = os.environ.get("PLAYIT_SECRET", "").strip()
 DEADLINE = float(os.environ.get("MC_DEADLINE", "0") or 0)  # end of "max run time" (epoch), 0 = none
@@ -201,12 +202,12 @@ def allow_quick_joins() -> None:
 
 
 def write_icon() -> None:
-    """The picture in Minecraft's server list. An icon that you put there yourself stays."""
+    """The picture in Minecraft's server list. A file that you put there yourself stays, also when an icon is drawn."""
     icon, ours = SRV / "server-icon.png", SRV / ".cubby-icon"
-    if ICON:
+    if ICON and (ICON_IS_OWN or ours.exists() or not icon.exists()):
         icon.write_bytes(base64.b64decode(ICON))
         ours.touch()
-    elif ours.exists():
+    elif not ICON and ours.exists():
         icon.unlink(missing_ok=True)
         ours.unlink()
 
@@ -611,7 +612,7 @@ def request_stop() -> None:
 
 def restart(body: dict) -> bool:
     """Only Minecraft starts again, in the same container: much faster than stop and start. main() starts it."""
-    global PROPS, ADDRESS, VERSION, IDLE_MIN, ICON
+    global PROPS, ADDRESS, VERSION, IDLE_MIN, ICON, ICON_IS_OWN
     with lock:
         if stop_requested.is_set() or restarting.is_set() or not ready.is_set() or state["backup"]:
             return False
@@ -622,6 +623,7 @@ def restart(body: dict) -> bool:
     PROPS = body.get("props") or PROPS
     VERSION = str(body.get("version") or VERSION)
     ICON = str(body.get("icon", ICON) or "")
+    ICON_IS_OWN = bool(body.get("icon_is_own", ICON_IS_OWN))
     IDLE_MIN = float(body.get("idle_min") or 0)
     set_state(idle_min=IDLE_MIN)
     start_playit(str(body.get("secret") or ""))

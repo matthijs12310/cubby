@@ -43,7 +43,8 @@ def build_env(sid: str, run: dict) -> dict:
         "MC_VERSION": cfg["version"], "MC_RAM_MB": str(cfg["ram_mb"]),
         "MC_IDLE_MIN": str(cfg["idle_min"]),
         # accepts-transfers: the Railway listener may send players on to this server.
-        "MC_ICON": run.get("icon") or "",  # own picture for Minecraft's server list
+        "MC_ICON": run.get("icon") or "",  # for Minecraft's server list
+        "MC_ICON_IS_OWN": "1" if str(cfg.get("icon") or "").startswith("own:") else "",
         "MC_ALLOW": ",".join(cfg.get("allow") or []),
         "MC_PROPS": json.dumps({**(cfg.get("props") or {}), "accepts-transfers": bool(cfg.get("gate_token")),
                                 "enforce-secure-profile": cfg.get("address") != "minekube"}),

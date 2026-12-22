@@ -3,6 +3,7 @@ friends page ("bg"). A picture has a mark: a short code that changes with the pi
 
 import base64
 import hashlib
+from pathlib import Path
 
 from fastapi.responses import Response
 
@@ -12,6 +13,7 @@ PNG = b"\x89PNG\r\n\x1a\n"
 JPEG = b"\xff\xd8\xff"
 MAX_BYTES = {"icon": 100_000, "bg": 900_000, "game": 40_000}
 MAX_IN_MEMORY = 40
+DRAWN = Path(__file__).parent / "game_icons"  # made by frontend/scripts/make-game-icons.py
 
 
 def _decode(text, max_bytes: int) -> bytes | None:
@@ -64,10 +66,13 @@ class Pictures:
         return config
 
     async def for_minecraft(self, server_id: str, config: dict) -> str:
-        """The own icon for Minecraft's server list, as text. "": it has none."""
-        if not str(config.get("icon") or "").startswith("own:"):
-            return ""
-        picture = await self.cubby.read(f"mc_pic:game:{server_id}")
+        """The icon for Minecraft's server list, as text. "": it has none."""
+        name = str(config.get("icon") or "cube")
+        if name.startswith("own:"):
+            picture = await self.cubby.read(f"mc_pic:game:{server_id}")
+        else:
+            file = DRAWN / f"{name}.png"
+            picture = file.read_bytes() if file.exists() else None
         return base64.b64encode(picture).decode() if isinstance(picture, bytes) else ""
 
     def forget(self, server_id: str) -> None:
