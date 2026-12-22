@@ -11,7 +11,7 @@ from pathlib import Path
 import modal
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.15.0"  # shown under the name in the dashboard; keep pyproject.toml the same
+VERSION = "0.16.0"  # shown under the name in the dashboard; keep pyproject.toml the same
 
 
 def _setting(name: str, default: str) -> str:

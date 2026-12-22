@@ -47,6 +47,8 @@ Everything runs in **your own Modal account**:
 - **Minecraft and Terraria servers** run in Modal Functions (or Sandboxes, your choice). Their files live on the `cubby-servers` Volume.
 - **Desktops** run in a Modal Sandbox. The disk is saved as a Modal filesystem snapshot.
 
+To take your servers with you, to another Volume or another Modal account: `python copy_storage.py --help`.
+
 The code of the servers is in `servers/`. Some names still say "cloud-gaming": this project started as a cloud gaming setup, which was removed (it is still in the Git history).
 
 Pick a color theme with **Theme** in the menu. It is for all your devices, the login page and the friends pages.
