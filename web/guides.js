@@ -7,7 +7,7 @@
   const calm = matchMedia("(prefers-reduced-motion: reduce)"), phone = matchMedia("(max-width:760px)");
   const EASE = "cubic-bezier(.2,.8,.2,1)";
   const KEEP = "cubbyHelp"; // so a refresh keeps the panel
-  let guides = null, loading = null, open = false, title = "", from = null;
+  let guides = null, loading = null, open = false, title = "", from = null, more = false;
 
   const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const text = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
@@ -48,12 +48,12 @@
     const g = guides.find((x) => x.name === title);
     if (g) return `<div class="gt"><button type="button" class="btn sm sq" data-help-back title="Back" aria-label="Back"><i class="chev b"></i></button><h2>${esc(g.name)}</h2>${close}</div><div class="gd">${g.html}</div>`;
     const here = page();
-    return `<div class="gt"><h2>Help</h2>${close}</div>${list(guides.filter((x) => x.page === here))}<p class="dim small gm">More</p>${list(guides.filter((x) => x.page !== here))}`;
+    return `<div class="gt"><h2>Help</h2>${close}</div>${list(guides.filter((x) => x.page === here))}<details class="gm"${more ? " open" : ""}><summary>More</summary>${list(guides.filter((x) => x.page !== here))}</details>`;
   }
   // way: 1 the new part comes from the right, -1 from the left, 0 it fades.
   function draw(way = null) {
     const next = html();
-    if (next === shown) return;
+    if (next === shown && way !== 0) return;
     shown = next;
     const old = box.firstElementChild;
     const top = panel.scrollTop;
@@ -64,11 +64,45 @@
     panel.scrollTop = 0;
     if (!old) return;
     if (way === null || calm.matches || !open) return void old.remove();
+    // Both parts go along together, like pages next to each other. 0: one fades into the other.
+    const far = way * box.offsetWidth;
+    const by = { duration: way ? 380 : 220, easing: way ? "cubic-bezier(.3,.7,.1,1)" : "ease", fill: "both" };
     old.classList.add("ghost");
     old.inert = true;
-    old.style.top = `${-top}px`;
-    old.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translateX(${way * -30}px)` }], { duration: 180, easing: "ease", fill: "forwards" }).finished.then(() => old.remove(), () => old.remove());
-    now.animate([{ opacity: 0, transform: `translateX(${way * 34}px)` }, { opacity: 1, transform: "none" }], { duration: 320, delay: way ? 40 : 60, easing: EASE, fill: "backwards" });
+    old.style.top = `${18 - top}px`;
+    old.animate(way ? [{ transform: "none" }, { transform: `translateX(${-far}px)` }] : [{ opacity: 1 }, { opacity: 0 }], by).finished.then(() => old.remove(), () => old.remove());
+    now.animate(way ? [{ transform: `translateX(${far}px)` }, { transform: "none" }] : [{ opacity: 0 }, { opacity: 1 }], { ...by, fill: "backwards" });
+  }
+
+  // On a wide screen the page gets narrower next to the panel. Making it narrower bit by bit lets the cards jump between
+  // the rows, so it changes once and the browser moves every part from its old place to the new one.
+  const PARTS = ".card,.con,.scr,.addc,.tabs,.head>*,.kinds h2,.stale,.stats>.qm";
+  let going = 0;
+  function turn(change) {
+    if (!document.startViewTransition || calm.matches || !matchMedia("(min-width:1101px)").matches) return change();
+    const me = ++going;
+    const parts = [...document.querySelectorAll(".view:not([hidden])")].flatMap((v) => [...v.querySelectorAll(PARTS)])
+      .filter((el) => el.offsetWidth && el.getBoundingClientRect().top < innerHeight * 1.5 && el.getBoundingClientRect().bottom > -200).slice(0, 40);
+    const name = (on) => [panel, ...parts].forEach((el, i) => {
+      el.style.viewTransitionName = on ? (i ? `part-${i}` : "help") : "";
+      el.style.viewTransitionClass = on && i ? (el.matches(".card") ? "box" : el.matches(".con,.scr") ? "box deep" : "") : "";
+    });
+    name(true);
+    root.classList.add("helpgo");
+    const run = document.startViewTransition(() => {
+      root.classList.add("still");
+      change();
+      void panel.offsetWidth;
+      dispatchEvent(new Event("resize"));
+      void panel.offsetWidth;
+      root.classList.remove("still");
+    });
+    run.ready.catch(() => {}); // pressed again before it was done
+    run.finished.finally(() => {
+      if (me !== going) return;
+      name(false);
+      root.classList.remove("helpgo");
+    });
   }
 
   function set(on) {
@@ -77,8 +111,8 @@
     if (on) draw();
     const inside = panel.contains(document.activeElement);
     open = on;
-    root.classList.toggle("helping", on);
     panel.inert = !on;
+    turn(() => root.classList.toggle("helping", on));
     document.querySelectorAll("[data-help]").forEach((b) => b.setAttribute("aria-expanded", on));
     if (on) $("button", box)?.focus({ preventScroll: true });
     else if (inside) [from, ...document.querySelectorAll("[data-help]")].find((b) => b?.offsetWidth)?.focus({ preventScroll: true });
@@ -89,7 +123,7 @@
     if (!t) return;
     if (t.matches("[data-help]")) {
       from = t;
-      if (!open) title = "";
+      if (!open) [title, more] = ["", false];
       set(!open);
     } else if (t.dataset.guide) {
       title = t.dataset.guide;
@@ -102,6 +136,10 @@
       [...box.lastElementChild.querySelectorAll("[data-guide]")].find((b) => b.dataset.guide === was)?.focus({ preventScroll: true });
     } else set(false);
   });
+  box.addEventListener("click", (e) => { // servers.js opens and closes it
+    const d = e.target.closest("summary")?.parentElement;
+    if (d) more = !d.open || d.classList.contains("closing");
+  }, true);
   document.addEventListener("keydown", (e) => { // the new server window and a bubble close first
     if (e.key === "Escape" && open && $("#newVeil").hidden) set(false);
   });
@@ -124,7 +162,7 @@
 
   addEventListener("pagehide", () => {
     try {
-      if (open && !phone.matches) sessionStorage[KEEP] = JSON.stringify({ title, top: panel.scrollTop, src: panel.dataset.src, guides });
+      if (open && !phone.matches) sessionStorage[KEEP] = JSON.stringify({ title, more, top: panel.scrollTop, src: panel.dataset.src, guides });
       else delete sessionStorage[KEEP];
     } catch { /* no room */ }
   });
@@ -132,7 +170,7 @@
     const k = JSON.parse(sessionStorage[KEEP] || "null");
     delete sessionStorage[KEEP];
     if (k && k.src === panel.dataset.src && k.guides && !phone.matches) {
-      ({ title, guides } = k);
+      ({ title, more, guides } = k);
       loading = Promise.resolve();
       root.classList.add("still");
       draw();
