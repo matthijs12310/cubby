@@ -13,6 +13,7 @@ PURPUR_API = "https://api.purpurmc.org/v2/purpur"
 MOJANG = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 FABRIC_API = "https://meta.fabricmc.net/v2/versions"
 NEOFORGE = "https://maven.neoforged.net"
+PUMPKIN = "https://github.com/Pumpkin-MC/Pumpkin/releases"
 
 # folder: where plugins or mods go. loaders: what Modrinth calls them.
 KINDS = {
@@ -22,11 +23,13 @@ KINDS = {
     "fabric": {"name": "Fabric", "folder": "mods", "loaders": ["fabric"]},
     "neoforge": {"name": "NeoForge", "folder": "mods", "loaders": ["neoforge"]},
     "vanilla": {"name": "Vanilla", "folder": "", "loaders": []},
+    "pumpkin": {"name": "Pumpkin", "folder": "", "loaders": []},  # servers/pumpkin.py
 }
+ALONE = {"pumpkin"}  # its worlds and those of the other kinds do not mix
 NOT_PAPER = ("1.17", "1.7.10")  # 1.17 runs only on Java 16 (use 1.17.1), and 1.7.10 has a Log4j that can not be made safe
 MINEKUBE_PLUGIN = ("paper", "purpur")  # what the Minekube plugin works on, from 1.17 (it needs Java 17)
 # Minekube works from this version on. Where the plugin can't, its proxy runs in front of the server (minekube_gate.py).
-MINEKUBE_FROM = {"paper": (1, 17), "purpur": (1, 17), "folia": (1, 19, 4), "fabric": (1, 19, 4)}
+MINEKUBE_FROM = {"paper": (1, 17), "purpur": (1, 17), "folia": (1, 19, 4), "fabric": (1, 19, 4), "pumpkin": (26, 4)}
 OLDEST = (1, 17)  # older Vanilla and Fabric have the "Log4Shell" hole, and no simple way to close it
 NO_LOOKUPS = ["-Dlog4j2.formatMsgNoLookups=true"]  # closes it for 1.17 to 1.18
 RELEASE = re.compile(r"[0-9]+(\.[0-9]+)+")
@@ -63,6 +66,17 @@ def _neoforge() -> dict[str, list[str]]:
     return out
 
 
+def _pumpkin() -> dict[str, str]:
+    """Minecraft version -> the newest release for it, like "0.3.0+26.4-26.70" (its own version, Java and Bedrock)."""
+    req = urllib.request.Request(f"{PUMPKIN}.atom", headers={"User-Agent": UA})  # the API of GitHub has a low limit
+    with urllib.request.urlopen(req, timeout=30) as r:
+        found = re.findall(r"/releases/tag/([0-9.]+)(?:%2B|\+)([0-9.]+)-([0-9.]+)\"", r.read().decode())
+    out: dict[str, str] = {}
+    for own, java, bedrock in sorted(found, key=lambda f: vtuple(f[0]), reverse=True):
+        out.setdefault(java, f"{own}+{java}-{bedrock}")
+    return out
+
+
 def versions(kind: str) -> list[str]:
     """All Minecraft versions, newest first."""
     if kind in ("paper", "folia"):
@@ -73,6 +87,8 @@ def versions(kind: str) -> list[str]:
         found = [v["version"] for v in get(f"{FABRIC_API}/game") if v["stable"] and vtuple(v["version"]) >= OLDEST]
     elif kind == "neoforge":
         found = list(_neoforge())
+    elif kind == "pumpkin":
+        found = list(_pumpkin())
     else:
         found = [v["id"] for v in get(MOJANG)["versions"] if v["type"] == "release"]
         found = [v for v in found if vtuple(v) >= OLDEST]
@@ -171,6 +187,11 @@ def find(kind: str, version: str) -> dict:
         b = next((x for x in builds if "beta" not in x), builds[0])
         return {"build": b, "url": f"{NEOFORGE}/releases/net/neoforged/neoforge/{b}/neoforge-{b}-installer.jar",
                 "file": f"neoforge-{b}-installer.jar", "java": _java(version), "flags": [], "stable": "beta" not in b}
+    if kind == "pumpkin":
+        release = _pumpkin()[version]
+        url = f"{PUMPKIN}/download/{release.replace('+', '%2B')}"
+        return {"build": release.split("+")[0], "url": f"{url}/pumpkin-X64-Linux", "file": f"pumpkin-{release}", "java": 0,
+                "flags": [], "stable": True, "checksums": f"{url}/checksums.sha256"}
     d = get(next(x["url"] for x in get(MOJANG)["versions"] if x["id"] == version))
     if "server" not in d.get("downloads", {}):
         raise RuntimeError(f"Mojang has no server for Minecraft {version}.")

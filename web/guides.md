@@ -76,7 +76,7 @@ The server starts when a friend joins it in Minecraft.
 2. Or add your own `.jar` file.
 3. Restart the server to load it.
 
-> Paper, Purpur and Folia use plugins. Fabric and NeoForge use mods: your friends often need the same mods. Vanilla has none.
+> Paper, Purpur and Folia use plugins. Fabric and NeoForge use mods: your friends often need the same mods. Vanilla and Pumpkin have none.
 
 Another kind for the same world: **Settings** → **Kind**. The next start makes a backup first.
 

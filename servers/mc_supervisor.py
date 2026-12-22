@@ -34,6 +34,7 @@ from pathlib import Path
 from uuid import UUID as uuid_of
 
 import minekube_gate
+import pumpkin
 import software
 
 DATA = Path(os.environ.get("MC_DATA", "/data"))
@@ -45,6 +46,7 @@ BIN = DATA / "bin"
 TOKEN = os.environ["MC_TOKEN"]
 KIND = os.environ.get("MC_KIND", "paper")
 VERSION = os.environ.get("MC_VERSION", "latest")
+IS_PUMPKIN = KIND == "pumpkin"
 RAM_MB = int(os.environ.get("MC_RAM_MB", "2048"))
 IDLE_MIN = float(os.environ.get("MC_IDLE_MIN", "10"))
 PROPS = json.loads(os.environ.get("MC_PROPS", "{}") or "{}")
@@ -164,6 +166,9 @@ def pick_java(minimum: int) -> str:
 
 
 def write_properties() -> None:
+    if IS_PUMPKIN:
+        pumpkin.write_settings(SRV, PROPS)
+        return write_icon()
     minekube_gate.undo(SRV)
     path = SRV / "server.properties"
     lines: list[str] = []
@@ -355,6 +360,10 @@ def log_progress(line: str) -> None:
 
 
 DONE_RE = re.compile(r"\]: Done \(([0-9.]+)s\)!")
+ANSWER_RE = re.compile(r"\]: (?:System chat: )?(.+)$")
+if IS_PUMPKIN:
+    JOIN_RE, LEFT_RE, DONE_RE, ANSWER_RE = pumpkin.JOIN_RE, pumpkin.LEFT_RE, pumpkin.DONE_RE, pumpkin.ANSWER_RE
+LISTS = SRV / pumpkin.LISTS if IS_PUMPKIN else SRV  # where whitelist.json and the others are
 
 
 def allow_first() -> None:
@@ -467,7 +476,7 @@ def whitelist_watch(line: str) -> None:
 
 def whitelist_file(change) -> bool:
     """Changes whitelist.json by UUID. The commands look a name up at Mojang, which does not know Bedrock players."""
-    path = SRV / "whitelist.json"
+    path = LISTS / "whitelist.json"
     try:
         rows = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -498,16 +507,21 @@ def allow_asked(name: str) -> tuple[bool, str]:
 def bedrock_uuid(name: str) -> str:
     """The UUID of a whitelisted player without a Java account (those have version 4)."""
     try:
-        rows = json.loads((SRV / "whitelist.json").read_text(encoding="utf-8"))
+        rows = json.loads((LISTS / "whitelist.json").read_text(encoding="utf-8"))
         return next((e["uuid"] for e in rows if e.get("name") == name and e["uuid"][14] != "4"), "")
     except Exception:
         return ""
 
 
 def reader() -> None:
+    global whitelist_is_on
     assert proc and proc.stdout
     for raw in iter(proc.stdout.readline, b""):
         line = raw.decode("utf-8", errors="replace")
+        if IS_PUMPKIN:
+            line = ANSI_RE.sub("", line).rstrip()
+            if m := re.search(r"Whitelist is now turned (on|off)", line):
+                whitelist_is_on = m[1] == "on"
         if own_list.is_set() and LIST_RE.search(line):
             own_list.clear()  # Cubby asked for this, nobody has to see it
         elif CUBBY_RE.search(line.rstrip()):
@@ -571,6 +585,10 @@ def java_heap_mb(pid: int, tmp: str = "/tmp") -> int | None:
     return int(m.group(1)) // 1024 if m else None
 
 
+def program_mb(pid: int) -> int:
+    return int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{pid}/status").read_text())[1]) // 1024
+
+
 def usage_watch(pid: int) -> None:
     """CPU and memory for the dashboard. Must never disturb the server: memory stops after one failure."""
     ready.wait()
@@ -589,7 +607,7 @@ def usage_watch(pid: int) -> None:
             set_state(cpu_used=None)
         if ask_java:
             try:
-                set_state(mem_used=java_heap_mb(pid))
+                set_state(mem_used=program_mb(pid) if IS_PUMPKIN else java_heap_mb(pid))
             except Exception as e:
                 ask_java = False
                 set_state(mem_used=None)
@@ -634,7 +652,7 @@ def request_stop() -> None:
 
 def restart(body: dict) -> bool:
     """Only Minecraft starts again, in the same container: much faster than stop and start. main() starts it."""
-    global PROPS, ADDRESS, VERSION, IDLE_MIN, ICON, ICON_IS_OWN
+    global PROPS, ADDRESS, VERSION, IDLE_MIN, ICON, ICON_IS_OWN, whitelist_is_on
     with lock:
         if stop_requested.is_set() or restarting.is_set() or not ready.is_set() or state["backup"]:
             return False
@@ -643,6 +661,7 @@ def restart(body: dict) -> bool:
         state.update(status="starting", step="Restarting", progress=0.1, players=[], ready_at=None,
                      address_problem=None, cpu_used=None, mem_used=None)
     PROPS = body.get("props") or PROPS
+    whitelist_is_on = bool(PROPS.get("white-list"))
     VERSION = str(body.get("version") or VERSION)
     ICON = str(body.get("icon", ICON) or "")
     ICON_IS_OWN = bool(body.get("icon_is_own", ICON_IS_OWN))
@@ -763,13 +782,16 @@ PLAYER_CMDS = {
 }
 
 
+whitelist_is_on = bool(PROPS.get("white-list"))  # only for Pumpkin. The others write it in server.properties
+
+
 def players_mark() -> str:
     """Another value when someone joins or leaves, or when one of the lists changes."""
     with lock:
-        seen = [state["status"], *state["players"], "", *asking()]
+        seen = [state["status"], *state["players"], "", *asking(), str(whitelist_is_on)]
     for name in ("ops.json", "whitelist.json", "banned-players.json", "server.properties"):
         try:
-            seen.append(str((SRV / name).stat().st_mtime_ns))
+            seen.append(str((SRV if name == "server.properties" else LISTS).joinpath(name).stat().st_mtime_ns))
         except OSError:
             seen.append("")
     return hashlib.sha1("|".join(seen).encode()).hexdigest()[:16]
@@ -780,11 +802,11 @@ def player_lists() -> dict:
     out = {}
     for key, name in (("ops", "ops.json"), ("whitelist", "whitelist.json"), ("banned", "banned-players.json")):
         try:
-            out[key] = [str(e.get("name")) for e in json.loads((SRV / name).read_text(encoding="utf-8")) if e.get("name")]
+            out[key] = [str(e.get("name")) for e in json.loads((LISTS / name).read_text(encoding="utf-8")) if e.get("name")]
         except Exception:
             out[key] = []
     try:
-        out["whitelist_on"] = "white-list=true" in (SRV / "server.properties").read_text(encoding="utf-8").splitlines()
+        out["whitelist_on"] = whitelist_is_on if IS_PUMPKIN else "white-list=true" in (SRV / "server.properties").read_text(encoding="utf-8").splitlines()
     except Exception:
         out["whitelist_on"] = False
     return out
@@ -819,7 +841,7 @@ def player_action(action: str, name: str) -> tuple[bool, str]:
         with lock:
             new = [t for n, t in log_lines if n > start]
         for t in new:
-            m = re.search(r"\]: (?:System chat: )?(.+)$", t)
+            m = ANSWER_RE.search(t)
             if re.search(r"lost connection|(joined|left) the game|logged in with|UUID of player", t):
                 continue  # about this player, but no answer
             if m and not LIST_RE.search(t) and re.search(re.escape(name) if name else "whitelist", t, re.I) or m and re.search(
@@ -1234,6 +1256,19 @@ def safe_log() -> list[str]:
     return [f"-Xbootclasspath/a:{jar}"]
 
 
+def check_download(program: Path, checksums: str) -> None:
+    """Is it the file that the makers of Pumpkin published?"""
+    if os.access(program, os.X_OK):
+        return  # checked before
+    with urllib.request.urlopen(urllib.request.Request(checksums, headers={"User-Agent": UA}), timeout=30) as r:
+        right = re.search(r"(?m)^([0-9a-f]{64})\s+\*?pumpkin-X64-Linux$", r.read().decode())
+    with program.open("rb") as f:
+        if not right or hashlib.file_digest(f, "sha256").hexdigest() != right[1]:
+            program.unlink()
+            raise RuntimeError("The download of Pumpkin is damaged. Start again.")
+    program.chmod(0o755)
+
+
 def server_command() -> list[str]:
     """Downloads the server when it is not there yet, and gives the command that starts it."""
     name = software.KINDS[KIND]["name"]
@@ -1249,6 +1284,11 @@ def server_command() -> list[str]:
         set_state(step=f"Downloading {name} {version}", progress=0.3)
         log(f"[manager] Downloading {name} {version} build {build}...")
         download(found["url"], jar, lambda share: set_state(progress=0.3 + 0.12 * share))
+    if IS_PUMPKIN:
+        check_download(jar, found["checksums"])
+        (SRV / ".mcg_version").write_text(version)
+        log(f"[manager] Starting {name} {build} for Minecraft {version}")
+        return [str(jar)]
     java = pick_java(found["java"])
     run = fast_command(jar, java, version) or ["-jar", str(jar)]
     if KIND == "neoforge":

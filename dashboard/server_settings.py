@@ -118,7 +118,7 @@ def _set_kind(config: dict, sent: dict, old: dict | None) -> None:
     kind = sent.get("kind") if sent.get("kind") in software.KINDS else None
     if not old or ("kind" in sent and old.get("draft")):
         config["kind"] = kind or "paper"
-    elif kind and kind != kind_of(old):
+    elif kind and kind != kind_of(old) and not {kind, kind_of(old)} & software.ALONE:
         config["kind"] = kind
         config["was"] = old.get("was") or kind_of(old)  # the next start makes a backup first
 

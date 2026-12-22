@@ -3,6 +3,7 @@ import { api } from "../lib/api.js";
 import { ask } from "../lib/bubble.svelte.js";
 import { findServer } from "../lib/data.svelte.js";
 import { listedServers } from "../lib/listed-servers.svelte.js";
+import { kindOf } from "../lib/minecraft.js";
 import { lessMotion } from "../lib/motion.svelte.js";
 import { linkTo, open } from "../lib/page.svelte.js";
 import {
@@ -166,6 +167,10 @@ class Wizard {
     const { form } = this;
     if (choice === "kind" && form.kind !== value) form.version = "latest"; // the other kind may not have that one
     form[choice] = value;
+    if (choice === "kind" && kindOf(form).isAlone) {
+      form.world = "new";
+      form.worldFile = null;
+    }
     if (choice === "kind") this.loadVersions(); // so they are there in the next step
     if (form.address === "minekube" && form.minekubeProblem) form.address = "";
     if (form.address === "minekube" && !form.minekubeName) form.minekubeName = randomName();

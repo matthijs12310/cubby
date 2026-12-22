@@ -6,16 +6,21 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Request
 
+from servers import pumpkin
+
 from ..cubby import Cubby
 from ..errors import ApiError
-from ..server_settings import clean_config
+from ..server_settings import clean_config, kind_of
 from .body import read_json
 
 
 async def saved_names(cubby: Cubby, server_id: str, file: str) -> list[str]:
     """The player names in one of the server's own files, like whitelist.json."""
     try:
-        entries = json.loads(await cubby.read_file(f"/servers/{server_id}/{file}"))
+        folder = f"/servers/{server_id}"
+        if kind_of(await cubby.server(server_id)) == "pumpkin":
+            folder += f"/{pumpkin.LISTS}"
+        entries = json.loads(await cubby.read_file(f"{folder}/{file}"))
         return [str(entry["name"]) for entry in entries if entry.get("name")]
     except Exception:
         return []

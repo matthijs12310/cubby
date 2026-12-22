@@ -29,6 +29,7 @@
   const LONGEST = [2, 4, 8, 12, 23].map((hours) => [hours, `${hours} h`]);
 
   const kind = $derived(kindOf(server));
+  const kinds = $derived(kind.isAlone ? [kind] : KINDS.filter((other) => !other.isAlone));
   const versions = $derived.by(() => {
     const newest = data.latest[kind.id];
     const known = versionsOf(kind.id);
@@ -93,7 +94,7 @@
   <Setting icon="cube" name="Kind" mark={kindMark}>
     <Select
       value={kind.id}
-      options={KINDS.map(({ id, name }) => [id, name])}
+      options={kinds.map(({ id, name }) => [id, name])}
       disabled={isChangingKind}
       onpick={pickKind}
     />

@@ -19,7 +19,7 @@ import zlib
 from pathlib import Path
 
 SUPERVISOR = Path(__file__).parent / "mc_supervisor.py"
-HELPERS = ("software", "minekube_gate")
+HELPERS = ("software", "pumpkin", "minekube_gate")
 HANDOVER_WAIT_S = 45  # the interrupted copy must be done with the world before a new one opens it
 
 

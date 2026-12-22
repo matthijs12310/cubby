@@ -1,6 +1,7 @@
 /** What there is to choose for a Minecraft server: kinds, sizes and join addresses. */
 
-/** `adds`: what the kind can have more of: "plugins", "mods" or "" for nothing. */
+/** `adds`: what the kind can have more of: "plugins", "mods" or "" for nothing.
+    `isAlone`: no other kind can use its worlds, and it can't use theirs. */
 export const KINDS = [
   { id: "paper", name: "Paper", icon: "star", about: "Plugins, good for most servers", adds: "plugins" },
   { id: "purpur", name: "Purpur", icon: "gear", about: "Paper with more settings", adds: "plugins" },
@@ -15,6 +16,15 @@ export const KINDS = [
   { id: "fabric", name: "Fabric", icon: "plug", about: "Mods", adds: "mods" },
   { id: "neoforge", name: "NeoForge", icon: "bolt", about: "Mods, also the big ones", adds: "mods" },
   { id: "vanilla", name: "Vanilla", icon: "cube", about: "Plain Minecraft", adds: "" },
+  {
+    id: "pumpkin",
+    name: "Pumpkin",
+    icon: "pumpkin",
+    about: "Very fast, but not complete",
+    experimental: "Experimental. Pistons and dispensers do not work yet, and there are no Paper plugins.",
+    adds: "",
+    isAlone: true,
+  },
 ];
 export const kindOf = (server) => KINDS.find((kind) => kind.id === server?.kind) || KINDS[0];
 
@@ -78,7 +88,7 @@ export const ADDRESSES = [
 export const MINEKUBE_ENDING = ".play.minekube.net";
 
 /** Kind -> the first version that Minekube works on. The same as in servers/software.py. */
-const MINEKUBE_FROM = { paper: "1.17", purpur: "1.17", folia: "1.19.4", fabric: "1.19.4" };
+const MINEKUBE_FROM = { paper: "1.17", purpur: "1.17", folia: "1.19.4", fabric: "1.19.4", pumpkin: "26.4" };
 
 /** Why this server can not use Minekube, or "". */
 export function minekubeProblem(kind, version = "latest") {

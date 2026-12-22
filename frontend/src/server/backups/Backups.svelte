@@ -9,6 +9,7 @@
   import WorkButton from "../../components/WorkButton.svelte";
   import { api } from "../../lib/api.js";
   import { ask } from "../../lib/bubble.svelte.js";
+  import { kindOf } from "../../lib/minecraft.js";
   import { data } from "../../lib/data.svelte.js";
   import { Message } from "../../lib/message.svelte.js";
   import { openDown } from "../../lib/motion.svelte.js";
@@ -122,21 +123,23 @@
     <List items={backups ?? []} keyOf={({ name }) => name} item={backup} empty={backups ? "None yet" : ""} />
   </div>
 
-  <div class="card column">
-    <h2><Icon name="folder" />Import a world</h2>
-    <label class={["btn", { working: isImporting }]}>
-      {#if isImporting}<Spinner />{:else}<Icon name="folder" size={16} />{/if}Choose .zip<input
-        type="file"
-        accept=".zip,application/zip"
-        hidden
-        onchange={pickWorld}
-      />
-    </label>
-    <MessageLine message={importMessage.current} />
-    <p class="dim small" role="status">
-      {importText[server.id] ?? "A Java world. It appears in the backups, then press Restore."}
-    </p>
-  </div>
+  {#if !kindOf(server).isAlone}
+    <div class="card column">
+      <h2><Icon name="folder" />Import a world</h2>
+      <label class={["btn", { working: isImporting }]}>
+        {#if isImporting}<Spinner />{:else}<Icon name="folder" size={16} />{/if}Choose .zip<input
+          type="file"
+          accept=".zip,application/zip"
+          hidden
+          onchange={pickWorld}
+        />
+      </label>
+      <MessageLine message={importMessage.current} />
+      <p class="dim small" role="status">
+        {importText[server.id] ?? "A Java world. It appears in the backups, then press Restore."}
+      </p>
+    </div>
+  {/if}
 </div>
 
 <style>

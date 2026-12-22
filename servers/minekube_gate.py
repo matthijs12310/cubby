@@ -11,7 +11,10 @@ import socket
 import subprocess
 import threading
 import time
+import urllib.request
 from pathlib import Path
+
+import pumpkin
 
 RELEASES = "https://github.com/minekube/gate/releases"
 MODRINTH = "https://api.modrinth.com/v2/project"
@@ -96,6 +99,10 @@ class Gate:
             of_plugin.parent.mkdir(exist_ok=True)
             of_plugin.write_bytes(token.read_bytes())
 
+        if kind == "pumpkin":
+            pumpkin.behind_proxy(server, SERVER_PORT, secret)
+            self.log("[manager] Minekube runs in front of the server.")
+            return options, {}
         (server / MARK).touch()  # first: undo() must know it, also when this machine stops right here
         properties = server / "server.properties"
         _set_line(properties, "server-port", str(SERVER_PORT))
@@ -127,7 +134,8 @@ class Gate:
     def _program(self) -> Path:
         """The newest version. Without internet: the one that is there."""
         try:
-            tag = self.get_json("https://api.github.com/repos/minekube/gate/releases/latest")["tag_name"]
+            with urllib.request.urlopen(f"{RELEASES}/latest", timeout=20) as answer:  # the API of GitHub has a low limit
+                tag = answer.url.rsplit("/", 1)[-1]
             if not re.fullmatch(r"v[0-9.]+", tag):
                 raise ValueError(f"unknown version {tag[:30]}")
             program = self.tools / f"gate-{tag[1:]}"
