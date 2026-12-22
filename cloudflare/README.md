@@ -15,4 +15,5 @@ Friends links and Railway settings that you copy there have the short address to
 - Cloudflare gives 100,000 requests a day for free. A console that is open uses about 3,000 an hour.
 - It makes a copy of this folder in your GitHub account. You can make that private.
 - Everything goes through Cloudflare, also your passphrase and the screen of a desktop.
+- After six wrong passphrases Cubby makes that visitor wait 5 minutes. Through Cloudflare it can not tell visitors apart, so then everyone waits. The old address still works.
 - It is only for the website. Players join their server directly.

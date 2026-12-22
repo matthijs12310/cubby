@@ -9,9 +9,6 @@ export default {
     const headers = new Headers(request.headers);
     // The dashboard only shows a desktop to its own page. This page is that page, with another name.
     if (headers.get("origin") === here.origin) headers.set("origin", cubby.origin);
-    // Who types a wrong passphrase too often has to wait. That should be one visitor, not all of them.
-    const visitor = headers.get("cf-connecting-ip");
-    if (visitor) headers.set("x-forwarded-for", visitor);
     return fetch(new URL(here.pathname + here.search, cubby), new Request(request, { headers, redirect: "manual" }));
   },
 };
