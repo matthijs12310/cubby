@@ -73,6 +73,10 @@ Press **New** and pick **Minecraft**. It asks for the kind of server, the size, 
 
 By starting a server you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA). Bedrock players can join through Minekube. Pure Bedrock servers are not supported (they need UDP, Modal tunnels are TCP only).
 
+## Files
+
+Sidebar → **Files**: everything on your Volume. Open folders, download, upload (also by dropping files on the list) and delete. The files of a running server can't be changed: stop it first.
+
 ## Windows VPS
 
 Sidebar → **Windows**. Windows Server 2025 in a [Modal Windows Sandbox](https://modal.com/docs/guide/sandbox-windows) (beta, CPU only, no GPU).

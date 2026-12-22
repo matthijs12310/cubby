@@ -36,6 +36,7 @@ FILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ +()-]{0,120}$")
 WAKE_RE = re.compile(r"^[A-Za-z0-9_-]{24}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9_]{1,16}$")
 MAX_UPLOAD = 64 * 1024 * 1024
+MAX_FILE = 4 * 1024 ** 3
 IMPORT_PART = 8 * 1024 * 1024  # same as in web/servers.js
 MAX_IMPORT_PARTS = 1280  # 10 GB
 
@@ -458,6 +459,99 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             await volume.remove_file.aio(f"/servers/{sid}", recursive=True)
         except Exception:
             pass  # never started: no folder
+        return {"ok": True}
+
+    # ---- the Files page: everything on the servers Volume
+    def _file_path(raw: str) -> str | None:
+        """A path on the Volume without tricks in it. "" is the top. None: not a path we take."""
+        parts = [p for p in str(raw or "").split("/") if p]
+        bad = any(p in (".", "..") or len(p) > 200 or re.search(r"[\x00-\x1f\\\x7f]", p) for p in parts)
+        return None if bad or len(parts) > 40 else "/".join(parts)
+
+    async def _file_busy(path: str) -> str:
+        """Why this can't be changed now: a running server has its files open."""
+        parts = path.split("/")
+        if parts[0] != "servers" or len(parts) < 2:
+            return ""
+        cfg = (await _servers()).get(parts[1])
+        if cfg and await _running(parts[1]):
+            return f"Stop {cfg['name']} first."
+        return ""
+
+    @fastapi_app.get("/api/files")
+    async def files_list(req: Request, path: str = ""):
+        if not is_authed(req):
+            return unauthorized()
+        path = _file_path(path)
+        if path is None:
+            return err("Bad path")
+        try:
+            found = await volume.listdir.aio(f"/{path}")
+        except Exception:  # a new Cubby has nothing yet
+            return {"ok": True, "path": path, "items": []} if not path else err("This folder is gone.", 404)
+        items = [{"name": Path(e.path).name, "dir": int(e.type) == 2, "size": e.size, "mtime": e.mtime} for e in found]
+        items.sort(key=lambda i: (not i["dir"], i["name"].lower()))
+        return {"ok": True, "path": path, "items": items[:2000], "more": max(0, len(items) - 2000)}
+
+    @fastapi_app.get("/api/files/download")
+    async def files_download(req: Request, path: str = ""):
+        if not is_authed(req):
+            return unauthorized()
+        path = _file_path(path)
+        if not path:
+            return err("Bad path")
+        chunks = volume.read_file.aio(f"/{path}")
+        try:
+            first = await anext(chunks, b"")  # so a wrong path gives an error and not an empty file
+        except Exception:
+            return err("This file is gone.", 404)
+
+        async def gen():
+            yield first
+            async for chunk in chunks:
+                yield chunk
+
+        return StreamingResponse(gen(), media_type="application/octet-stream",
+                                 headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(path.split('/')[-1])}"})
+
+    @fastapi_app.put("/api/files")
+    async def files_upload(req: Request, path: str = ""):
+        """One file, straight to disk and then to the Volume, so a big file does not need much memory."""
+        if not is_authed(req):
+            return unauthorized()
+        path = _file_path(path)
+        if not path:
+            return err("Bad path")
+        if busy := await _file_busy(path):
+            return err(busy, 409)
+        size = 0
+        with tempfile.NamedTemporaryFile() as tmp:
+            async for chunk in req.stream():
+                size += len(chunk)
+                if size > MAX_FILE:
+                    return err("File is larger than 4 GB", 413)
+                tmp.write(chunk)
+            tmp.flush()
+            async with volume.batch_upload.aio(force=True) as up:
+                up.put_file(tmp.name, f"/{path}")
+        return {"ok": True, "size": size}
+
+    @fastapi_app.delete("/api/files")
+    async def files_delete(req: Request, path: str = ""):
+        if not is_authed(req):
+            return unauthorized()
+        path = _file_path(path)
+        parts = (path or "").split("/")
+        if not path or path == "servers":
+            return err("This folder has to stay.")
+        if parts[0] == "servers" and len(parts) == 2 and parts[1] in await _servers():
+            return err("Delete this server in its settings.", 409)
+        if busy := await _file_busy(path):
+            return err(busy, 409)
+        try:
+            await volume.remove_file.aio(f"/{path}", recursive=True)
+        except Exception as e:
+            return err(f"Not deleted: {str(e)[:120]}", 502)
         return {"ok": True}
 
     # ---- pictures: the icon of a server ("game" is the same one for Minecraft's own server list) and the friends page

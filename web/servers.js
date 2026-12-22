@@ -2670,6 +2670,161 @@
     });
   }
 
+  /* =================================================================== Files */
+  const files = { path: null, seen: {}, up: new Map(), gone: new Set() }; // seen: folder -> its items, so a folder you know opens at once
+  const filesFromUrl = () => location.hash.slice(1).split("/").slice(1).map(decodeURIComponent).join("/");
+  const filesApi = (path) => `/api/files?path=${encodeURIComponent(path)}`;
+  const inFolder = (path, name) => (path ? `${path}/${name}` : name);
+
+  function filesRender() {
+    const { path } = files;
+    if (path == null || view !== "files") return;
+    const parts = path ? path.split("/") : [];
+    // A folder of a server has the name and the icon of that server.
+    const server = (at) => (/^servers\/[^/]+$/.test(at) ? mcServers.find((s) => s.id === at.slice(8)) : null);
+    const crumb = (at, name) => `<button type="button" data-folder="${esc(at)}" class="cut" ${at === path ? 'aria-current="page"' : ""}>${esc(server(at)?.name || name)}</button>`;
+    put($("#filesPath"), [crumb("", "Files"), ...parts.map((p, i) => crumb(parts.slice(0, i + 1).join("/"), p))].join('<i class="chev"></i>'));
+    $("#filesPath").lastElementChild.scrollIntoView({ block: "nearest", inline: "end" });
+    const items = files.seen[path];
+    const up = [...files.up.values()].filter((u) => u.folder === path && !items?.some((i) => i.name === u.name));
+    const row = (f) => {
+      const at = inFolder(path, f.name), s = server(at), gone = files.gone.has(at), u = files.up.get(at);
+      return `<li data-item="${esc(at)}" data-row="${esc(at)}" ${gone ? 'class="deleting" inert' : ""}>${u ? `<u class="fill ${u.done ? "end" : ""}"><i data-up="${esc(at)}" style="transform:scaleX(${u.part})"></i></u>` : ""}
+        ${f.dir ? `<button type="button" class="open" data-folder="${esc(at)}">${s ? srvIc(s, 20) : ic("folder", 20)}<span class="n">${esc(s?.name || f.name)}</span></button>`
+          : `<span class="open">${ic("file", 20)}<span class="n" title="${esc(f.name)}">${esc(f.name)}</span></span><span class="dim small">${f.size == null ? "" : fmtSize(f.size)}</span>`}
+        ${f.mtime ? `<span class="dim small when">${fmtTime(f.mtime)}</span>` : ""}
+        ${f.dir || u ? "" : `<a class="btn sm sq" href="/api/files/download?path=${encodeURIComponent(at)}" download title="Download" aria-label="Download ${esc(f.name)}">${ic("save", 16)}</a>`}
+        ${u || at === "servers" || s ? "" : `<button type="button" class="btn sm sq danger" data-file-del="${esc(at)}" title="Delete" aria-label="Delete ${esc(f.name)}">${ic("x", 16)}</button>`}${gone ? '<u class="sweep"></u>' : ""}</li>`;
+    };
+    const list = [...(items || []), ...up.map((u) => ({ name: u.name, size: u.size }))];
+    putFirst($("#filesList"), `<div data-pane="files" data-n="${parts.length}" data-key="${esc(path)}">${!items && !up.length ? '<div class="nil"><cube-load size="40"></cube-load></div>'
+      : list.length ? `<ul class="list" data-list>${list.map(row).join("")}</ul>` : `<div class="nil">${ic("folder", 40)}<span>Empty</span></div>`}</div>`);
+  }
+
+  async function filesLoad(path = filesFromUrl()) {
+    files.path = path;
+    // Gives a known folder at once. A new one shows the cube only when it takes a moment.
+    const known = !!files.seen[path];
+    const slow = known ? null : setTimeout(() => files.path === path && filesRender(), 250);
+    if (known) filesRender();
+    try {
+      const j = await api("GET", filesApi(path));
+      clearTimeout(slow);
+      files.seen[path] = j.items;
+      if (files.path === path) filesRender();
+    } catch (e) {
+      clearTimeout(slow);
+      if (files.path !== path) return;
+      if (path && !known) return filesGo("");
+      say($("#filesPath"), e.message, true);
+    }
+  }
+
+  function filesGo(path) {
+    if (path === files.path) return;
+    history.pushState(null, "", `#files${path ? `/${path.split("/").map(encodeURIComponent).join("/")}` : ""}`);
+    $("#filesBox").scrollTop = 0;
+    filesLoad(path);
+  }
+
+  const filesPut = (path, file, moved) => new Promise((done, fail) => {
+    const x = new XMLHttpRequest(); // fetch can't tell how far an upload is
+    x.open("PUT", filesApi(path));
+    x.upload.onprogress = (e) => moved(e.loaded / (e.total || 1));
+    x.onload = () => {
+      let j = {};
+      try { j = JSON.parse(x.responseText); } catch { /* not our answer */ }
+      if (x.status === 200) done();
+      else fail(new Error(j.error || `Error ${x.status}`));
+    };
+    x.onerror = () => fail(new Error("No connection"));
+    x.send(file);
+  });
+
+  async function filesUpload(list) {
+    const folder = files.path;
+    const todo = [...list].filter((f) => !files.up.has(inFolder(folder, f.name)));
+    for (const f of todo) files.up.set(inFolder(folder, f.name), { folder, name: f.name, size: f.size, part: 0 });
+    filesRender();
+    const send = async (f) => {
+      const at = inFolder(folder, f.name), u = files.up.get(at);
+      let bad = "";
+      try {
+        await Promise.all([pause(500), filesPut(at, f, (part) => {
+          u.part = part * 0.95;
+          const bar = $$("#filesList [data-up]").find((i) => i.dataset.up === at);
+          if (bar) { bar.style.transition = "transform .3s"; bar.style.transform = `scaleX(${u.part})`; }
+        })]);
+        u.part = 1;
+        u.done = true;
+        filesRender();
+        await pause(500);
+      } catch (e) {
+        bad = e.message;
+      }
+      files.up.delete(at);
+      if (bad) {
+        filesRender();
+        return say($("#filesPath"), `${f.name}: ${bad}`, true);
+      }
+      const items = (files.seen[folder] || []).filter((i) => i.name !== f.name);
+      files.seen[folder] = [...items, { name: f.name, dir: false, size: f.size, mtime: Date.now() / 1000 }]
+        .sort((a, b) => b.dir - a.dir || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+      filesRender();
+    };
+    // Three at a time.
+    await Promise.all([0, 1, 2].map(async () => { while (todo.length) await send(todo.shift()); }));
+  }
+
+  async function filesDelete(at, btn) {
+    const name = at.split("/").pop();
+    const dir = files.seen[files.path]?.find((i) => i.name === name)?.dir;
+    if (!await ask(btn, dir ? "Delete this folder?" : "Delete this file?", dir ? `${name} and everything in it is gone for good.` : name, "Delete")) return;
+    const folder = files.path;
+    files.gone.add(at);
+    filesRender();
+    let bad = "";
+    try {
+      await Promise.all([api("DELETE", filesApi(at)), pause(700)]);
+      files.seen[folder] = files.seen[folder].filter((i) => i.name !== name);
+    } catch (e) {
+      bad = e.message;
+    }
+    files.gone.delete(at);
+    filesRender();
+    if (bad) say($$("#filesList [data-row]").find((r) => r.dataset.row === at), bad, true);
+  }
+
+  function initFiles() {
+    const box = $("#filesBox");
+    $("#viewFiles").addEventListener("click", (e) => {
+      const t = e.target.closest("[data-folder], [data-file-del]");
+      if (!t) return;
+      if (t.dataset.fileDel) filesDelete(t.dataset.fileDel, t);
+      else filesGo(t.dataset.folder);
+    });
+    $("#filesInput").addEventListener("change", (e) => {
+      filesUpload(e.target.files);
+      e.target.value = "";
+    });
+    let over = 0;
+    const has = (e) => e.dataTransfer?.types.includes("Files");
+    box.addEventListener("dragenter", (e) => { if (has(e)) { over += 1; box.classList.add("drop"); } });
+    box.addEventListener("dragleave", (e) => { if (has(e) && --over <= 0) { over = 0; box.classList.remove("drop"); } });
+    box.addEventListener("dragover", (e) => { if (has(e)) e.preventDefault(); });
+    box.addEventListener("drop", (e) => {
+      if (!has(e)) return;
+      e.preventDefault();
+      over = 0;
+      box.classList.remove("drop");
+      // A folder can't be sent as one file.
+      const flat = [...e.dataTransfer.items].filter((i) => !i.webkitGetAsEntry?.()?.isDirectory).map((i) => i.getAsFile()).filter(Boolean);
+      if (flat.length) filesUpload(flat);
+      else say($("#filesPath"), "Pick files, not a folder. Or zip it first", true);
+    });
+    addEventListener("beforeunload", (e) => { if (files.up.size) e.preventDefault(); });
+  }
+
   /* =================================================================== Home */
   let homePollT = null;
 
@@ -2879,6 +3034,7 @@
         return Promise.race([log, pause(1000)]); // an empty log has no answer yet
       });
     } else clearTimeout(mcPollT);
+    if (view === "files") all = Promise.all([filesLoad(), mcReal || mcLoad().then(filesRender)]); // the names of the servers
     if (view === "windows") all = winLoad().then(winSchedule);
     else {
       clearTimeout(winPollT);
@@ -2901,6 +3057,7 @@
   initHome();
   initMinecraft();
   initWindows();
+  initFiles();
   document.fonts?.load('500 14px "JetBrains Mono"').catch(() => {}); // the address and the log do not change width later
   const shown = seenShow();
   const all = [onView(document.body.dataset.view || "home", true)]; // the page from the address
