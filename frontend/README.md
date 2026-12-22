@@ -28,7 +28,7 @@ The files in `src/lib` that you need most:
 
 Style that only one part uses is in that part. What more pages use, also the login page and the friends page, is in `web/style.css`.
 
-You do not need Node to use Cubby: Modal builds the page when you deploy. To check your changes here:
+You do not need Node to use Cubby: the finished page is `web/dashboard.js`, so a deploy is quick. After a change here, make it again and commit it too:
 
 ```sh
 npm ci

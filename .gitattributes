@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.png binary
+# Made from frontend/ by `npm run build`
+web/dashboard.js linguist-generated -diff

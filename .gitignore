@@ -24,4 +24,3 @@ Thumbs.db
 
 # The page, built by Vite
 node_modules/
-frontend/dist/

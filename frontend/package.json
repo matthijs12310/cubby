@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "format": "prettier --config .prettierrc --write src \"../web/*.{html,css,js}\"",
-    "check-format": "prettier --config .prettierrc --check src \"../web/*.{html,css,js}\""
+    "format": "prettier --config .prettierrc --write src \"../web/*.{html,css,js}\" \"!../web/dashboard.js\"",
+    "check-format": "prettier --config .prettierrc --check src \"../web/*.{html,css,js}\" \"!../web/dashboard.js\""
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",

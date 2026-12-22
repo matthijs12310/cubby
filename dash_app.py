@@ -27,7 +27,6 @@ REGION = _setting("MODAL_REGION", "eu")
 # Minecraft worlds, plugins and backups (one folder per server).
 SERVERS_VOLUME_NAME = _setting("MODAL_SERVERS_VOLUME", "cubby-servers")
 NOVNC_VERSION = "v1.7.0"
-NODE_VERSION = "v24.24.0"  # makes the page, see frontend/
 # Settings chosen at deploy time, baked into the images so the containers use the same values.
 DEPLOY_ENV = {
     f"MCG_{k}": v
@@ -67,48 +66,65 @@ ROUTING_REGION = next((v for k, v in {"eu": "eu-west", "uk": "eu-west", "us-west
                        if (SERVERS_REGION or "").lower().startswith(k)), "us-east")
 WEB_NAME = f"cubby-{ROUTING_REGION}"
 
-dash_image = (
-    modal.Image.debian_slim()
-    .apt_install("curl", "ca-certificates")
-    # noVNC browser client for the Windows VPS viewer (served behind the dashboard login).
-    .run_commands(
-        f"curl -fsSL https://github.com/novnc/noVNC/archive/refs/tags/{NOVNC_VERSION}.tar.gz | tar xz -C /opt"
-        " && mv /opt/noVNC-* /opt/novnc"
-    )
-    .pip_install("fastapi", "uvicorn[standard]", "httpx")
-    .env(DEPLOY_ENV)
-    # Pictures of animals for an easter egg, from Mojang's own Minecraft client. Not in this repo.
-    .add_local_file(str(ROOT / "servers" / "mob_textures.py"), "/opt/mob_textures.py", copy=True)
-    .run_commands("python /opt/mob_textures.py /opt/web")
-    # The page: frontend/ is made into one file, dashboard.js. This is in the image, so nobody needs Node on their computer.
-    .run_commands(f"curl -fsSL https://nodejs.org/dist/{NODE_VERSION}/node-{NODE_VERSION}-linux-x64.tar.gz"
-                  " | tar xz -C /usr/local --strip-components=1")
-    .add_local_file(str(ROOT / "frontend" / "package.json"), "/opt/frontend/package.json", copy=True)
-    .add_local_file(str(ROOT / "frontend" / "package-lock.json"), "/opt/frontend/package-lock.json", copy=True)
-    .run_commands("cd /opt/frontend && npm ci --no-audit --no-fund")
-    .add_local_file(str(ROOT / "frontend" / "vite.config.js"), "/opt/frontend/vite.config.js", copy=True)
-    .add_local_dir(str(ROOT / "frontend" / "src"), "/opt/frontend/src", copy=True)
-    .run_commands("cd /opt/frontend && npm run build")
-    .add_local_dir(str(ROOT / "web"), "/opt/web", copy=True)
-    .run_commands("cp /opt/frontend/dist/dashboard.js /opt/web/")
-    .add_local_python_source("dashboard", "servers", copy=True)
+# How the machines are made. Modal keeps every step, and only makes it again when something in it changes. But between
+# two steps it saves and loads everything, and some of its build machines are slow. So there is little work, in few steps,
+# and the downloads run at the same time. Modal's own `debian_slim` is not used: it installs compilers for half a minute.
+base_image = modal.Image.from_registry("python:3.13-slim-trixie")
+NOT_COPIED = ["**/__pycache__", "**/node_modules"]
+OUR_SETTINGS = [f"ENV {name}={value}" for name, value in DEPLOY_ENV.items()]
+
+
+def _unpack(url: str, folder: str) -> str:
+    """A command that downloads a .tar.gz into this folder. With Python, so there is nothing to install first."""
+    download = ("import shutil, sys, urllib.request as web;"
+                " shutil.copyfileobj(web.urlopen(web.Request(sys.argv[1], headers={'User-Agent': 'cubby'})), sys.stdout.buffer)")
+    return f'mkdir -p {folder} && python -c "{download}" {url} | tar xz -C {folder} --strip-components=1'
+
+
+def _at_the_same_time(*commands: str) -> str:
+    """One step that runs all of these at once. It fails when one of them fails."""
+    started = " ".join(f"( {command} ) & jobs=\"$jobs $!\";" for command in commands)
+    return f"RUN jobs=''; {started} for job in $jobs; do wait $job || exit 1; done"
+
+
+# web/dashboard.js is the page, already made from frontend/ (see frontend/README.md).
+dash_image = base_image.dockerfile_commands(
+    "COPY servers/mob_textures.py /opt/",
+    _at_the_same_time(
+        "pip install -q --no-cache-dir --no-compile --disable-pip-version-check fastapi 'uvicorn[standard]' httpx",
+        # The viewer of the Windows VPS (behind the login of the dashboard).
+        _unpack(f"https://github.com/novnc/noVNC/archive/refs/tags/{NOVNC_VERSION}.tar.gz", "/opt/novnc"),
+        # Pictures of animals for an easter egg, from Mojang's own Minecraft client. Not in this repo.
+        "python /opt/mob_textures.py /opt/web",
+    ),
+    context_dir=ROOT,
+    ignore=NOT_COPIED,
+).dockerfile_commands(
+    *OUR_SETTINGS,
+    "COPY web /opt/web",
+    "COPY dashboard /root/dashboard",
+    "COPY servers /root/servers",
+    context_dir=ROOT,
+    ignore=NOT_COPIED,
 )
 
-# Minecraft server sandboxes: Java 17/21/25 (the supervisor picks one per Minecraft version).
+# Minecraft servers: Java 8 to 25 (the supervisor picks one per Minecraft version).
 # No local files here, so the dashboard can start sandboxes from the image built at deploy time.
-mc_image = (
-    modal.Image.debian_slim()
-    .apt_install("curl", "ca-certificates", "unzip")
-    .run_commands(
-        "for v in 8 11 17 21 25; do mkdir -p /opt/java/$v && curl -fsSL"
-        " https://api.adoptium.net/v3/binary/latest/$v/ga/linux/x64/jre/hotspot/normal/eclipse"
-        " | tar xz -C /opt/java/$v --strip-components=1; done && /opt/java/21/bin/java -version"
-    )
+JAVA = "https://api.adoptium.net/v3/binary/latest/{}/ga/linux/x64/jre/hotspot/normal/eclipse"
+mc_image = base_image.dockerfile_commands(
+    _at_the_same_time(*[
+        f"{_unpack(JAVA.format(version), f'/opt/java/{version}')} && /opt/java/{version}/bin/java -version"
+        for version in (8, 11, 17, 21, 25)
+    ]),
 )
 
-mc_fn_image = mc_image.env(DEPLOY_ENV).add_local_python_source("servers", copy=True)
 
-win_image = modal.Image.debian_slim().env(DEPLOY_ENV).add_local_python_source("servers", copy=True)
+def _with_our_code(image: modal.Image) -> modal.Image:
+    return image.dockerfile_commands(*OUR_SETTINGS, "COPY servers /root/servers", context_dir=ROOT, ignore=NOT_COPIED)
+
+
+mc_fn_image = _with_our_code(mc_image)
+win_image = _with_our_code(base_image)
 
 
 @app.function(image=win_image, cpu=0.125, memory=256, timeout=24 * 3600)
