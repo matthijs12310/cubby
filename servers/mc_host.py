@@ -20,11 +20,19 @@ SUPERVISOR = Path(__file__).parent / "mc_supervisor.py"
 HANDOVER_WAIT_S = 45  # the interrupted copy must be done with the world before a new one opens it
 
 
+def supervisor_code() -> str:
+    """The supervisor with software.py inside: one program, so the server's machine needs none of our other files."""
+    software = SUPERVISOR.with_name("software.py").read_text(encoding="utf-8")
+    return (f"import sys, types\nsoftware = sys.modules['software'] = types.ModuleType('software')\nexec({software!r}, software.__dict__)\n"
+            + SUPERVISOR.read_text(encoding="utf-8"))
+
+
 def build_env(sid: str, run: dict) -> dict:
     """Environment of the supervisor (used for Functions and Sandboxes)."""
     cfg = run["cfg"]
     env = {
-        "MC_ID": sid, "MC_TOKEN": run["token"], "MC_VERSION": cfg["version"], "MC_RAM_MB": str(cfg["ram_mb"]),
+        "MC_ID": sid, "MC_TOKEN": run["token"], "MC_KIND": cfg.get("kind") or "paper",
+        "MC_VERSION": cfg["version"], "MC_RAM_MB": str(cfg["ram_mb"]),
         "MC_IDLE_MIN": str(cfg["idle_min"]),
         # accepts-transfers: the Railway listener may send players on to this server.
         "MC_ALLOW": ",".join(cfg.get("allow") or []),
@@ -85,7 +93,7 @@ def run_server(state_dict, volume, sid: str, run_id: str) -> str:
             net["join_host"], net["join_port"] = game.tcp_socket
             state_dict.put(net_key, net)
             # Own process group: Modal's signal must reach only this process, so we choose what happens.
-            child = subprocess.Popen(["python3", "-c", SUPERVISOR.read_text(encoding="utf-8")],
+            child = subprocess.Popen(["python3", "-c", supervisor_code()],
                                      env=env, start_new_session=True)
             try:
                 return f"exit {child.wait()}"

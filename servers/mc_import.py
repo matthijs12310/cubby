@@ -30,13 +30,18 @@ def _find_level(names: list[str]) -> str:
     return levels[0][: -len("level.dat")]
 
 
-def _mapping(names: list[str], base: str):
-    """Old name -> new name, or None for files that do not belong to the world."""
+def _mapping(names: list[str], base: str, split: bool):
+    """Old name -> new name, or None for files that do not belong to the world.
+
+    Paper keeps the Nether and the End in their own folders (split), all others keep them inside the world.
+    """
     if not base:
         return lambda n: f"world/{n}"
     parent, _, folder = base.rstrip("/").rpartition("/")
     parent = f"{parent}/" if parent else ""
     pairs = [(base, "world/"), (f"{parent}{folder}_nether/", "world_nether/"), (f"{parent}{folder}_the_end/", "world_the_end/")]
+    if not split:
+        pairs[1:] = [(f"{parent}{folder}_nether/DIM-1/", "world/DIM-1/"), (f"{parent}{folder}_the_end/DIM1/", "world/DIM1/")]
 
     def new_name(n: str):
         for old, new in pairs:
@@ -47,7 +52,7 @@ def _mapping(names: list[str], base: str):
     return new_name
 
 
-def convert(src: Path, dest: Path) -> dict:
+def convert(src: Path, dest: Path, split: bool = True) -> dict:
     """Writes the backup to `dest`. Returns {"files", "version"}."""
     try:
         zin = zipfile.ZipFile(src)
@@ -66,7 +71,7 @@ def convert(src: Path, dest: Path) -> dict:
         base = _find_level(names)
         if any(n.startswith(f"{base}db/") for n in names):
             raise ImportProblem("This is a Bedrock world. Only Java Edition worlds work here.")
-        new_name = _mapping(names, base)
+        new_name = _mapping(names, base, split)
         level = next(i for i, n in clean.items() if n == f"{base}level.dat")
         raw = zin.read(level)
         try:
@@ -90,7 +95,7 @@ def convert(src: Path, dest: Path) -> dict:
     return {"files": count, "version": m.group(1).decode() if m else None}
 
 
-def run(srv: Path, upload_id: str, count: int, reload) -> dict:
+def run(srv: Path, upload_id: str, count: int, reload, split: bool = True) -> dict:
     """Joins the `count` uploaded parts, converts them, and puts the result in backups/."""
     parts_dir = srv / f"import-{upload_id}"
     joined = Path("/tmp") / f"import-{upload_id}.zip"
@@ -110,7 +115,7 @@ def run(srv: Path, upload_id: str, count: int, reload) -> dict:
         bdir = srv / "backups"
         bdir.mkdir(parents=True, exist_ok=True)
         name = time.strftime("%Y-%m-%d_%H-%M-%S") + "_import.zip"
-        return {"ok": True, "name": name, **convert(joined, bdir / name)}
+        return {"ok": True, "name": name, **convert(joined, bdir / name, split)}
     except ImportProblem as e:
         return {"ok": False, "error": str(e)}
     except (zipfile.BadZipFile, NotImplementedError, EOFError) as e:

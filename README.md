@@ -47,23 +47,23 @@ The code of the servers is in `servers/`. Some names still say "cloud-gaming": t
 
 ## Minecraft servers
 
-Press **New** and pick **Minecraft**. It asks for the size, the world (new or a `.zip`), the join address, who can start it and a name. Each server is a [Paper](https://papermc.io) server (Java, plugins) in its own Modal container.
+Press **New** and pick **Minecraft**. It asks for the kind of server, the size, the world (new or a `.zip`), the join address, who can start it and a name. Each server runs in its own Modal container. The kinds: Paper, Purpur and Folia (plugins), Fabric and NeoForge (mods), and Vanilla.
 
 - **Many servers**, each with its own world, version, RAM (2–12 GB), CPU, and `server.properties` settings (MOTD, difficulty, game mode, PvP, whitelist, seed, …).
 - **Join address**, best first:
   1. **[playit.gg](https://playit.gg):** a fixed address with the best ping. Needs a free account: make one and approve Cubby when you set up the server. You can change the address later in the server settings.
-  2. **[Minekube Connect](https://connect.minekube.com):** a fixed address without an account. It has a public server list, so keep the whitelist on for a private server. Players who are not on it get no message and end up in the Minekube lobby. The in-game player list shows an ad for Minekube.
+  2. **[Minekube Connect](https://connect.minekube.com):** a fixed address without an account, for Paper and Purpur. It has a public server list, so keep the whitelist on for a private server. Players who are not on it get no message and end up in the Minekube lobby. The in-game player list shows an ad for Minekube.
   3. **Modal tunnel:** nothing to set up, but a new `host:port` on every start and a higher ping.
 - **Live console** with a command box (`op`, `whitelist add`, `say`, …) and the player list.
 - **Stops by itself** after N minutes with no players (default 10), and at the max run time. The world is saved first.
 - **Backups:** one click (also while the server runs), download as `.zip`, restore when stopped. **Import** a Java world from a `.zip`.
-- **Plugins:** find, install and update them from Modrinth, or upload `.jar` files. They load at the next start.
+- **Plugins and mods:** find, install and update them from Modrinth, or upload `.jar` files. They load at the next start.
 - **Friends link:** a link where friends can start the server and see the join address, without your passphrase. It also shows who is playing and when the server stops. You choose this when you make the server.
 - **Join to start:** a sleeping listener on Railway starts the server when a friend joins (setup: [railway/README.md](railway/README.md)). You choose who can start it.
 - **Players:** see who is online, and manage the whitelist, operators and bans. Someone the whitelist refused shows up under **Wants to join**: press **Allow**. This also works for Bedrock players who join through Minekube.
 - **Two types:** *Cheap* (default, a Modal Function) or *Never interrupted* (a Modal Sandbox, 3x the price). Modal can (rarely) move a cheap server to another machine: players get a warning, the world is saved, and the server starts again by itself in 1-2 minutes. The dashboard shows that it was not a crash.
 - **Cost:** a 3 GB server in the EU is about $0.06/h when quiet and up to $0.15/h when very busy (*Never interrupted*: $0.19–0.44/h). You pay for the reserved CPU (default half a core) plus the extra CPU the server really uses. Nothing while stopped (only Volume storage).
-- "Latest" picks the newest Paper version with a stable build, and never moves a world to an older version.
+- "Latest" picks the newest version with a stable build, and never moves a world to an older version.
 
 By starting a server you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA). Bedrock players can join through Minekube. Pure Bedrock servers are not supported (they need UDP, Modal tunnels are TCP only).
 

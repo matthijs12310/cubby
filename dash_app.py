@@ -93,7 +93,7 @@ dash_image = (
     .add_local_python_source("servers", copy=True)
 )
 
-# Minecraft server sandboxes: Java 17/21/25 (the supervisor picks one per Paper version).
+# Minecraft server sandboxes: Java 17/21/25 (the supervisor picks one per Minecraft version).
 # No local files here, so the dashboard can start sandboxes from the image built at deploy time.
 mc_image = (
     modal.Image.debian_slim()
@@ -174,7 +174,8 @@ def mc_tool(sid: str, name: str, action: str) -> dict:
         if not re.fullmatch(r"[0-9a-f]{16}:[0-9]{1,5}", name):
             return {"ok": False, "error": "bad upload id"}
         uid, _, count = name.partition(":")
-        res = mc_import.run(srv, uid, int(count), servers_volume.reload)
+        kind = ((state_dict.get("mc_servers") or {}).get(sid) or {}).get("kind") or "paper"
+        res = mc_import.run(srv, uid, int(count), servers_volume.reload, split=kind in ("paper", "purpur", "folia"))
         servers_volume.commit()
         return res
     if action == "restore":

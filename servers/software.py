@@ -1,0 +1,146 @@
+"""The kinds of Minecraft server, and where their files come from.
+
+Used by the dashboard, and by the supervisor (mc_host.supervisor_code() sends this file along). Standard library only.
+"""
+
+import json
+import re
+import urllib.request
+
+UA = "cubby (minecraft manager)"
+FILL_API = "https://fill.papermc.io/v3/projects"
+PURPUR_API = "https://api.purpurmc.org/v2/purpur"
+MOJANG = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+FABRIC_API = "https://meta.fabricmc.net/v2/versions"
+NEOFORGE = "https://maven.neoforged.net"
+
+# folder: where plugins or mods go. loaders: what Modrinth calls them.
+KINDS = {
+    "paper": {"name": "Paper", "folder": "plugins", "loaders": ["paper", "spigot", "bukkit"]},
+    "purpur": {"name": "Purpur", "folder": "plugins", "loaders": ["purpur", "paper", "spigot", "bukkit"]},
+    "folia": {"name": "Folia", "folder": "plugins", "loaders": ["folia"]},
+    "fabric": {"name": "Fabric", "folder": "mods", "loaders": ["fabric"]},
+    "neoforge": {"name": "NeoForge", "folder": "mods", "loaders": ["neoforge"]},
+    "vanilla": {"name": "Vanilla", "folder": "", "loaders": []},
+}
+MINEKUBE = ("paper", "purpur")  # what the Minekube plugin works on
+OLDEST = (1, 17)  # older Vanilla and Fabric have the "Log4Shell" hole, and no simple way to close it
+NO_LOOKUPS = ["-Dlog4j2.formatMsgNoLookups=true"]  # closes it for 1.17 to 1.18
+RELEASE = re.compile(r"[0-9]+(\.[0-9]+)+")
+
+
+def get(url: str):
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode())
+
+
+def vtuple(v: str) -> tuple:
+    return tuple(int(x) for x in re.findall(r"\d+", v)[:4])
+
+
+def neoforge_mc(build: str) -> str:
+    """NeoForge 21.4.150 is for Minecraft 1.21.4, 26.3.0.119 for 26.3 and 26.4.1.5 for 26.4.1."""
+    n = vtuple(build)
+    if n[0] >= 26:
+        return f"{n[0]}.{n[1]}" + (f".{n[2]}" if n[2] else "")
+    return f"1.{n[0]}" + (f".{n[1]}" if n[1] else "")
+
+
+def _neoforge() -> dict[str, list[str]]:
+    """Minecraft version -> its builds, newest first."""
+    out: dict[str, list[str]] = {}
+    for b in reversed(get(f"{NEOFORGE}/api/maven/versions/releases/net/neoforged/neoforge")["versions"]):
+        if re.fullmatch(r"\d+\.\d+\.\d+(\.\d+)?(-beta)?", b) and vtuple(b)[0] >= 20:
+            out.setdefault(neoforge_mc(b), []).append(b)
+    return out
+
+
+def versions(kind: str) -> list[str]:
+    """All Minecraft versions, newest first."""
+    if kind in ("paper", "folia"):
+        found = [v for g in get(f"{FILL_API}/{kind}")["versions"].values() for v in g]
+    elif kind == "purpur":
+        found = get(PURPUR_API)["versions"]
+    elif kind == "fabric":
+        found = [v["version"] for v in get(f"{FABRIC_API}/game") if v["stable"] and vtuple(v["version"]) >= OLDEST]
+    elif kind == "neoforge":
+        found = list(_neoforge())
+    else:
+        found = [v["id"] for v in get(MOJANG)["versions"] if v["type"] == "release"]
+        found = [v for v in found if vtuple(v) >= OLDEST]
+    return sorted((v for v in found if RELEASE.fullmatch(v)), key=vtuple, reverse=True)
+
+
+def _stable(kind: str, v: str) -> bool:
+    if kind in ("paper", "folia"):
+        return any(b.get("channel") == "STABLE" for b in get(f"{FILL_API}/{kind}/versions/{v}/builds"))
+    if kind == "purpur":
+        return (get(f"{PURPUR_API}/{v}/latest").get("metadata") or {}).get("type") != "experimental"
+    return True
+
+
+def latest(kind: str, last: str = "") -> str:
+    """What "Latest" means: the newest version with a stable build. Never older than `last`, the version of the world."""
+    found = versions(kind)
+    if last:
+        found = [v for v in found if vtuple(v) >= vtuple(last)]
+        if not found:
+            return last
+    if kind == "neoforge":
+        builds = _neoforge()
+        good = [v for v in found if any("beta" not in b for b in builds.get(v, []))]
+    else:
+        good = (v for v in found[:8] if _stable(kind, v))
+    return next(iter(good), last or found[0])
+
+
+def _java(v: str) -> int:
+    """The Java version Minecraft itself asks for."""
+    url = next((x["url"] for x in get(MOJANG)["versions"] if x["id"] == v), "")
+    return int((get(url).get("javaVersion") or {}).get("majorVersion") or 21) if url else 21
+
+
+def _fill_java(kind: str, version: str) -> dict:
+    return get(f"{FILL_API}/{kind}/versions/{version}")["version"].get("java") or {}
+
+
+def _paper_flags(version: str) -> list[str]:
+    """Purpur is made from Paper, so what Paper recommends for Java fits it too."""
+    try:
+        return (_fill_java("paper", version).get("flags") or {}).get("recommended") or []
+    except Exception:
+        return []
+
+
+def find(kind: str, version: str) -> dict:
+    """The newest build: {"build", "url", "file", "java", "flags", "stable"}."""
+    if version not in versions(kind):
+        raise RuntimeError(f"{KINDS[kind]['name']} has no version for Minecraft {version}.")
+    if kind in ("paper", "folia"):
+        info = _fill_java(kind, version)
+        builds = get(f"{FILL_API}/{kind}/versions/{version}/builds")
+        good = [b for b in builds if b.get("channel") == "STABLE"]
+        b = (good or builds)[0]
+        return {"build": str(b["id"]), "url": b["downloads"]["server:default"]["url"], "file": f"{kind}-{version}-{b['id']}.jar",
+                "java": int((info.get("version") or {}).get("minimum") or 21),
+                "flags": (info.get("flags") or {}).get("recommended") or [], "stable": bool(good)}
+    if kind == "purpur":
+        b = get(f"{PURPUR_API}/{version}/latest")
+        return {"build": str(b["build"]), "url": f"{PURPUR_API}/{version}/{b['build']}/download", "file": f"purpur-{version}-{b['build']}.jar",
+                "java": _java(version), "flags": _paper_flags(version), "stable": (b.get("metadata") or {}).get("type") != "experimental"}
+    if kind == "fabric":
+        loader = next(x["loader"]["version"] for x in get(f"{FABRIC_API}/loader/{version}") if x["loader"]["stable"])
+        installer = next(x["version"] for x in get(f"{FABRIC_API}/installer") if x["stable"])
+        return {"build": loader, "url": f"{FABRIC_API}/loader/{version}/{loader}/{installer}/server/jar",
+                "file": f"fabric-{version}-{loader}-{installer}.jar", "java": _java(version), "flags": NO_LOOKUPS, "stable": True}
+    if kind == "neoforge":
+        builds = _neoforge()[version]
+        b = next((x for x in builds if "beta" not in x), builds[0])
+        return {"build": b, "url": f"{NEOFORGE}/releases/net/neoforged/neoforge/{b}/neoforge-{b}-installer.jar",
+                "file": f"neoforge-{b}-installer.jar", "java": _java(version), "flags": [], "stable": "beta" not in b}
+    d = get(next(x["url"] for x in get(MOJANG)["versions"] if x["id"] == version))
+    if "server" not in d.get("downloads", {}):
+        raise RuntimeError(f"Mojang has no server for Minecraft {version}.")
+    return {"build": d["downloads"]["server"]["sha1"][:7], "url": d["downloads"]["server"]["url"], "file": f"vanilla-{version}.jar",
+            "java": int((d.get("javaVersion") or {}).get("majorVersion") or 21), "flags": NO_LOOKUPS, "stable": True}

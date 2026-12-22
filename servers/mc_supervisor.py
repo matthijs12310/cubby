@@ -1,6 +1,6 @@
 """Minecraft server supervisor. Runs inside the Modal Function or Sandbox of one server.
 
-- Downloads the Paper jar for MC_VERSION (cached on the Volume) and picks a matching Java.
+- Downloads the server (MC_KIND: Paper, Fabric, ...) for MC_VERSION, cached on the Volume, and picks a matching Java.
 - Runs the server, keeps the console log, accepts console commands.
 - Small HTTP API on :8080 (Bearer MC_TOKEN) for the dashboard: state, log, command, stop, backup.
 - Stops itself after MC_IDLE_MIN minutes with no players, then commits the Volume.
@@ -25,6 +25,9 @@ import urllib.request
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from uuid import UUID as uuid_of
+
+import software
 
 DATA = Path(os.environ.get("MC_DATA", "/data"))
 SID = os.environ["MC_ID"]
@@ -32,6 +35,7 @@ SRV = DATA / "servers" / SID
 JARS = DATA / "jars"
 BIN = DATA / "bin"
 TOKEN = os.environ["MC_TOKEN"]
+KIND = os.environ.get("MC_KIND", "paper")
 VERSION = os.environ.get("MC_VERSION", "latest")
 RAM_MB = int(os.environ.get("MC_RAM_MB", "2048"))
 IDLE_MIN = float(os.environ.get("MC_IDLE_MIN", "10"))
@@ -43,8 +47,7 @@ ADDRESS = os.environ.get("MC_ADDRESS", "modal")
 RESUMED = os.environ.get("MC_RESUMED", "")  # "saved"/"unsaved" when Modal started this server again
 BOOT_ID = f"{time.time():.0f}-{os.getpid()}"
 CONNECT_REPO = "https://github.com/minekube/connect-java/releases"
-PAPER_API = "https://fill.papermc.io/v3/projects/paper"
-UA = "modal-cloud-gaming (minecraft manager)"
+UA = software.UA
 JAVA_DIRS = {25: "/opt/java/25", 21: "/opt/java/21", 17: "/opt/java/17"}
 WORLD_DIRS = ("world", "world_nether", "world_the_end")
 
@@ -124,56 +127,20 @@ def download(url: str, dest: Path, on_part=None) -> None:
     tmp.replace(dest)
 
 
-def vtuple(v: str) -> tuple:
-    return tuple(int(x) for x in re.findall(r"\d+", v)[:4])
-
-
 def last_version() -> str | None:
     f = SRV / ".mcg_version"
     return f.read_text().strip() or None if f.exists() else None
 
 
-def resolve_paper() -> tuple[str, int, str, int, list[str]]:
-    """Returns (version, build, jar_url, java_min, recommended_flags)."""
-    version = VERSION
-    builds = None
+def pick_version() -> str:
+    """Never moves an existing world to an older version (Minecraft can't open it)."""
     last = last_version()
-    if version in ("", "latest") and last:
-        # Never move an existing world to an older version (Minecraft can't open it).
-        groups = http_json(PAPER_API)["versions"]
-        newer = [v for g in groups.values() for v in g if re.fullmatch(r"[0-9.]+", v) and vtuple(v) >= vtuple(last)]
-        stable_newer = []
-        for v in newer[:8]:
-            bl = http_json(f"{PAPER_API}/versions/{v}/builds")
-            if any(b.get("channel") == "STABLE" for b in bl):
-                stable_newer.append((v, bl))
-                break
-        version, builds = stable_newer[0] if stable_newer else (last, None)
-    elif version not in ("", "latest") and last and vtuple(version) < vtuple(last):
+    if VERSION in ("", "latest"):
+        return software.latest(KIND, last or "")
+    if last and software.vtuple(VERSION) < software.vtuple(last):
         raise RuntimeError(f"This world was last opened with Minecraft {last}. "
                            f"Pick {last} or newer (an older version can't open it).")
-    if version in ("", "latest"):
-        groups = http_json(PAPER_API)["versions"]
-        candidates = [v for g in groups.values() for v in g if re.fullmatch(r"[0-9.]+", v)]
-        # "latest" = newest release that already has a STABLE Paper build (new versions start as alpha/beta).
-        for v in candidates[:8]:
-            bl = http_json(f"{PAPER_API}/versions/{v}/builds")
-            if any(b.get("channel") == "STABLE" for b in bl):
-                version, builds = v, bl
-                break
-        else:
-            version = candidates[0] if candidates else next(iter(groups.values()))[0]
-    info = http_json(f"{PAPER_API}/versions/{version}")["version"]
-    if builds is None:
-        builds = http_json(f"{PAPER_API}/versions/{version}/builds")
-    stable = [b for b in builds if b.get("channel") == "STABLE"]
-    b = (stable or builds)[0]
-    if not stable:
-        log(f"[manager] Note: Paper {version} has no stable build yet; using {b.get('channel', '?').lower()} build {b['id']}.")
-    dl = b["downloads"]["server:default"]
-    java_min = int(((info.get("java") or {}).get("version") or {}).get("minimum") or 21)
-    flags = ((info.get("java") or {}).get("flags") or {}).get("recommended") or []
-    return version, int(b["id"]), dl["url"], java_min, flags
+    return VERSION
 
 
 def pick_java(minimum: int) -> str:
@@ -243,7 +210,7 @@ def minekube_plugin() -> Path:
 
 
 def minekube_args() -> list[str]:
-    args = [f"--add-plugin={minekube_plugin()}"] if ADDRESS == "minekube" else []
+    args = [f"--add-plugin={minekube_plugin()}"] if ADDRESS == "minekube" and KIND in software.MINEKUBE else []
     set_state(minekube=os.environ.get("CONNECT_ENDPOINT", "") if args else "")
     return args
 
@@ -310,8 +277,8 @@ def allow_first() -> None:
 
 # "UUID of player Steve is ..." comes first, then "Disconnecting /1.2.3.4:0: You are not whitelisted", mostly without the
 # name. Only lines of the server itself count: a chat message has the name of the player in front.
-UUID_RE = re.compile(r"^\[[\d:]+ INFO\]: UUID of player ([A-Za-z0-9_.]{1,20}) is ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*$")
-REFUSED_RE = re.compile(r"^\[[\d:]+ INFO\]: Disconnecting (\S+).*: You are not white-?listed on this server", re.I)
+UUID_RE = re.compile(r"^(?:\[[^\]]*\] ?)+: UUID of player ([A-Za-z0-9_.]{1,20}) is ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*$")
+REFUSED_RE = re.compile(r"^(?:\[[^\]]*\] ?)+: Disconnecting (\S+).*: You are not white-?listed on this server", re.I)
 coming: dict[str, str] = {}  # name -> UUID, of players who are logging in now
 asked: dict[str, str] = {}  # name -> UUID, refused by the whitelist
 hidden: set[str] = set()  # UUIDs you said no to
@@ -324,8 +291,15 @@ def whitelist_watch(line: str) -> None:
             coming[m[1]] = m[2]
             for old in list(coming)[:-10]:
                 del coming[old]
-    elif (m := REFUSED_RE.search(line)) and coming:
+    elif m := REFUSED_RE.search(line):
         with lock:
+            if m[1] not in coming and PROPS.get("online-mode") is False and PLAYER_RE.fullmatch(m[1]):
+                # Without account check, the UUID is made from the name. Only Paper writes it in the log then.
+                raw = bytearray(hashlib.md5(f"OfflinePlayer:{m[1]}".encode()).digest())
+                raw[6], raw[8] = raw[6] & 0x0F | 0x30, raw[8] & 0x3F | 0x80
+                coming[m[1]] = str(uuid_of(bytes=bytes(raw)))
+            if not coming:
+                return
             name = m[1] if m[1] in coming else list(coming)[-1]
             uuid = coming.pop(name)
             asked.pop(name, None)
@@ -685,6 +659,8 @@ def player_action(action: str, name: str) -> tuple[bool, str]:
             new = [t for n, t in log_lines if n > start]
         for t in new:
             m = re.search(r"\]: (?:System chat: )?(.+)$", t)
+            if re.search(r"lost connection|(joined|left) the game|logged in with|UUID of player", t):
+                continue  # about this player, but no answer
             if m and not LIST_RE.search(t) and re.search(re.escape(name) if name else "whitelist", t, re.I) or m and re.search(
                     r"does not exist|Nothing changed|already|not banned|not whitelisted|No player was found|error occurred", t):
                 bad = re.search(r"does not exist|No player was found|error occurred", t)
@@ -879,22 +855,44 @@ def _start_playit() -> None:
         log(f"[manager] playit.gg agent failed: {e}")
 
 
-def paper_command() -> list[str]:
-    """Downloads Paper when it is not there yet, and gives the command that starts it."""
-    set_state(step="Finding Paper build", progress=0.25)
-    version, build, url, java_min, flags = resolve_paper()
+def install_neoforge(java: str, jar: Path, build: str) -> Path:
+    """NeoForge has an installer. It puts its files in the server folder; the result is a file with the Java options."""
+    args = SRV / "libraries/net/neoforged/neoforge" / build / "unix_args.txt"
+    done = SRV / ".mcg_neoforge"
+    if not args.exists() or not done.exists() or done.read_text() != build:
+        set_state(step="Installing NeoForge", progress=0.42)
+        log(f"[manager] Installing NeoForge {build}...")
+        r = subprocess.run([java, "-jar", str(jar), "--installServer"], cwd=SRV, capture_output=True, text=True, timeout=600)
+        if r.returncode or not args.exists():
+            raise RuntimeError(f"NeoForge could not be installed: {(r.stdout + r.stderr).strip()[-200:]}")
+        done.write_text(build)
+    return args
+
+
+def server_command() -> list[str]:
+    """Downloads the server when it is not there yet, and gives the command that starts it."""
+    name = software.KINDS[KIND]["name"]
+    set_state(step=f"Finding {name}", progress=0.25)
+    version = pick_version()
+    found = software.find(KIND, version)
+    build = found["build"]
     set_state(version=version, build=build)
-    jar = JARS / f"paper-{version}-{build}.jar"
+    if not found["stable"]:
+        log(f"[manager] Note: {name} {version} has no stable build yet; using test build {build}.")
+    jar = JARS / found["file"]
     if not jar.exists():
-        set_state(step=f"Downloading Paper {version}", progress=0.3)
-        log(f"[manager] Downloading Paper {version} build {build}...")
-        download(url, jar, lambda share: set_state(progress=0.3 + 0.2 * share))
+        set_state(step=f"Downloading {name} {version}", progress=0.3)
+        log(f"[manager] Downloading {name} {version} build {build}...")
+        download(found["url"], jar, lambda share: set_state(progress=0.3 + 0.12 * share))
+    java = pick_java(found["java"])
+    run = ["-jar", str(jar)]
+    if KIND == "neoforge":
+        run = [f"@{install_neoforge(java, jar, build).relative_to(SRV)}"]
     (SRV / ".mcg_version").write_text(version)
     (SRV / "eula.txt").write_text("# Accepted via the dashboard (https://aka.ms/MinecraftEULA)\neula=true\n")
-    java = pick_java(java_min)
     heap = max(512, RAM_MB)
-    log(f"[manager] Starting Paper {version} #{build} with {Path(java).parent.parent.name} java, {heap} MB heap")
-    return [java, f"-Xms{heap}M", f"-Xmx{heap}M", *flags, "-jar", str(jar), "--nogui"]
+    log(f"[manager] Starting {name} {version} #{build} with {Path(java).parent.parent.name} java, {heap} MB heap")
+    return [java, f"-Xms{heap}M", f"-Xmx{heap}M", *found["flags"], *run, "--nogui"]
 
 
 def main() -> int:
@@ -910,7 +908,7 @@ def main() -> int:
     try:
         SRV.mkdir(parents=True, exist_ok=True)
         JARS.mkdir(parents=True, exist_ok=True)
-        base = paper_command()
+        base = server_command()
         write_properties()
         if stop_requested.is_set():
             log("[manager] Stopped before Minecraft started.")
@@ -938,7 +936,7 @@ def main() -> int:
     while restarting.is_set() and not stop_requested.is_set():
         try:
             try:
-                base = paper_command()
+                base = server_command()
             except Exception as e:  # for example an older version than the world: go on with the one it had
                 log(f"[manager] {e}")
                 set_state(address_problem=str(e)[:300])

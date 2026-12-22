@@ -5,8 +5,8 @@ dashboard login cookie. A Minecraft server runs in a Modal Function ("flex": che
 Modal, see servers/mc_host.py) or a Modal Sandbox ("steady": 3x the price, never interrupted), with a
 small supervisor (servers/mc_supervisor.py). The files live on the servers Volume:
 
-  /servers/<id>/            Paper server folder (world, plugins, server.properties, backups/)
-  /jars/                    cached Paper jars
+  /servers/<id>/            server folder (world, plugins or mods, server.properties, backups/)
+  /jars/                    cached server jars
   /bin/                     cached tools (playit agent)
 
 Dict keys: "mc_servers" (configs), "mc_run:<id>" (running server), "mc_net:<id>" (its addresses), "win*" (see servers/windows.py).
@@ -25,11 +25,9 @@ from pathlib import Path
 
 import modal
 
-from . import mc_host, playit, plugins, pricing
+from . import mc_host, playit, plugins, pricing, software
 from . import windows as win
 
-SUPERVISOR_SRC = (Path(__file__).parent / "mc_supervisor.py").read_text(encoding="utf-8")
-PAPER_API = "https://fill.papermc.io/v3/projects/paper"
 MC_OVERHEAD_MB = 1024  # JVM non-heap + supervisor
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
 FILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ +()-]{0,120}$")
@@ -66,6 +64,10 @@ def _with_defaults(cfg: dict) -> dict:
     return cfg
 
 
+def _kind(cfg: dict) -> str:
+    return cfg.get("kind") or "paper"
+
+
 def _clean_props(raw) -> dict:
     out = {}
     if not isinstance(raw, dict):
@@ -92,6 +94,8 @@ def _clean_cfg(body: dict, old: dict | None = None) -> dict:
     cfg = dict(old or {})
     if "name" in body or not old:
         cfg["name"] = (re.sub(r"\s+", " ", str(body.get("name") or "").strip())[:40]) or "Minecraft server"
+    if not old or ("kind" in body and old.get("draft")):  # later it stays: a world of one kind can't always go to another
+        cfg["kind"] = body.get("kind") if body.get("kind") in software.KINDS else "paper"
     if "version" in body or not old:
         v = str(body.get("version") or "latest").strip()
         cfg["version"] = v if v == "latest" or re.fullmatch(r"[0-9][0-9.]{0,15}", v) else "latest"
@@ -111,6 +115,8 @@ def _clean_cfg(body: dict, old: dict | None = None) -> dict:
         cfg["address"] = body.get("address") if body.get("address") in ("playit", "minekube") else "modal"
     if body.get("minekube_name"):
         cfg["minekube_name"] = _minekube_name(str(body["minekube_name"]))
+    if cfg["address"] == "minekube" and _kind(cfg) not in software.MINEKUBE:
+        cfg["address"] = "modal"  # Minekube is a plugin
     if cfg["address"] == "minekube" and not cfg.get("minekube_name"):
         cfg["minekube_name"] = _minekube_name(f"{cfg['name'][:11]}-{secrets.token_hex(2)}")
     if "playit_secret" in body:
@@ -147,6 +153,7 @@ def _forget_playit(cfg: dict) -> None:
 def _public_cfg(cfg: dict, region: str | None) -> dict:
     out = {k: v for k, v in cfg.items() if k != "playit_secret"}
     out["playit_secret_set"] = bool(cfg.get("playit_secret"))
+    out["kind"] = _kind(cfg)
     out["cost_hour"] = mc_cost(cfg, region)
     return out
 
@@ -157,7 +164,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
     from fastapi import Request, WebSocket
     from fastapi.responses import JSONResponse, StreamingResponse
 
-    versions_cache: dict = {"at": 0.0, "list": []}
+    versions_cache: dict = {}  # kind -> (when, versions)
     mc_lock = asyncio.Lock()
 
     @fastapi_app.middleware("http")
@@ -311,24 +318,22 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
 
     async def _real_version(st: dict, cfg: dict) -> str:
         now = st.get("version") or cfg["version"]
-        return (await _latest() or now) if now == "latest" else now
+        return (await _latest(_kind(cfg)) or now) if now == "latest" else now
 
-    async def _latest() -> str:
+    async def _latest(kind: str) -> str:
         """The version that "Latest" is now. Never makes the page wait: a new look happens in the background."""
-        known = plugins.latest_known()
-        if not known["fresh"] and not latest_tasks:
+        known = plugins.latest_known(kind)
+        if not known["fresh"] and kind not in latest_tasks:
             async def look():
                 try:
-                    async with plugins.client() as c:
-                        await state_dict.put.aio("mc_latest", await plugins.latest_paper(c))
+                    await state_dict.put.aio(f"mc_latest:{kind}", await plugins.latest(kind))
                 except Exception:
-                    pass  # PaperMC is not answering: the next page load tries again
-            task = asyncio.create_task(look())
-            latest_tasks.add(task)
-            task.add_done_callback(latest_tasks.discard)
-        return known["version"] or str(await _dget("mc_latest", "") or "")
+                    pass  # the download site is not answering: the next page load tries again
+            latest_tasks[kind] = task = asyncio.create_task(look())
+            task.add_done_callback(lambda _: latest_tasks.pop(kind, None))
+        return known["version"] or str(await _dget(f"mc_latest:{kind}", "") or "")
 
-    latest_tasks: set = set()
+    latest_tasks: dict = {}
 
     @fastapi_app.get("/api/mc/servers")
     async def mc_list(req: Request):
@@ -340,23 +345,26 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         for (sid, cfg), st in zip(servers.items(), states):
             items.append({"id": sid, **_public_cfg(cfg, region), "state": st})
         items.sort(key=lambda x: x.get("created_at") or 0)
-        return {"ok": True, "servers": items, "region": region, "latest": await _latest(),
+        kinds = sorted({_kind(cfg) for cfg in servers.values()})
+        latest = dict(zip(kinds, await asyncio.gather(*[_latest(k) for k in kinds])))
+        return {"ok": True, "servers": items, "region": region, "latest": latest,
                 "pricing": {**pricing.mc_rates(region), "overhead_mb": MC_OVERHEAD_MB}}
 
     @fastapi_app.get("/api/mc/versions")
-    async def mc_versions(req: Request):
+    async def mc_versions(req: Request, kind: str = "paper"):
         if not is_authed(req):
             return unauthorized()
-        if time.time() - versions_cache["at"] > 600 or not versions_cache["list"]:
+        if kind not in software.KINDS:
+            return err("Unknown kind")
+        at, found = versions_cache.get(kind, (0.0, []))
+        if time.time() - at > 600:
             try:
-                async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "modal-cloud-gaming"}) as c:
-                    d = (await c.get(PAPER_API)).json()
-                vs = [v for g in d["versions"].values() for v in g if re.fullmatch(r"[0-9.]+", v)]
-                versions_cache.update(at=time.time(), list=vs[:40])
+                found = (await asyncio.to_thread(software.versions, kind))[:40]
+                versions_cache[kind] = (time.time(), found)
             except Exception as e:
-                if not versions_cache["list"]:
-                    return err(f"Could not reach PaperMC: {str(e)[:120]}", 502)
-        return {"ok": True, "versions": versions_cache["list"]}
+                if not found:
+                    return err(f"The version list can't be loaded: {str(e)[:120]}", 502)
+        return {"ok": True, "versions": found}
 
     @fastapi_app.post("/api/mc/servers")
     async def mc_create(req: Request):
@@ -761,7 +769,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                     idle = int(cfg["idle_min"])
                     app = await modal.App.lookup.aio(win.state_dict_app_name(), create_if_missing=True)
                     sb = await modal.Sandbox.create.aio(
-                        "python3", "-c", SUPERVISOR_SRC,
+                        "python3", "-c", mc_host.supervisor_code(),
                         app=app, image=mc_image, env=mc_host.build_env(sid, run), volumes={"/data": volume},
                         cpu=cpu, memory=memory, timeout=timeout,
                         # Backstop if the supervisor hangs: Modal stops the sandbox when no tunnel is in use.
@@ -1022,6 +1030,11 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         except Exception:
             return []
 
+    async def _plugin_dir(sid: str) -> str:
+        """Fabric and NeoForge have mods, the others plugins."""
+        kind = _kind((await _servers()).get(sid) or {})
+        return f"/servers/{sid}/{software.KINDS[kind]['folder'] or 'plugins'}"
+
     @fastapi_app.get("/api/mc/servers/{sid}/files")
     async def mc_files(sid: str, req: Request):
         if not is_authed(req):
@@ -1029,7 +1042,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         backups = [{"name": Path(e.path).name, "size": e.size, "mtime": e.mtime}
                    for e in await _list_dir(f"/servers/{sid}/backups") if e.path.endswith(".zip")]
         jars = [{"name": Path(e.path).name, "size": e.size, "mtime": e.mtime}
-                for e in await _list_dir(f"/servers/{sid}/plugins") if e.path.endswith(".jar")]
+                for e in await _list_dir(await _plugin_dir(sid)) if e.path.endswith(".jar")]
         known = await _dget(f"mc_plugins:{sid}", {}) or {}
         for j in jars:  # installed with the plugin finder
             j.update({k: known.get(j["name"], {}).get(k) for k in ("id", "title", "version", "slug")})
@@ -1069,7 +1082,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         if kind not in ("backups", "plugins") or not FILE_RE.fullmatch(name):
             return err("Bad file name")
         try:
-            await volume.remove_file.aio(f"/servers/{sid}/{kind}/{name}")
+            await volume.remove_file.aio(f"/servers/{sid}/backups/{name}" if kind == "backups" else f"{await _plugin_dir(sid)}/{name}")
         except Exception as e:
             return err(f"Could not delete: {str(e)[:120]}", 404)
         if kind == "plugins":
@@ -1085,11 +1098,11 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             known.update(add or {})
             await state_dict.put.aio(f"mc_plugins:{sid}", known)
 
-    async def _mc_version(sid: str, cfg: dict, c) -> str:
+    async def _mc_version(sid: str, cfg: dict) -> str:
         """The Minecraft version this server will start with."""
         if cfg["version"] != "latest":
             return cfg["version"]
-        latest = await plugins.latest_paper(c)
+        latest = await plugins.latest(_kind(cfg))
         try:
             last = b"".join([x async for x in volume.read_file.aio(f"/servers/{sid}/.mcg_version")]).decode().strip()
         except Exception:
@@ -1103,9 +1116,11 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         cfg = (await _servers()).get(sid)
         if not cfg:
             return err("Server not found", 404)
+        if not software.KINDS[_kind(cfg)]["loaders"]:
+            return err("This kind of server has no plugins.")
         try:
             async with plugins.client() as c:
-                return {"ok": True, **await work(c, await _mc_version(sid, cfg, c))}
+                return {"ok": True, **await work(c, await _mc_version(sid, cfg), _kind(cfg))}
         except plugins.PluginError as e:
             return err(str(e))
         except httpx.HTTPError as e:
@@ -1113,17 +1128,17 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
 
     @fastapi_app.get("/api/mc/servers/{sid}/plugins/search")
     async def mc_plugin_search(sid: str, req: Request, q: str = ""):
-        async def work(c, mc):
-            return {"version": mc, "results": await plugins.search(c, q.strip(), mc)}
+        async def work(c, mc, kind):
+            return {"version": mc, "results": await plugins.search(c, q.strip(), mc, kind)}
         return await _plugin_route(sid, req, work)
 
     @fastapi_app.get("/api/mc/servers/{sid}/plugins/updates")
     async def mc_plugin_updates(sid: str, req: Request):
-        async def work(c, mc):
+        async def work(c, mc, kind):
             known = await _dget(f"mc_plugins:{sid}", {}) or {}
 
             async def one(name, p):
-                v = await plugins.best_version(c, p["id"], mc)
+                v = await plugins.best_version(c, p["id"], mc, kind)
                 return {"file": name, "id": p["id"], "title": p["title"], "new": v["version_number"] if v else None,
                         "update": bool(v and v["id"] != p["version_id"])}
             return {"version": mc, "plugins": await asyncio.gather(*[one(n, p) for n, p in list(known.items())[:50]])}
@@ -1134,24 +1149,25 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         """Installs or updates one plugin, with the plugins that it needs."""
         project = str((await _body(req)).get("id") or "")
 
-        async def work(c, mc):
+        async def work(c, mc, kind):
             known = await _dget(f"mc_plugins:{sid}", {}) or {}
-            here = {Path(e.path).name for e in await _list_dir(f"/servers/{sid}/plugins")}
+            folder = await _plugin_dir(sid)
+            here = {Path(e.path).name for e in await _list_dir(folder)}
             known = {n: p for n, p in known.items() if n in here}
-            items = await plugins.plan(c, project, mc, {p["id"] for p in known.values()})
+            items = await plugins.plan(c, project, mc, {p["id"] for p in known.values()}, kind)
             with tempfile.TemporaryDirectory() as tmp:
                 for i, item in enumerate(items):
                     with open(f"{tmp}/{i}.jar", "wb") as f:
                         await plugins.download(c, item, f)
                 async with volume.batch_upload.aio(force=True) as up:
                     for i, item in enumerate(items):
-                        up.put_file(f"{tmp}/{i}.jar", f"/servers/{sid}/plugins/{item['file']}")
+                        up.put_file(f"{tmp}/{i}.jar", f"{folder}/{item['file']}")
             new = {x["file"]: {k: x[k] for k in ("id", "slug", "title", "version", "version_id")} for x in items}
             ids = {x["id"] for x in items}
             old = [n for n, p in known.items() if p["id"] in ids and n not in new]
             for name in old:  # the previous version of the same plugin
                 try:
-                    await volume.remove_file.aio(f"/servers/{sid}/plugins/{name}")
+                    await volume.remove_file.aio(f"{folder}/{name}")
                 except Exception:
                     pass
             await _plugins_note(sid, add=new, remove=old)
@@ -1160,7 +1176,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
 
     @fastapi_app.put("/api/mc/servers/{sid}/plugins/{name}")
     async def mc_plugin_upload(sid: str, name: str, req: Request):
-        """Raw upload of one .jar (Paper plugin). Applies at the next server start."""
+        """Raw upload of one .jar (plugin or mod). Applies at the next server start."""
         if not is_authed(req):
             return unauthorized()
         if sid not in await _servers():
@@ -1179,7 +1195,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                 if f.read(2) != b"PK":
                     return err("This is not a .jar file")
             async with volume.batch_upload.aio(force=True) as up:
-                up.put_file(tmp.name, f"/servers/{sid}/plugins/{name}")
+                up.put_file(tmp.name, f"{await _plugin_dir(sid)}/{name}")
         return {"ok": True, "size": size}
 
     # ------------------------------------------------------------------ Windows VPS

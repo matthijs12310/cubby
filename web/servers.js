@@ -555,8 +555,18 @@
     { id: "large", label: "Large", sub: "10-20", ram_mb: 6144, cpu_min: 1, cpu: 4 },
   ];
   let mcPricing = null;
-  let mcLatest = ""; // the version that "Latest" is now
-  const mcVer = (s) => [s.state?.version, s.version, mcLatest].find((v) => v && v !== "latest") || "Latest";
+  let mcLatest = {}; // kind -> the version that "Latest" is now
+  // The kinds of server. "mods" or "plugins": what the tab is called, "": nothing to add.
+  const MC_KINDS = [
+    { id: "paper", name: "Paper", icon: "star", sub: "Plugins, good for most servers", add: "plugins" },
+    { id: "purpur", name: "Purpur", icon: "gear", sub: "Paper with more settings", add: "plugins" },
+    { id: "folia", name: "Folia", icon: "users", sub: "For very many players, few plugins", add: "plugins" },
+    { id: "fabric", name: "Fabric", icon: "plug", sub: "Mods", add: "mods" },
+    { id: "neoforge", name: "NeoForge", icon: "bolt", sub: "Mods, also the big ones", add: "mods" },
+    { id: "vanilla", name: "Vanilla", icon: "cube", sub: "Plain Minecraft", add: "" },
+  ];
+  const mcKind = (s) => MC_KINDS.find((k) => k.id === s?.kind) || MC_KINDS[0];
+  const mcVer = (s) => [s.state?.version, s.version, mcLatest[mcKind(s).id]].find((v) => v && v !== "latest") || "Latest";
   const usd = (n) => "$" + n.toFixed(2);
   function mcPrice(c) {
     if (!mcPricing) return null;
@@ -576,7 +586,7 @@
   let mcLogFor = null;
   let mcLogBoot = null;
   let mcPollT = null;
-  let mcVersionsLoaded = false;
+  let mcVersionsFor = ""; // the kind whose versions are in the list
 
   // Servers that are being deleted stay in sight, with a red light over them, until they are really gone.
   const mcDeleting = new Map(); // id -> { s, i: its place, quiet: it was never in sight }
@@ -620,7 +630,8 @@
       mcKeepDeleting();
       mcLoaded = true;
       mcPricing = j.pricing || null;
-      if (j.latest && j.latest !== mcLatest) $("#mcVersionSel").options[0].text = `Latest (${(mcLatest = j.latest)})`;
+      mcLatest = j.latest || mcLatest;
+      mcLatestText();
       mcRenderList();
       if (!mcServers.find((s) => s.id === mcSel && !s.draft && !mcDeleting.has(s.id))) mcSel = null;
       const first = mcServers.find((s) => !s.draft && !mcDeleting.has(s.id));
@@ -861,7 +872,7 @@
     show($("#mcUse"), on);
     const idle = on && s.state.idle_min > 0 && !pl.length ? Math.max(0, Math.ceil((s.state.idle_min * 60 - (s.state.now - s.state.last_player_at)) / 60)) : null;
     const fact = (icon, label, value) => `<div class="rowi">${ic(icon)}<span class="dim">${label}</span><span>${esc(value)}</span></div>`;
-    put($("#mcFacts"), fact("cube", "Version", mcVer(s)) + (on && s.state.ready_at ? fact("clock", "On for", ago(s.state.ready_at)) : "")
+    put($("#mcFacts"), fact("cube", mcKind(s).name, mcVer(s)) + (on && s.state.ready_at ? fact("clock", "On for", ago(s.state.ready_at)) : "")
       + (idle != null ? fact("moon", "Empty, stops in", `${idle} min`) : "") + '<div class="rowi"><span class="dim">Cost</span><span class="big" data-cost></span></div>');
     const cost = $("#mcFacts [data-cost]");
     if (cost._text !== mcPriceText(s.cost_hour)) cost.textContent = cost._text = mcPriceText(s.cost_hour);
@@ -871,7 +882,23 @@
     mcWakeRender(s);
     mcGateRender(s);
     if (fillForm) mcFillForm(s);
+    mcAddWords(s);
     if (!$("#mcTabs u").style.width) mcTabBlock();
+  }
+
+  // Fabric and NeoForge have mods in place of plugins, and Vanilla has nothing to add.
+  function mcAddWords(s) {
+    const { add } = mcKind(s);
+    const word = add === "mods" ? "Mods" : "Plugins";
+    const tabs = $$('[data-tab="plugins"]');
+    if (tabs[0].hidden === !add && $("span", tabs[0]).textContent === word) return;
+    for (const b of tabs) {
+      b.hidden = !add;
+      $("span", b).textContent = word;
+    }
+    $("#mcTrust").textContent = `${word} can read all your servers. Only add ones you trust.${add === "mods" ? " Players may need the same mods." : ""}`;
+    if (!add && mcTab === "plugins") mcSetTab("console");
+    else mcTabBlock();
   }
 
   /* ---- "New": one question at a time. Everything else gets a good default. */
@@ -889,10 +916,10 @@
   // playit, Railway and a world need a server that exists. So it is made as a "draft" when one of them is used.
   const wizStart = (d) => ({
     step: "kind", n: 0, edit: null, rail: 0, // where you are; "edit": what it was when you came from the last step
-    name: "", size: "small", mode: "flex", world: "new", file: null, address: "", minekube: "", whitelist: true, allow: "",
+    name: "", soft: "paper", size: "small", mode: "flex", world: "new", file: null, address: "", minekube: "", whitelist: true, allow: "",
     starter: "link", gate: "", playit: { step: "" }, busy: false, draft: null,
     ...(d && {
-      draft: d, name: d.name, mode: d.mode, size: MC_PRESETS.find((p) => p.ram_mb === d.ram_mb)?.id || "small", allow: (d.allow || []).join(", "),
+      draft: d, name: d.name, soft: mcKind(d).id, mode: d.mode, size: MC_PRESETS.find((p) => p.ram_mb === d.ram_mb)?.id || "small", allow: (d.allow || []).join(", "),
       address: d.draft === "playit" ? "playit" : d.address, minekube: d.minekube_name || "",
       whitelist: d.address !== "minekube" || !!d.props["white-list"], starter: d.gate_token ? "railway" : "link", gate: d.gate_address || "",
       // Go on at the first thing that is not finished.
@@ -982,9 +1009,10 @@
   }
 
   // The steps of this server. A choice that needs an account gets its own step right after it.
-  const wizSteps = (w) => ["kind", "size", "world", "address", ...({ playit: ["playit"], minekube: ["minekube"] }[w.address] || []),
+  const wizSteps = (w) => ["kind", "soft", "size", "world", "address", ...({ playit: ["playit"], minekube: ["minekube"] }[w.address] || []),
     "starter", ...(w.starter === "railway" ? ["railway"] : []), "name"];
 
+  const wizMinekube = (w) => ["paper", "purpur"].includes(w.soft); // it is a plugin
   const wizPlayitOk = (w) => !!w.draft?.playit_address;
   const wizUrl = (w) => {
     const a = WIZ_ADDRESSES.find((x) => x.id === (w.address || "modal"));
@@ -1001,6 +1029,7 @@
       const tile = (id, icon, name, sub, off) => `<button type="button" class="t3" data-wiz="kind:${id}" ${off ? "disabled" : ""}>${ic(icon, 48)}<span><b>${name}</b><br><span class="small">${sub}</span></span></button>`;
       return `<div class="big3">${tile("mc", "cube", "Minecraft", small ? `from ${usd(small.low)}/h` : "")}${tile("win", "monitor", "Windows", wins.length ? `from ${usd(Math.min(...wins))}/h` : "")}${tile("dev", "code", "Devbox", "Later", true)}</div>`;
     },
+    soft: (w) => wizTitle("Which kind?") + `<div class="soft">${MC_KINDS.map((k) => wizRow("soft", k.id, w.soft === k.id, k.icon, k.name, k.sub)).join("")}</div>`,
     size: (w) => wizTitle("How many players?") + MC_PRESETS.map((p) => {
       const x = mcPrice({ ...p, mode: w.mode });
       return wizRow("size", p.id, w.size === p.id, "users", p.label, `${p.sub} players`, x ? `${usd(x.low)}/h` : "");
@@ -1008,7 +1037,7 @@
     world: (w) => wizTitle("Which world?") + wizRow("world", "new", w.world === "new", "plus", "New world")
       + `<label class="bo" data-on="${w.world === "import"}">${ic("folder", 24)}<span><b>Import</b><small class="cut">${w.file ? `${esc(w.file.name)} (${fmtSize(w.file.size)})` : "A Java world you have, as a .zip"}</small></span><input type="file" name="file" accept=".zip,application/zip"></label>`,
     address: (w) => wizTitle("How do friends join?", "They type an address like this in Minecraft")
-      + `<div class="cmp">${WIZ_ADDRESSES.map((a) => `<button type="button" data-wiz="address:${a.id}" aria-pressed="${(w.address || "playit") === a.id}"><b class="t">${a.title}</b><span class="url"><b>${a.url[0]}</b>${a.url[1]}</span>${a.good.map((t) => `<span class="f y">${ic("check", 16)}${t}</span>`).join("")}${a.bad.map((t) => `<span class="f n">${ic("x", 16)}${t}</span>`).join("")}<span class="by">${a.name}</span></button>`).join("")}</div>`,
+      + `<div class="cmp">${WIZ_ADDRESSES.map((a) => (a.id === "minekube" && !wizMinekube(w) ? { ...a, off: true, good: [], bad: ["Only for Paper and Purpur"] } : a)).map((a) => `<button type="button" data-wiz="address:${a.id}" ${a.off ? "disabled" : ""} aria-pressed="${(w.address || "playit") === a.id}"><b class="t">${a.title}</b><span class="url"><b>${a.url[0]}</b>${a.url[1]}</span>${a.good.map((t) => `<span class="f y">${ic("check", 16)}${t}</span>`).join("")}${a.bad.map((t) => `<span class="f n">${ic("x", 16)}${t}</span>`).join("")}<span class="by">${a.name}</span></button>`).join("")}</div>`,
     playit(w) {
       const start = !w.draft?.playit_secret_set && w.playit.step !== "waiting";
       return start ? wizTitle("Connect playit.gg", "It gives your server an address that never changes")
@@ -1034,7 +1063,7 @@
       const row = (step, icon, label, value, sub = "", mono = "") => `<button type="button" data-wiz="to:${step}">${ic(icon)}<span class="dim">${label}</span><span class="v ${mono}">${value}${sub ? `<small>${sub}</small>` : ""}</span><i class="chev"></i></button>`;
       return wizTitle("Give it a name")
         + `<input class="in" name="name" maxlength="40" value="${esc(w.name)}" placeholder="${esc(w.auto || mcAutoName())}" aria-label="Name">
-        <div class="sum">${row("size", "users", "Size", MC_PRESETS.find((p) => p.id === w.size).label)}${row("world", "cube", "World", w.world === "import" ? "Imported" : "New")}${row("address", "link", "Friends join at", esc(wizUrl(w)), { modal: "New address each start", playit: wizPlayitOk(w) ? "" : "Not connected yet" }[w.address || "modal"], "m")}${row("starter", "play", "Friends can start it", WIZ_STARTERS.find((a) => a.id === w.starter).short, w.starter === "railway" && !wizGateOk(w) ? "Not connected yet" : "")}</div>`;
+        <div class="sum">${row("soft", mcKind({ kind: w.soft }).icon, "Kind", mcKind({ kind: w.soft }).name)}${row("size", "users", "Size", MC_PRESETS.find((p) => p.id === w.size).label)}${row("world", "cube", "World", w.world === "import" ? "Imported" : "New")}${row("address", "link", "Friends join at", esc(wizUrl(w)), { modal: "New address each start", playit: wizPlayitOk(w) ? "" : "Not connected yet" }[w.address || "modal"], "m")}${row("starter", "play", "Friends can start it", WIZ_STARTERS.find((a) => a.id === w.starter).short, w.starter === "railway" && !wizGateOk(w) ? "Not connected yet" : "")}</div>`;
     },
   };
   const wizRow = (key, id, on, icon, title, sub = "", right = "") => `<button type="button" class="bo" data-wiz="${key}:${id}" aria-pressed="${on}">${ic(icon, 24)}<span><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</span>${right ? `<span class="r">${right}</span>` : ""}</button>`;
@@ -1136,6 +1165,7 @@
   function wizPick(key, value) {
     const w = wiz;
     w[key] = value;
+    if (key === "soft" && w.address === "minekube" && !wizMinekube(w)) w.address = "";
     if (key === "address" && value === "minekube" && !w.minekube) w.minekube = `mc-${Math.random().toString(36).slice(2, 6).padEnd(4, "0")}`;
     if (key === "world") w.file = null;
     wizSave(w);
@@ -1197,7 +1227,7 @@
     const { ram_mb, cpu, cpu_min } = MC_PRESETS.find((p) => p.id === w.size);
     const minekube = w.address === "minekube";
     return {
-      name: w.name.trim() || w.auto || mcAutoName(), ram_mb, cpu, cpu_min, mode: w.mode, address: w.address || "modal", minekube_name: minekube ? w.minekube : "", allow: wizNames(w),
+      name: w.name.trim() || w.auto || mcAutoName(), kind: w.soft, ram_mb, cpu, cpu_min, mode: w.mode, address: w.address || "modal", minekube_name: minekube ? w.minekube : "", allow: wizNames(w),
       props: { "white-list": minekube && w.whitelist, "max-players": w.size === "large" ? 20 : 10 },
       draft: draft && (w.address === "playit" ? "playit" : "yes"),
     };
@@ -1274,7 +1304,7 @@
     }
     if (key === "kind") return wizGo(1);
     if (key === "to") {
-      w.edit = { size: w.size, world: w.world, file: w.file, address: w.address, starter: w.starter };
+      w.edit = { soft: w.soft, size: w.size, world: w.world, file: w.file, address: w.address, starter: w.starter };
       return wizStep(value, -1);
     }
     if (value) return wizPick(key, value);
@@ -1498,6 +1528,8 @@
     const f = $("#mcForm");
     const d = s;
     f.name.value = d.name;
+    mcLatestText();
+    mcLoadVersions();
     mcEnsureVersion(d.version);
     f.version.value = d.version;
     f.ram_mb.value = String(d.ram_mb);
@@ -1543,15 +1575,26 @@
     putPicks($("#mcPresets"), MC_PRESETS.map((p) => `<button type="button" class="op" data-mc-preset="${p.id}" aria-pressed="${p === preset}" title="${p.ram_mb / 1024} GB memory">${mcSizeHtml(p, size.mode)}</button>`).join(""));
   }
 
+  function mcLatestText() {
+    const v = mcLatest[mcKind(mcCurrent()).id];
+    const o = $("#mcVersionSel").options[0];
+    const text = v ? `Latest (${v})` : "Latest";
+    if (o.text !== text) o.text = text;
+  }
+
   async function mcLoadVersions() {
-    if (mcVersionsLoaded) return;
+    const kind = mcKind(mcCurrent()).id;
+    if (mcVersionsFor === kind) return;
     try {
-      const j = await api("GET", "/api/mc/versions");
+      const j = await api("GET", `/api/mc/versions?kind=${kind}`);
+      if (mcKind(mcCurrent()).id !== kind) return;
       const sel = $("#mcVersionSel");
       const cur = sel.value;
-      for (const v of j.versions) if (!$$("option", sel).some((o) => o.value === v)) sel.add(new Option(v, v));
+      sel.options.length = 1;
+      for (const v of j.versions) sel.add(new Option(v, v));
+      mcEnsureVersion(cur);
       sel.value = cur;
-      mcVersionsLoaded = true;
+      mcVersionsFor = kind;
     } catch (e) {
       /* keep "Latest" only */
     }
@@ -1903,7 +1946,7 @@
     }
     const big = new Intl.NumberFormat("en", { notation: "compact" });
     mcFoundPut(mcFound.map((p, i) => `<li data-row="find:${esc(p.id)}" ${fresh ? `class="in-row" style="animation-delay:${Math.min(i, 14) * 0.035}s"` : ""}>
-      <span class="g" title="${esc(p.about)}"><a href="https://modrinth.com/plugin/${esc(p.slug)}" target="_blank" rel="noopener">${esc(p.title)}</a><small>${esc(p.about)}</small></span>
+      <span class="g" title="${esc(p.about)}"><a href="https://modrinth.com/project/${esc(p.slug)}" target="_blank" rel="noopener">${esc(p.title)}</a><small>${esc(p.about)}</small></span>
       <span class="dim small" title="Downloads">${big.format(p.downloads)}</span>
       ${mcInstalled.has(p.id) ? `<span class="tag ok ${mcJustIn === p.id ? "new" : ""}" title="Installed">${ic("check", 16)}</span>` : mcAdding.has(p.id) ? `<span class="btn sm sq working">${SPIN}</span>` : `<button type="button" class="btn sm sq" data-plugin-install="${esc(p.id)}" title="Install" aria-label="Install ${esc(p.title)}">${ic("plus", 16)}</button>`}</li>`).join(""));
   }
@@ -1994,7 +2037,7 @@
     const fill = (id) => { const a = mcAdding.get(id); return a ? `<u class="fill ${a.done ? "end" : ""}"><i data-key="plug:${esc(id)}" data-to="${a.done ? 1 : 0.9}"></i></u>` : ""; };
     const have = new Set(plugins.flatMap((p) => [p.id, p.name]));
     putFirst($("#mcPlugins"), plugins.map((p) => li(`plug:${p.id || p.name}`, `plugins/${p.name}`, `${fill(p.id || p.name)}${ic("plug")}
-          <span class="g">${p.title ? `<a href="https://modrinth.com/plugin/${esc(p.slug)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : esc(p.name)}</span>
+          <span class="g">${p.title ? `<a href="https://modrinth.com/project/${esc(p.slug)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : esc(p.name)}</span>
           <span class="dim small">${esc(p.version || fmtSize(p.size))}</span>
           ${mcUpdates[p.name] && mcUpdatesFor === s.id && !mcAdding.has(p.id) ? `<button type="button" class="btn sm primary" data-plugin-install="${esc(p.id)}">Update to ${esc(mcUpdates[p.name])}</button>` : ""}
           <button type="button" class="btn sm sq danger" data-mc-del="plugins/${esc(p.name)}" title="Delete" aria-label="Delete plugin">${ic("x", 16)}</button>`)).join("")
@@ -2596,7 +2639,7 @@
     if (!s?.win || Date.now() - s.t > SEEN_MS || s.version !== seenVersion()) return false;
     mcServers = s.servers;
     mcPricing = s.pricing;
-    if (s.latest) $("#mcVersionSel").options[0].text = `Latest (${(mcLatest = s.latest)})`;
+    mcLatest = s.latest || {};
     mcLoaded = true;
     win = s.win;
     Object.assign(mcPl, s.pl);
