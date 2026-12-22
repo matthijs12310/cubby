@@ -237,6 +237,51 @@
           const z = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
           return /^America/.test(z) ? "us" : /^(Asia|Australia|Pacific|Indian)/.test(z) ? "ap" : "eu";
         };
+        // On the setup website every visitor gets an own machine that runs setup.py: {id, key, url}
+        const isHosted = "hosted" in document.documentElement.dataset;
+        const MACHINE = "cubbyMachine";
+        let machine = isHosted ? JSON.parse(sessionStorage.getItem(MACHINE)) : null;
+        let lastAnswer = Date.now();
+
+        const askSetup = (path, body) =>
+          fetch(`${machine?.url || ""}/api/${path}`, {
+            method: body ? "POST" : "GET",
+            headers: {
+              ...(machine && { "X-Cubby-Key": machine.key }),
+              ...(body && { "X-Cubby": "1", "Content-Type": "application/json" }),
+            },
+            body: body && JSON.stringify(body),
+          });
+
+        function forgetMachine() {
+          machine = null;
+          sessionStorage.removeItem(MACHINE);
+        }
+        async function startMachine() {
+          render({ step: "look", now: Date.now() / 1000 });
+          $("#body .btn.primary").inert = true;
+          try {
+            const answer = await fetch("/api/machine", { method: "POST", headers: { "X-Cubby": "1" } });
+            const made = await answer.json();
+            if (!answer.ok) throw new Error(made.error);
+            machine = made;
+            sessionStorage.setItem(MACHINE, JSON.stringify(made));
+            lastAnswer = Date.now();
+            poll();
+          } catch (error) {
+            const text =
+              error instanceof TypeError || error instanceof SyntaxError ? "No connection" : error.message;
+            render({ step: "error", text, back: "start", now: Date.now() / 1000 });
+          }
+        }
+        let isFinished = false; // the page stays as it is while Cubby opens
+        function stopMachine() {
+          isFinished = true;
+          const { id } = machine;
+          forgetMachine();
+          fetch(`/api/machine?id=${id}`, { method: "DELETE", headers: { "X-Cubby": "1" }, keepalive: true });
+        }
+
         let key = "",
           offset = 0,
           started = 0,
@@ -327,6 +372,13 @@
           }
           turn(["look", "busy"].includes(s.step));
           if (s.step === "look") return; // short: what was there stays
+          if (s.step === "start") {
+            part(
+              "start",
+              '<button type="button" class="btn primary" id="start" data-do="start">Start</button><p class="dim small">Runs on a machine only for you. It is deleted after the setup.</p>',
+            );
+            return;
+          }
           if (s.step === "login") {
             if (
               part(
@@ -373,7 +425,7 @@
           } else if (s.step === "done") {
             top(
               "done",
-              `<a class="btn primary" href="${esc(s.url)}">Open Cubby</a><code class="mono dim" style="overflow-wrap:anywhere;user-select:all">${esc(s.url)}</code>`,
+              `<a class="btn primary" id="cubby" href="${esc(s.url)}">Open Cubby</a><code class="mono dim" style="overflow-wrap:anywhere;user-select:all">${esc(s.url)}</code>`,
             );
           } else if (s.step === "error") {
             part(
@@ -387,11 +439,7 @@
           if (id === theme) return;
           wear(id, true);
           picking++; // an answer from before this click must not turn it back
-          const r = await fetch("/api/theme", {
-            method: "POST",
-            headers: { "X-Cubby": "1", "Content-Type": "application/json" },
-            body: JSON.stringify({ theme: id }),
-          }).catch(() => null);
+          const r = await askSetup("theme", { theme: id }).catch(() => null);
           if (!r?.ok) $("#themeErr").textContent = "No connection";
           setTimeout(() => picking--, 1000);
         }
@@ -444,28 +492,31 @@
 
         async function poll() {
           clearTimeout(timer);
+          if (isFinished) return;
+          if (isHosted && !machine) return render({ step: "start", now: Date.now() / 1000 });
           try {
-            render(await (await fetch("/api/state")).json());
+            render(await (await askSetup("state")).json());
+            lastAnswer = Date.now();
           } catch {
             turn(true);
+            if (machine && Date.now() - lastAnswer > 45000) {
+              forgetMachine(); // it ended
+              const text = "The setup took too long";
+              return render({ step: "error", text, back: "start", now: Date.now() / 1000 });
+            }
           }
           timer = setTimeout(poll, 700);
         }
         async function send(what, body = {}) {
-          const j = await (
-            await fetch(`/api/${what}`, {
-              method: "POST",
-              headers: { "X-Cubby": "1", "Content-Type": "application/json" },
-              body: JSON.stringify(body),
-            })
-          )
-            .json()
+          const j = await askSetup(what, body)
+            .then((answer) => answer.json())
             .catch(() => ({}));
           const err = $("#body form .err");
           if (err) err.textContent = j.ok ? "" : j.error || "No connection";
           poll();
         }
         document.addEventListener("click", (e) => {
+          if (machine && e.target.closest("#cubby")) return stopMachine(); // done
           const b = e.target.closest("[data-do],[data-region],[data-theme-pick]");
           if (!b) return;
           if ("themePick" in b.dataset) return pickTheme(b.dataset.themePick);
@@ -475,6 +526,7 @@
             i.type = i.type === "password" ? "text" : "password";
             return;
           }
+          if (b.dataset.do === "start") return startMachine();
           if (b.dataset.do === "copy") return copyCode();
           if (b.dataset.do === "paste") {
             pasting = !pasting;

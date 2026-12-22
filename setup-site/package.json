@@ -1,0 +1,12 @@
+{
+  "name": "cubby-setup",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "scripts": {
+    "build": "node build.js"
+  },
+  "dependencies": {
+    "@vercel/sandbox": "^5.4.1"
+  }
+}

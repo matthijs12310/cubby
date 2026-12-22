@@ -2,9 +2,13 @@
 
 It runs on your own computer, or in your own Google Cloud Shell (the button in the README), and only listens there.
 The Modal login goes from Modal to that computer. Nobody else sees it.
+
+It also runs behind the setup website (setup-site/). Then every visitor has an own machine that only lives for the setup,
+and only the page that started it has the key.
 """
 
 import hashlib
+import hmac
 import importlib.util
 import json
 import os
@@ -21,6 +25,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 CLOUD = os.environ.get("WEB_HOST", "")  # Google Cloud Shell: a port is at https://<port>-<this>, only for its user
 PORT = int(os.environ.get("CUBBY_SETUP_PORT") or (8080 if CLOUD else 8765))
+KEY = os.environ.pop("CUBBY_SETUP_KEY", "")  # setup website: the secret of the visitor
+SITE = os.environ.pop("CUBBY_SETUP_SITE", "")  # setup website: its address, like https://example.com
 APP = os.environ.get("MODAL_APP_NAME") or "modal-cloud-gaming"
 SECRET = os.environ.get("MODAL_SECRET_NAME") or "cloud-gaming-auth"
 DICT = os.environ.get("MODAL_DICT_NAME") or "cloud-gaming-state"
@@ -131,8 +137,9 @@ def login() -> None:
     global login_proc
     stop_login()
     set_state(step="look")
-    # In Cloud Shell the login is only needed now, so it ends by itself.
-    p = login_proc = popen(["-c", NO_BROWSER, "token", "new", *(["--expires-in", "12h"] if CLOUD else [])])
+    # On a computer that is not your own the login is only needed now, so it ends by itself.
+    hours = "1h" if KEY else "12h" if CLOUD else ""
+    p = login_proc = popen(["-c", NO_BROWSER, "token", "new", *(["--expires-in", hours] if hours else [])])
     url, lines = "", []
     for line in p.stdout:
         line = plain(line).strip()
@@ -161,7 +168,7 @@ def stop_login() -> None:
 def use_token(token_id: str, token_secret: str) -> None:
     stop_login()
     set_state(step="look")
-    rc, out = run(["-m", "modal", "token", "set", "--token-id", token_id, "--token-secret", token_secret])
+    rc, _ = run(["-m", "modal", "token", "set", "--token-id", token_id, "--token-secret", token_secret])
     if rc:
         return set_state(step="error", text="Modal did not accept this token", log="", back="login")
     look()
@@ -219,6 +226,10 @@ class Page(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if KEY:
+            self.send_header("Access-Control-Allow-Origin", SITE)
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Cubby, X-Cubby-Key")
+            self.send_header("Access-Control-Max-Age", "3600")
         self.end_headers()
         self.wfile.write(body)
 
@@ -227,9 +238,15 @@ class Page(BaseHTTPRequestHandler):
 
     def _ours(self) -> bool:
         """Only this page may talk to us, not another website that is open in the same browser."""
+        if KEY:
+            return hmac.compare_digest(self.headers.get("X-Cubby-Key", "").encode(), KEY.encode())
         host = self.headers.get("Host", "")
         ok = re.fullmatch(r"(localhost|127\.0\.0\.1)(:\d+)?", host) or (CLOUD and re.fullmatch(r"\d+-" + re.escape(CLOUD), host))
         return bool(ok)
+
+    def do_OPTIONS(self) -> None:
+        """The browser asks first if the setup website may talk to this machine."""
+        self._send(204 if KEY else 403, b"", "text/plain")
 
     def do_GET(self) -> None:
         if not self._ours():
@@ -292,11 +309,13 @@ def main() -> None:
         raise SystemExit("  This Python has no Modal yet. Install it with: pip install modal\n  Guide: https://modal.com/docs/guide/getting-started\n")
     ThreadingHTTPServer.allow_reuse_address = os.name != "nt"  # Windows would share the port with another program
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", PORT), Page)
+        server = ThreadingHTTPServer(("0.0.0.0" if KEY else "127.0.0.1", PORT), Page)
     except OSError:  # in use: any free port
         server = ThreadingHTTPServer(("127.0.0.1", 0), Page)
     threading.Thread(target=look, daemon=True).start()
-    if CLOUD:
+    if KEY:
+        print("  Ready for the setup website\n")
+    elif CLOUD:
         print(f"  Open this link:\n\n  https://{server.server_port}-{CLOUD}\n")
     else:
         url = f"http://localhost:{server.server_port}"
