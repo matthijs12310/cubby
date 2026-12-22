@@ -1,6 +1,6 @@
 """Cubby setup: `python setup.py` opens a page that logs in to Modal and deploys Cubby there. Run it again to update.
 
-It runs on your own computer, or in your own Google Cloud Shell (the button in the README), and only listens there.
+It runs on your own computer, or in your own Google Cloud Shell (the link in the README), and only listens there.
 The Modal login goes from Modal to that computer. Nobody else sees it.
 
 It also runs behind the setup website (setup-site/). Then every visitor has an own machine that only lives for the setup,

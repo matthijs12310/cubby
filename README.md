@@ -8,20 +8,18 @@ Minecraft servers and a Windows VPS on your own [Modal](https://modal.com) accou
 
 ## Quick Start
 
-[<img src="docs/deploy.svg" alt="Deploy Cubby" height="48">](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https://github.com/matthijs12310/cubby&cloudshell_git_branch=main&cloudshell_tutorial=docs/deploy.md&ephemeral=true&show=terminal)
+[<img src="docs/deploy.svg" alt="Deploy Cubby" height="48">](https://getcubby.vercel.app)
 
-1. Press the button, sign in with a Google account and choose to trust the repo. This opens Google Cloud Shell, a free computer in your browser.
-2. Paste this in the terminal, press Enter and open the link it shows:
-
-   ```bash
-   python3 setup.py
-   ```
-
-3. Copy the code on the setup page. Then press **Log in with Modal** and paste the code there.
-4. Go back to the setup page, choose a passphrase and press **Deploy**. The first time may take a few minutes.
-5. Open your dashboard. You can close Cloud Shell now.
+1. Press the button, then **Start**.
+2. Copy the code. Then press **Log in with Modal** and paste the code there.
+3. Go back to the setup page, choose a passphrase and press **Deploy**. This takes about half a minute.
+4. Open your dashboard.
 
 Do the same to update.
+
+The setup runs on a small machine that is only for you, and is deleted afterwards. It uses your Modal login only for the setup, and that login ends after an hour. The code is in `setup-site/`.
+
+All places taken? Use [Google Cloud Shell](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https://github.com/matthijs12310/cubby&cloudshell_git_branch=main&cloudshell_tutorial=docs/deploy.md&ephemeral=true&show=terminal) or your own computer.
 
 ### Or from your own computer
 
