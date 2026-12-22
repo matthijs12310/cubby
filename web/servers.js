@@ -549,7 +549,9 @@
   }
 
   // A page opens one by one.
+  let swapping = false; // another server: its page is there already, see mcSwap
   function enter(el, one = false) {
+    if (swapping) return;
     el.classList.remove("enter", "one");
     void el.offsetWidth;
     el.classList.add("enter");
@@ -775,22 +777,63 @@
     return mcSaveQueue;
   }
 
+  const mcLogs = {}; // server id -> its log when you went to another server
+
+  /* From one server to another: most of the page is the same. So each part turns into the same part of the other server:
+     what is equal stands still, other words fade, and a part with another size or place moves there. */
+  const SWAP = "#mcIcon, .who, #mcAct, #mcJoin, #mcNotice, #mcTabs, .con, .card, .addp, #mcPlayersHint, #mcFilesTab";
+  const wide = matchMedia("(min-width:761px)"); // where the list of servers is next to the page
+  function mcSwap(change) {
+    const root = document.documentElement;
+    const name = (on) => {
+      const n = {};
+      for (const el of $$(SWAP, $("#mcDetail"))) {
+        const body = el.closest("[data-tab-body]")?.dataset.tabBody || "top";
+        const key = el.id || `${body}-${(n[body] = (n[body] || 0) + 1)}`;
+        el.style.viewTransitionName = on && visible(el) ? `sw-${key}` : "";
+        el.style.viewTransitionClass = on && el.matches(".card, .con, #mcTabs") ? "box" : "";
+      }
+    };
+    name(true);
+    root.classList.add("swap");
+    const run = document.startViewTransition(() => {
+      swapping = true;
+      try { change(); } finally { swapping = false; }
+      name(true);
+    });
+    mcSwap.run = run;
+    run.ready.catch(() => {}); // the next one came before this one was done
+    run.finished.finally(() => {
+      if (mcSwap.run !== run) return;
+      name(false);
+      root.classList.remove("swap");
+    });
+  }
+
   function mcSelect(id) {
     if (mcSel !== id) {
       mcFlushSave(); // reads the form of the old server first
       mcDirty = null;
     }
     if (mcSel !== id) {
-      mcLogSeq = 0;
-      mcLogFor = null;
-      mcLogBoot = null;
-      $("#mcConsole").textContent = "";
+      const pre = $("#mcConsole");
+      if (mcLogFor) mcLogs[mcLogFor] = { seq: mcLogSeq, boot: mcLogBoot, text: pre.textContent.slice(-30000) };
+      const log = mcLogs[id]; // what you saw of it before
+      mcGlide = false;
+      mcLogSeq = log?.seq || 0;
+      mcLogFor = log ? id : null;
+      mcLogBoot = log?.boot || null;
+      pre.textContent = log?.text || "";
     }
     const changed = mcSel !== id;
     mcSel = id;
     mcRenderList();
     if (changed) drawStill(() => mcRenderDetail(true));
     else mcRenderDetail(true);
+    if (changed) {
+      mcFollow = true;
+      $("#mcConsole").scrollTop = 1e9;
+    }
     if (changed && view === "minecraft") enter($("#mcDetail"));
     if (["plugins", "backups"].includes(mcTab)) mcLoadFiles();
     if (changed && mcTab === "files") filesOpen();
@@ -1864,6 +1907,7 @@
   let mcLogOn = false;
   // New lines glide in. It always catches up fast, also when there are many, and stops when you scroll yourself.
   let mcGlide = false;
+  let mcFollow = true; // off only when you scroll up yourself, on again at the bottom
   function mcLogDown() {
     const pre = $("#mcConsole");
     const to = () => pre.scrollHeight - pre.clientHeight;
@@ -1886,9 +1930,34 @@
       requestAnimationFrame(step);
     });
   }
+  // Only your hand stops the log: the wheel, a finger, the scrollbar or the keys. A click does not.
+  function mcLogHand(pre) {
+    const room = () => pre.scrollHeight - pre.scrollTop - pre.clientHeight;
+    const stop = () => {
+      if (pre.scrollHeight <= pre.clientHeight) return;
+      mcGlide = false;
+      mcFollow = false;
+    };
+    let touch = 0;
+    let held = false;
+    let last = 0;
+    pre.addEventListener("wheel", (e) => { if (e.deltaY < 0 && !e.ctrlKey) stop(); }, { passive: true });
+    pre.addEventListener("touchstart", (e) => { touch = e.touches[0].clientY; }, { passive: true });
+    pre.addEventListener("touchmove", (e) => { if (e.touches[0].clientY > touch + 4) stop(); }, { passive: true });
+    pre.addEventListener("keydown", (e) => { if (["ArrowUp", "PageUp", "Home"].includes(e.key)) stop(); });
+    pre.addEventListener("pointerdown", (e) => { held = e.pointerType === "mouse" && e.offsetX >= pre.clientWidth; }); // the scrollbar
+    addEventListener("pointerup", () => { held = false; });
+    pre.addEventListener("scroll", () => {
+      const up = pre.scrollTop < last;
+      last = pre.scrollTop;
+      if (held && up) stop();
+      if (!mcFollow && !up && room() < 24) mcFollow = true;
+    }, { passive: true });
+    // Another size of the window, or the tab opens again.
+    new ResizeObserver(() => { if (mcFollow && !mcGlide) pre.scrollTop = pre.scrollHeight; }).observe(pre);
+  }
   function mcLogAdd(lines, first) {
     const pre = $("#mcConsole");
-    const atBottom = first || mcGlide || pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
     const text = lines.map((l) => l[1]).join("\n") + "\n";
     if (first || calm.matches) pre.append(text);
     else {
@@ -1898,7 +1967,7 @@
       part.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" }).onfinish = () => part.replaceWith(text);
     }
     if (pre.childNodes.length > 500 || pre.textContent.length > 300000) pre.textContent = pre.textContent.slice(-200000);
-    if (!atBottom) return;
+    if (!mcFollow) return;
     if (!first) return mcLogDown();
     pre.scrollTop = pre.scrollHeight;
     if (!calm.matches) pre.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { ...EASE, duration: 420 }); // the log comes in like the cards
@@ -2389,7 +2458,7 @@
   }
 
   function initMinecraft() {
-    for (const t of ["wheel", "pointerdown", "touchstart", "keydown"]) $("#mcConsole").addEventListener(t, () => (mcGlide = false), { passive: true });
+    mcLogHand($("#mcConsole"));
     addEventListener("resize", mcTabBlock);
     $("#bnServer").addEventListener("click", (e) => {
       const t = e.target.closest("[data-tab]");
@@ -3160,7 +3229,12 @@
     }
     return all;
   }
-  document.addEventListener("mcg:view", (e) => onView(e.detail));
+  document.addEventListener("mcg:view", (e) => {
+    const sid = location.hash.split("/")[1];
+    const other = e.detail === "minecraft" && view === "minecraft" && mcSel && sid !== mcSel && mcServers.some((s) => s.id === sid && !s.draft);
+    if (other && wide.matches && !calm.matches && document.startViewTransition) mcSwap(() => onView(e.detail));
+    else onView(e.detail);
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return;
     if (view === "home") homeLoad();

@@ -372,6 +372,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         task.add_done_callback(claim_tasks.discard)
 
     fast_asked: set = set()
+    ending: dict = {}  # server -> the token of the run that is stopping
 
     async def _mc_state(sid: str, cfg: dict) -> dict:
         run = await _run_info(sid, show=True)
@@ -391,6 +392,8 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             r = await _sup(run, "GET", "/api/state", timeout=4.0)
             if r.status_code == 200:
                 s = r.json()
+                if s.get("status") in ("stopping", "stopped"):
+                    ending[sid] = run["token"]
                 if s.get("status") == "stopped":  # the container is still closing: Start would do nothing yet
                     s.update(status="stopping", step="Almost done", progress=0.95)
                 s["join"] = _join_address(run, cfg)
@@ -408,6 +411,8 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         except Exception:
             pass
         if await _run_alive(run):
+            if ending.get(sid) == run["token"]:  # it does not answer any more, because it closes
+                return {**base, "status": "stopping", "step": "Almost done", "progress": 0.95, "started_at": run.get("started_at")}
             # Started, but the supervisor API isn't answering yet.
             step = "Booting container" if run.get("api_host") else "Waiting for a machine"
             return {**base, "status": "preparing", "step": step, "progress": 0.15 if run.get("api_host") else 0.05, "join": _join_address(run, cfg),
@@ -1168,6 +1173,8 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             return {"ok": True}
         try:
             r = await _sup(run, "POST", "/api/stop")
+            if r.status_code == 200:
+                ending[sid] = run["token"]
             return JSONResponse(r.json(), status_code=r.status_code)
         except Exception as e:
             if not await _run_alive(run):
