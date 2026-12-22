@@ -79,6 +79,7 @@ state: dict = {"step": "look"}  # look, login, form, busy, done, error
 login_proc: subprocess.Popen | None = None
 theme = {"id": "", "error": ""}
 theme_lock = threading.Lock()
+MOST_LOGINS = 20  # tries to get a login with a code
 
 
 def set_state(**new) -> None:
@@ -139,23 +140,41 @@ def login() -> None:
     set_state(step="look")
     # On a computer that is not your own the login is only needed now, so it ends by itself.
     hours = "1h" if KEY else "12h" if CLOUD else ""
-    p = login_proc = popen(["-c", NO_BROWSER, "token", "new", *(["--expires-in", hours] if hours else [])])
-    url, lines = "", []
-    for line in p.stdout:
-        line = plain(line).strip()
-        lines.append(line)
-        if m := re.search(r"https://modal\.com/token-flow/\S+", line):
-            url = m[0]
-            if login_proc is p:
-                set_state(step="login", url=url, code="")
-        elif url and (m := re.search(r"Enter this code:\s*(\S+)", line)) and login_proc is p:
-            set_state(step="login", url=url, code=m[1])
-    if login_proc is not p:
-        return  # another login was started
+    # Modal gives about 1 in 5 logins no code, but its page always asks for one. So we go on until there is a code.
+    for _ in range(MOST_LOGINS):
+        p = login_proc = popen(["-c", NO_BROWSER, "token", "new", *(["--expires-in", hours] if hours else [])])
+        said, had_no_code = _show_login(p)
+        if login_proc is not p:
+            return  # another login was started
+        if not had_no_code:
+            break
     login_proc = None
     if p.wait() == 0:
         return look()
-    set_state(step="error", text="The login did not work", log=tail("\n".join(lines)), back="login")
+    set_state(step="error", text="The login did not work", log=tail("\n".join(said)), back="login")
+
+
+def _show_login(p: subprocess.Popen) -> tuple[list[str], bool]:
+    """Shows the link and the code, and reads until the login ends. Gives what Modal said, and if it had no code."""
+    url, code, said = "", "", []
+
+    def stop_without_code() -> None:
+        if not code:
+            p.kill()
+
+    for line in p.stdout:
+        line = plain(line).strip()
+        said.append(line)
+        if m := re.search(r"https://modal\.com/token-flow/\S+", line):
+            url = m[0]
+            timer = threading.Timer(1, stop_without_code)  # the code comes right after the link, or not at all
+            timer.daemon = True
+            timer.start()
+        elif url and not code and (m := re.search(r"Enter this code:\s*(\S+)", line)):
+            code = m[1]
+            if login_proc is p:
+                set_state(step="login", url=url, code=code)
+    return said, bool(url and not code)
 
 
 def stop_login() -> None:
