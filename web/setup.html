@@ -267,15 +267,15 @@
           $("#body .btn.primary").inert = true;
           try {
             const answer = await fetch("/api/machine", { method: "POST", headers: { "X-Cubby": "1" } });
-            const made = await answer.json();
-            if (!answer.ok) throw new Error(made.error);
+            const made = await answer.json().catch(() => ({}));
+            if (answer.status === 429) throw new Error(made.error || "Too many tries. Wait 10 minutes.");
+            if (!answer.ok) throw new Error(made.error || "No connection");
             machine = { ...made, startedAt: Date.now() };
             sessionStorage.setItem(MACHINE, JSON.stringify(machine));
             lastAnswer = Date.now();
             poll();
           } catch (error) {
-            const text =
-              error instanceof TypeError || error instanceof SyntaxError ? "No connection" : error.message;
+            const text = error instanceof TypeError ? "No connection" : error.message;
             render({ step: "error", text, back: "start", now: Date.now() / 1000 });
           }
         }
@@ -369,6 +369,10 @@
           now.replaceWith(cube);
         }
 
+        /** setup-site/api/open.js sends it to the long address. */
+        const shortLink = (url) =>
+          url.replace(/^https:\/\/(.+)--cubby\.[a-z-]+\.modal\.run\/?$/, "https://getcubby.vercel.app/$1");
+
         function render(s) {
           offset = s.now * 1000 - Date.now();
           if (!picking) {
@@ -380,7 +384,10 @@
           if (s.step === "start") {
             part(
               "start",
-              '<button type="button" class="btn primary" id="start" data-do="start">Start</button><p class="dim small">Runs on a machine only for you. It is deleted after the setup.</p>',
+              '<button type="button" class="btn primary" id="start" data-do="start">Start</button><p class="dim small">Runs on a machine only for you. It is deleted after the setup.</p>' +
+                (location.search === "?nothing-here"
+                  ? '<p class="err">There is no Cubby with that name</p>'
+                  : ""),
             );
             return;
           }
@@ -430,7 +437,7 @@
           } else if (s.step === "done") {
             top(
               "done",
-              `<a class="btn primary" id="cubby" href="${esc(s.url)}">Open Cubby</a><code class="mono dim" style="overflow-wrap:anywhere;user-select:all">${esc(s.url)}</code>`,
+              `<a class="btn primary" id="cubby" href="${esc(s.url)}">Open Cubby</a><code class="mono dim" style="overflow-wrap:anywhere;user-select:all">${esc(shortLink(s.url))}</code>`,
             );
           } else if (s.step === "error") {
             part(

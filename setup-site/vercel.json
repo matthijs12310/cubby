@@ -5,6 +5,7 @@
   "outputDirectory": "public",
   "regions": ["fra1"],
   "functions": { "api/machine.js": { "maxDuration": 60 } },
+  "rewrites": [{ "source": "/:name([a-zA-Z0-9-]+)", "destination": "/api/open?name=:name" }],
   "headers": [
     {
       "source": "/(.*)",

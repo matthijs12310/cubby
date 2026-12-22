@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { Sandbox } from "@vercel/sandbox";
+import { hasTooManyMachines, visitorOf } from "../visitors.js";
 
 const REPO = "https://github.com/matthijs12310/cubby.git";
 const PORT = 8000;
@@ -22,6 +23,9 @@ export async function POST(request) {
   const key = randomBytes(32).toString("hex");
   let machine;
   try {
+    const visitor = visitorOf(request);
+    if (await hasTooManyMachines(visitor))
+      return answer({ error: "You already have two setups open. Finish one, or wait 20 minutes." }, 429);
     machine = await Sandbox.create({
       name: id,
       image: "vercel/sandbox/python:3.14",
@@ -30,6 +34,7 @@ export async function POST(request) {
       region: "fra1",
       ports: [PORT],
       timeout: LONGEST_MS,
+      tags: { visitor },
       persistent: false, // nothing is kept when it ends
     });
     await machine.runCommand({

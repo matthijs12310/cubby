@@ -13,7 +13,7 @@ Minecraft servers and a Windows VPS on your own [Modal](https://modal.com) accou
 1. Press the button, then **Start**.
 2. Copy the code. Then press **Log in with Modal** and paste the code there.
 3. Go back to the setup page, choose a passphrase and press **Deploy**. This takes about half a minute.
-4. Open your dashboard.
+4. Open your dashboard. `getcubby.vercel.app/<your Modal workspace>` is a short link to it.
 
 Do the same to update.
 
