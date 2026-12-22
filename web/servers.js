@@ -2256,7 +2256,7 @@
   }
 
   /* ---- import a world (sent in parts, so large files and slow uploads work) */
-  const IMPORT_PART = 8 * 1024 * 1024; // same as in servers/routes.py
+  const IMPORT_PART = 8 * 1024 * 1024; // same as in dashboard/routes/world_import.py
   let mcImporting = false;
 
   function mcZipOk(file) {

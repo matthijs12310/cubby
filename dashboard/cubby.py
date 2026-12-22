@@ -1,0 +1,152 @@
+"""What all parts of the dashboard share.
+
+What is saved in the Modal Dict:
+
+  mc_servers          the settings of all Minecraft servers: {server id: config}
+  mc_run:<id>         the server is on: its token, call id, start time and the config it started with
+  mc_net:<id>         the addresses of that machine (written by servers/mc_host.py)
+  mc_plugins:<id>     which plugin file came from which Modrinth project
+  mc_pic:<what>:<id>  pictures: "icon", "game" (the icon for Minecraft itself) and "bg" (friends page)
+  mc_claim:<id>, mc_playit_hello:<id>, mc_playit_lock:<id>   connecting to playit.gg
+  mc_backup:<id>, mc_backup_at:<id>                          a backup that is being made
+  mc_latest:<kind>, mc_exp:<kind>, mc_fast:<version>         see versions.py and server_status.py
+  win, win_disk, win_creds, win_cmd, win_base                Windows, see servers/windows.py
+
+What is on the Volume:
+
+  /servers/<id>/      one folder per Minecraft server
+  /jars/              the Minecraft programs
+  /bin/               tools, like the playit program
+"""
+
+import asyncio
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from .errors import ApiError
+from .pictures import Pictures
+from .playit_setup import PlayitSetup
+from .server_power import ServerPower
+from .server_runs import ServerRuns
+from .server_settings import public_config, with_defaults
+from .server_status import ServerStatus
+from .state_cache import CachedDict
+from .versions import Versions
+
+# Everything that is saved about one server, next to its settings and its folder.
+KEYS_OF_A_SERVER = (
+    "mc_run", "mc_net", "mc_claim", "mc_plugins", "mc_playit_hello", "mc_playit_lock",
+    "mc_backup", "mc_backup_at", "mc_pic:icon", "mc_pic:game", "mc_pic:bg",
+)
+
+
+@dataclass
+class ModalParts:
+    """What dash_app.py makes on Modal and gives to the dashboard."""
+
+    state: Any  # the Dict with all settings
+    volume: Any  # the Volume with all files of the Minecraft servers
+    region: str | None  # None: anywhere
+    minecraft_image: Any
+    run_minecraft: Any  # function: one running Minecraft server
+    world_tool: Any  # function: backup, restore and import of a world
+    prepare_fast_start: Any  # function: the files that make a Minecraft version start fast
+    run_windows: Any  # function: one Windows session
+
+
+class Cubby:
+    def __init__(self, parts: ModalParts):
+        self.modal = parts
+        self.region = parts.region
+        self.volume = parts.volume
+        self.state = CachedDict(parts.state)
+        self.lock = asyncio.Lock()  # one change at a time
+        self._background_tasks: set = set()
+
+        self.versions = Versions(self)
+        self.runs = ServerRuns(self)
+        self.status = ServerStatus(self)
+        self.power = ServerPower(self)
+        self.pictures = Pictures(self)
+        self.playit = PlayitSetup(self)
+
+    # ---- saved settings
+
+    async def read(self, key: str, default=None):
+        """The value of now. `default` also when the Dict does not answer."""
+        try:
+            return await self.state.get(key, default)
+        except Exception:
+            return default
+
+    async def read_recent(self, key: str, default=None):
+        """At most a few seconds old. Fast, and only to show something."""
+        try:
+            return await self.state.get_recent(key, default)
+        except Exception:
+            return default
+
+    async def clear_keys(self, server_id: str, *names: str) -> None:
+        await asyncio.gather(*[self.state.pop(f"{name}:{server_id}") for name in names], return_exceptions=True)
+
+    # ---- the Minecraft servers
+
+    async def servers(self, recent: bool = False) -> dict[str, dict]:
+        """{server id: config} of all servers."""
+        read = self.read_recent if recent else self.read
+        saved = await read("mc_servers", {})
+        return {server_id: with_defaults(config) for server_id, config in saved.items()} if isinstance(saved, dict) else {}
+
+    async def server(self, server_id: str, recent: bool = False) -> dict:
+        """The config of one server."""
+        config = (await self.servers(recent)).get(server_id)
+        if not config:
+            raise ApiError("Server not found", 404)
+        return config
+
+    async def servers_to_change(self) -> dict[str, dict]:
+        """Like servers(), but it stops when the Dict does not answer. Saving an empty list would lose all servers."""
+        try:
+            saved = await self.state.get("mc_servers", {})
+        except Exception as error:
+            raise ApiError("Modal is not answering. Try again.", 502) from error
+        return {server_id: with_defaults(config) for server_id, config in saved.items()}
+
+    @asynccontextmanager
+    async def change_server(self, server_id: str):
+        """Change the config inside `async with`, and it is saved after it. An error inside saves nothing."""
+        async with self.lock:
+            servers = await self.servers_to_change()
+            if server_id not in servers:
+                raise ApiError("Server not found", 404)
+            yield servers[server_id]
+            await self.state.put("mc_servers", servers)
+
+    def server_for_page(self, server_id: str, config: dict) -> dict:
+        return {"id": server_id, **public_config(config, self.region)}
+
+    # ---- files on the Volume
+
+    async def list_folder(self, path: str) -> list:
+        """Empty when the folder does not exist."""
+        try:
+            return await self.volume.listdir.aio(path)
+        except Exception:
+            return []
+
+    async def file_names(self, folder: str) -> set[str]:
+        return {Path(entry.path).name for entry in await self.list_folder(folder)}
+
+    async def read_file(self, path: str) -> bytes:
+        return b"".join([chunk async for chunk in self.volume.read_file.aio(path)])
+
+    # ---- work that goes on after the answer
+
+    def in_background(self, work) -> asyncio.Task:
+        """Python can stop a task that nobody holds on to, so this holds on to it."""
+        task = asyncio.create_task(work)
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
+        return task

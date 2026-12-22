@@ -1,0 +1,9 @@
+"""The addresses under /api. Every file has a `make_router(cubby)` with the addresses of one subject.
+
+What is listed in PUBLIC needs no login: those addresses have a secret code in them, or check the login themselves.
+"""
+
+from . import backups, files, friends_link, join_to_start, pictures, players, playit, plugins, power, servers, windows, world_import
+
+PRIVATE = (servers, power, players, backups, plugins, world_import, playit, pictures, files, windows, friends_link, join_to_start)
+PUBLIC = (friends_link, join_to_start)

@@ -1,4 +1,4 @@
-// Icons of the servers, for the dashboard and the friends page. The names are also in servers/routes.py (ICONS).
+// Icons of the servers, for the dashboard and the friends page. The names are also in dashboard/server_settings.py (ICONS).
 (() => {
   const DRAW = {
     "": "M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9",

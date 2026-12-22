@@ -1,0 +1,170 @@
+"""Start, restart and stop a Minecraft server."""
+
+import asyncio
+import json
+import secrets
+import time
+
+import modal
+
+from servers import mc_host
+from servers import windows
+
+from .errors import ApiError
+from .server_settings import EXTRA_MEMORY_MB
+
+SUPERVISOR_PORT = 8080
+MINECRAFT_PORT = 25565
+# What a running server takes over when only Minecraft restarts.
+RESTART_SETTINGS = ("props", "address", "minekube_name", "playit_secret", "playit_address", "version", "idle_min", "gate_token")
+
+
+class ServerPower:
+    def __init__(self, cubby):
+        self.cubby = cubby
+        self._waiting_to_start: dict = {}  # server id -> the task that starts it again after a stop
+
+    # ---- start
+
+    async def start(self, server_id: str) -> dict:
+        async with self.cubby.lock:
+            config = await self.cubby.server(server_id)
+            if await self.cubby.runs.find_working(server_id):
+                return {"ok": True, "already": True}
+            if config.get("draft"):
+                raise ApiError("Finish creating this server first.", 409)
+            if config.get("address") == "playit" and not config.get("playit_secret"):
+                raise ApiError("Connect playit.gg in the server settings, or use the Modal address.")
+
+            run = {"token": secrets.token_urlsafe(24), "started_at": time.time(), "cfg": config}
+            if icon := await self.cubby.pictures.for_minecraft(server_id, config):
+                run["icon"] = icon
+            size = {
+                # (reserved, max). Reserved is always paid, the rest only while it is used.
+                "cpu": (config["cpu_min"], config["cpu"]),
+                "memory": int(config["ram_mb"]) + EXTRA_MEMORY_MB,
+                # The supervisor stops the server at max_hours. This is only in case it hangs.
+                "timeout": int(config["max_hours"]) * 3600 + 900,
+            }
+            try:
+                if config["mode"] == "flex":
+                    await self._start_function(server_id, run, size)
+                else:
+                    await self._start_sandbox(server_id, run, size)
+            except Exception as error:
+                await self.cubby.runs.forget(server_id)
+                raise ApiError(f"Could not start the server: {str(error)[:200]}", 502) from error
+            await self.cubby.state.put(f"mc_run:{server_id}", run)
+        return {"ok": True}
+
+    async def _start_function(self, server_id: str, run: dict, size: dict) -> None:
+        run["run_id"] = secrets.token_hex(8)
+        await self.cubby.state.pop(f"mc_net:{server_id}")
+        await self.cubby.state.put(f"mc_run:{server_id}", run)  # the function reads its settings from here
+        function = self.cubby.modal.run_minecraft.with_options(**size)
+        call = await function.spawn.aio(server_id, run["run_id"])
+        run["call_id"] = call.object_id
+
+    async def _start_sandbox(self, server_id: str, run: dict, size: dict) -> None:
+        idle_minutes = int(run["cfg"]["idle_min"])
+        app = await modal.App.lookup.aio(windows.state_dict_app_name(), create_if_missing=True)
+        sandbox = await modal.Sandbox.create.aio(
+            "python3", "-c", mc_host.supervisor_packed(),
+            app=app,
+            image=self.cubby.modal.minecraft_image,
+            env=mc_host.build_env(server_id, run),
+            volumes={"/data": self.cubby.volume},
+            region=self.cubby.region or None,
+            # In case the supervisor hangs: Modal stops the machine when nobody is connected.
+            idle_timeout=idle_minutes * 60 + 1200 if idle_minutes > 0 else None,
+            encrypted_ports=[SUPERVISOR_PORT],
+            unencrypted_ports=[MINECRAFT_PORT],
+            **size,
+        )
+        tunnels = await sandbox.tunnels.aio(timeout=60)
+        run["sandbox_id"] = sandbox.object_id
+        run["api_host"], run["api_port"] = tunnels[SUPERVISOR_PORT].tls_socket
+        run["join_host"], run["join_port"] = tunnels[MINECRAFT_PORT].tcp_socket
+
+    # ---- restart
+
+    async def restart(self, server_id: str):
+        """Starts again with the settings of now. If possible only Minecraft, on the same machine."""
+        config = (await self.cubby.servers()).get(server_id)
+        run = await self.cubby.runs.find(server_id)
+        if not config or not run:
+            raise ApiError("The server is not running.", 409)
+        icon = await self.cubby.pictures.for_minecraft(server_id, config)
+        settings = mc_host.build_env(server_id, {**run, "cfg": config, "icon": icon})
+        status = await self.cubby.status.of(server_id, config)
+        if status.get("stale") == "all":
+            return await self._stop_and_start(server_id, run)
+
+        answer = await self.cubby.runs.answer_of(run, "POST", "/api/restart", {
+            "version": settings["MC_VERSION"],
+            "idle_min": settings["MC_IDLE_MIN"],
+            "props": json.loads(settings["MC_PROPS"]),
+            "address": settings["MC_ADDRESS"],
+            "name": settings.get("CONNECT_ENDPOINT", ""),
+            "secret": settings.get("PLAYIT_SECRET", ""),
+            "icon": settings["MC_ICON"],
+        })
+        if answer.status_code == 200:
+            await self.remember_settings(server_id, run, {key: config.get(key) for key in RESTART_SETTINGS})
+        return answer
+
+    async def remember_settings(self, server_id: str, run: dict, settings: dict) -> None:
+        """The running server uses these settings now. If Modal moves it, it starts with them too."""
+        async with self.cubby.lock:
+            saved = await self.cubby.read(f"mc_run:{server_id}")
+            if isinstance(saved, dict) and saved.get("token") == run.get("token"):
+                saved["cfg"] = {**(saved.get("cfg") or {}), **settings}
+                await self.cubby.state.put(f"mc_run:{server_id}", saved)
+
+    async def _stop_and_start(self, server_id: str, run: dict) -> dict:
+        try:
+            await self.cubby.runs.call(run, "POST", "/api/stop")
+        except Exception as error:
+            raise ApiError(f"Server is not answering: {str(error)[:120]}", 502) from error
+
+        async def start_when_stopped():
+            for _ in range(100):
+                await asyncio.sleep(1.5)
+                if not await self.cubby.runs.find_alive(server_id):
+                    try:
+                        await self.start(server_id)
+                    except ApiError as error:
+                        print(f"[mc] {server_id} did not start again: {error.message}", flush=True)
+                    return
+
+        self._cancel_waiting_start(server_id)
+        self._waiting_to_start[server_id] = asyncio.create_task(start_when_stopped())
+        return {"ok": True}
+
+    def _cancel_waiting_start(self, server_id: str) -> None:
+        task = self._waiting_to_start.pop(server_id, None)
+        if task:
+            task.cancel()
+
+    # ---- stop
+
+    async def stop(self, server_id: str, force: bool = False):
+        """Saves the world and stops. `force` ends the machine at once."""
+        runs = self.cubby.runs
+        self._cancel_waiting_start(server_id)
+        run = await runs.find(server_id)
+        if not run:
+            return {"ok": True}
+        if force:
+            await runs.end(server_id, run)
+            return {"ok": True}
+        try:
+            answer = await runs.answer_of(run, "POST", "/api/stop")
+        except ApiError as error:
+            if not await runs.is_alive(run):
+                await runs.forget(server_id)
+                return {"ok": True}
+            raise ApiError(f"Server is not answering ({str(error.__cause__)[:80]}). Use Force stop.", 502) from error
+        if answer.status_code == 200:
+            runs.stopping[server_id] = run["token"]
+        return answer
