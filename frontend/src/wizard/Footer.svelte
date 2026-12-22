@@ -24,6 +24,7 @@
   const canPickAnother = $derived((step === "playit" && !form.isPlayitConnected) || step === "railway");
   const hasNext = $derived(
     step === "minekube" ||
+      step === "extras" ||
       step === "customSize" ||
       (step === "playit" && form.isPlayitConnected) ||
       (step === "railway" && form.isRailwayOpened) ||

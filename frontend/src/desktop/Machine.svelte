@@ -11,7 +11,7 @@
   import { data } from "../lib/data.svelte.js";
   import { isOff } from "../lib/power.js";
   import { priceText } from "../lib/text.js";
-  import { changeDesktop, systemOf } from "../lib/desktops.svelte.js";
+  import { changeDesktop, isDevbox, systemOf } from "../lib/desktops.svelte.js";
   import { Message } from "../lib/message.svelte.js";
 
   let { desktop } = $props();
@@ -30,6 +30,11 @@
 
   const isLocked = $derived(!isOff(desktop.state.status));
   const sizes = $derived(systemOf(desktop.system)?.sizes ?? []);
+
+  const withExtra = (id, isOn) => {
+    const others = (desktop.extras ?? []).filter((one) => one !== id);
+    return isOn ? [...others, id] : others;
+  };
 
   const IDLE = [
     ["10", "10 min"],
@@ -79,7 +84,7 @@
       onpick={(hours) => change({ max_hours: Number(hours) })}
     />
   </Setting>
-  <Setting icon="save" name="Keep my files">
+  <Setting icon="save" name={isDevbox(desktop) ? "Keep everything" : "Keep my files"}>
     <Switch isOn={desktop.keep_files} disabled={isLocked} onchange={(isOn) => change({ keep_files: isOn })} />
   </Setting>
   {#if desktop.system === "windows"}
@@ -87,12 +92,23 @@
       <Switch isOn={desktop.keep_apps} disabled={isLocked} onchange={(isOn) => change({ keep_apps: isOn })} />
     </Setting>
   {/if}
+  {#each systemOf(desktop.system)?.extras ?? [] as { id, name }}
+    <Setting icon={id === "vscode" ? "code" : "star"} {name}>
+      <Switch
+        isOn={desktop.extras?.includes(id)}
+        disabled={isLocked}
+        onchange={(isOn) => change({ extras: withExtra(id, isOn) })}
+      />
+    </Setting>
+  {/each}
   <Pane class="dim small effect" position={desktop.keep_apps ? 1 : 0}>
     <div class="facts">
       {#if desktop.keep_apps}
         <span class="row"><Icon name="play" size={14} />Starts faster</span>
       {:else}
-        <span class="row"><Icon name="x" size={14} />Apps close when it stops</span>
+        <span class="row"
+          ><Icon name="x" size={14} />{isDevbox(desktop) ? "Programs" : "Apps"} close when it stops</span
+        >
       {/if}
       {#if place}<span class="row"><Icon name="eye" size={14} />Runs in {place}</span>{/if}
     </div>

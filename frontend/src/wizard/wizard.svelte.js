@@ -99,8 +99,8 @@ class Wizard {
   // ---- steps
 
   /** The first step: a desktop has other steps than a Minecraft server. */
-  makeDesktop(isLinux) {
-    this.form = new NewDesktop(isLinux, this.form.position);
+  makeDesktop(system) {
+    this.form = new NewDesktop(system, this.form.position);
   }
 
   /** The first step: a server for a game. `kind` is the first one of that game. */
@@ -217,6 +217,12 @@ class Wizard {
   pickWorldFile(file) {
     this.pick("world", "import");
     this.form.worldFile = file;
+  }
+
+  /** Something you can have more than one of, so you stay in this step. */
+  pickExtra(id) {
+    const { form } = this;
+    form.extras = form.extras.includes(id) ? form.extras.filter((one) => one !== id) : [...form.extras, id];
   }
 
   loadVersions() {

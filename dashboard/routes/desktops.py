@@ -2,6 +2,7 @@
 The session itself runs in servers/desktops.py."""
 
 import asyncio
+import re
 import ssl
 import time
 
@@ -10,7 +11,7 @@ from fastapi import APIRouter, Request, WebSocket
 from fastapi.responses import Response
 
 from servers import desktops as machines
-from servers import linux
+from servers import devbox, linux
 from servers.desktops import Saved
 
 from ..cubby import Cubby
@@ -19,6 +20,8 @@ from ..errors import ApiError
 from .body import read_json
 
 ON = ("starting", "running", "saving")
+PUBLIC_KEY = re.compile(r"(ssh-|ecdsa-|sk-)[a-z0-9@.-]+ [A-Za-z0-9+/=]{40,}( .*)?")
+SSH_KEYS = "ssh_keys"  # your public keys, for all devboxes
 
 
 async def current_state(cubby: Cubby, desktop_id: str, recent: bool = False) -> dict:
@@ -62,7 +65,9 @@ def make_router(cubby: Cubby) -> APIRouter:
                 "name": name,
                 "sizes": [{"id": size_id, **size, "cost_hour": machines.size_cost(system, size_id, cubby.region)}
                           for size_id, size in machines.sizes_of(system).items()],
-                "looks": [] if system == "windows" else [{"id": look, "name": it["name"]} for look, it in linux.looks_of(system).items()],
+                "extras": [{"id": extra, "name": it["name"], "about": it.get("about", "")} for extra, it in devbox.EXTRAS.items()]
+                if system == "devbox" else [],
+                "looks": [] if system not in linux.DISTROS else [{"id": look, "name": it["name"]} for look, it in linux.looks_of(system).items()],
             }
             for system, name in machines.SYSTEMS.items()
         ]
@@ -95,6 +100,8 @@ def make_router(cubby: Cubby) -> APIRouter:
         state = await current_state(cubby, desktop_id)
         if state["status"] in ON:
             return {"ok": True, "state": state}
+        if settings["system"] == "devbox":
+            settings = {**settings, "ssh_keys": await cubby.read(SSH_KEYS) or ""}
         call = await cubby.modal.run_desktop.spawn.aio(desktop_id, settings)
         state = {**machines.default_state(), "status": "starting", "step": "Starting", "call_id": call.object_id,
                  "size": settings["size"], "started_at": time.time()}
@@ -178,6 +185,23 @@ def make_router(cubby: Cubby) -> APIRouter:
         settings = await cubby.desktops.one(desktop_id)
         saved = await cubby.read(Saved.key(desktop_id, "creds")) or {}
         return {"ok": True, "user": user_of(settings), "password": saved.get("admin_pw"), "vnc_password": saved.get("vnc_pw")}
+
+    @router.get("/api/ssh-keys")
+    async def ssh_keys():
+        return {"ok": True, "keys": await cubby.read(SSH_KEYS) or ""}
+
+    @router.put("/api/ssh-keys")
+    async def save_ssh_keys(request: Request):
+        lines = [line.strip() for line in str((await read_json(request)).get("keys") or "").splitlines() if line.strip()]
+        if len(lines) > 20 or any(len(line) > 2000 for line in lines):
+            raise ApiError("That is too much")
+        if any("PRIVATE KEY" in line for line in lines):
+            raise ApiError("That is the private key. Paste the one from the .pub file")
+        if not all(PUBLIC_KEY.fullmatch(line) for line in lines):
+            raise ApiError("That is not a public key. It starts with ssh-ed25519 or ssh-rsa")
+        keys = "\n".join(lines)
+        await cubby.state.put(SSH_KEYS, keys)
+        return {"ok": True, "keys": keys}
 
     @router.get(address + "/rdp-file")
     async def rdp_file(desktop_id: str):

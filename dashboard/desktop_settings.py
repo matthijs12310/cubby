@@ -5,12 +5,12 @@ import secrets
 import time
 from contextlib import asynccontextmanager
 
-from servers import linux
+from servers import devbox, linux
 from servers.desktops import SIZES, SYSTEMS, Saved, sizes_of
 
 from .errors import ApiError
 
-MAX_DESKTOPS = 20
+MAX_DESKTOPS = 100
 IDS = re.compile(r"[a-z0-9][a-z0-9-]{0,30}")
 FIRST_WINDOWS = "windows"  # from before there could be more than one. Its things have other names in the Dict
 
@@ -27,10 +27,12 @@ def clean_settings(sent: dict, old: dict | None = None) -> dict:
     if old is None:
         system = sent.get("system") if sent.get("system") in SYSTEMS else "windows"
         look = ""
-        if system != "windows":
+        if system in linux.DISTROS:
             look = sent.get("look") if sent.get("look") in linux.looks_of(system) else "xfce"
         old = {"name": SYSTEMS[system], "system": system, "look": look,
                "size": "s", "idle_min": 15, "max_hours": 8, "keep_files": True, "keep_apps": False}
+        if system == "devbox":
+            old["extras"] = []
     new = dict(old)
     if name := str(sent.get("name") or "").strip()[:40]:
         new["name"] = name
@@ -43,6 +45,8 @@ def clean_settings(sent: dict, old: dict | None = None) -> dict:
     for switch in ("keep_files", "keep_apps"):
         if switch in sent:
             new[switch] = sent[switch] is True
+    if new["system"] == "devbox" and isinstance(sent.get("extras"), list):
+        new["extras"] = [name for name in devbox.EXTRAS if name in sent["extras"]]
     if new["system"] != "windows" or not new["keep_files"]:
         new["keep_apps"] = False  # open apps need their files
     assert new["size"] in SIZES
@@ -89,7 +93,7 @@ class DesktopSettings:
     async def add(self, sent: dict) -> str:
         async with self.change() as desktops:
             if len(desktops) >= MAX_DESKTOPS:
-                raise ApiError(f"You can have up to {MAX_DESKTOPS} desktops.")
+                raise ApiError(f"You can have up to {MAX_DESKTOPS} desktops and devboxes.")
             settings = clean_settings(sent)
             name = re.sub(r"[^a-z0-9]+", "-", settings["name"].lower()).strip("-")[:20] or "desktop"
             desktop_id = name

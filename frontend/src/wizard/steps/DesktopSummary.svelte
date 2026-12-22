@@ -8,8 +8,25 @@
 
   const system = $derived(systemOf(form.system));
   const nameIn = (list) => (id) => list?.find((one) => one.id === id);
+  const extras = $derived(
+    (system?.extras ?? [])
+      .filter(({ id }) => form.extras.includes(id))
+      .map(({ name }) => name)
+      .join(", "),
+  );
   const rows = $derived([
-    ...(form.isLinux
+    ...(form.system === "devbox"
+      ? [
+          { step: "extras", icon: "star", label: "Extra", value: extras || "Nothing" },
+          {
+            step: "keepFiles",
+            icon: "save",
+            label: "After a stop",
+            value: form.keepFiles ? "Kept" : "Thrown away",
+          },
+        ]
+      : []),
+    ...(system?.looks.length
       ? [
           { step: "distro", icon: "monitor", label: "Linux", value: system?.name },
           { step: "look", icon: "paint", label: "Desktop", value: nameIn(system?.looks)(form.look)?.name },

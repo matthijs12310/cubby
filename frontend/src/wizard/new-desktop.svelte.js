@@ -19,13 +19,17 @@ export class NewDesktop {
   system = $state("");
   look = $state("xfce");
   size = $state("s");
+  /** Only for a devbox: what it gets, and if it is empty again after each stop. */
+  extras = $state.raw([]);
+  keepFiles = $state(true);
 
   isBusy = $derived(!!this.progress);
   cost = $derived(systemOf(this.system)?.sizes.find(({ id }) => id === this.size)?.cost_hour);
   steps = $derived(
-    this.isLinux
-      ? ["service", "distro", "look", "desktopSize", "summary"]
-      : ["service", "desktopSize", "summary"],
+    {
+      windows: ["service", "desktopSize", "summary"],
+      devbox: ["service", "extras", "keepFiles", "desktopSize", "summary"],
+    }[this.system] ?? ["service", "distro", "look", "desktopSize", "summary"],
   );
   /** The name it gets when you type nothing. */
   automaticName = $derived.by(() => {
@@ -37,9 +41,8 @@ export class NewDesktop {
   });
 
   /** `position` goes on from the step before, so the first one comes in from the right side. */
-  constructor(isLinux, position) {
-    this.isLinux = isLinux;
-    this.system = isLinux ? "ubuntu" : "windows";
+  constructor(system, position) {
+    this.system = system;
     this.position = position + 1;
     this.step = this.steps[1];
   }
@@ -51,8 +54,8 @@ export class NewDesktop {
   }
 
   rememberChoices() {
-    const { system, look, size } = this;
-    this.before = { system, look, size };
+    const { system, look, size, extras, keepFiles } = this;
+    this.before = { system, look, size, extras, keepFiles };
   }
   undoChoices() {
     Object.assign(this, this.before);
@@ -71,7 +74,8 @@ export class NewDesktop {
   save() {} // there is no draft
 
   toRequest() {
-    const { system, look, size } = this;
-    return { name: this.name.trim() || this.automaticName, system, look, size };
+    const { system, look, size, extras, keepFiles } = this;
+    const forDevbox = system === "devbox" ? { extras, keep_files: keepFiles } : {};
+    return { name: this.name.trim() || this.automaticName, system, look, size, ...forDevbox };
   }
 }

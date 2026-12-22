@@ -133,3 +133,14 @@ The **Files** tab of a server shows only the files of that server.
 3. Press **Password** to copy the password, and paste it.
 
 > The address is new at every start, so download the file again each time.
+
+## Devboxes
+<!-- desktop code -->
+1. Press **New**, then **Devbox**.
+2. Pick what else you want on it. You can change that later.
+3. Press **Start**. The terminal opens on the page.
+4. For SSH, copy the command and the password next to it.
+
+- **My key** takes your public SSH key, the text in the `.pub` file. Then you need no password.
+- A program that works keeps the devbox on. Without one it stops when nobody is connected.
+- To see a website that you make: `ssh -L 3000:localhost:3000` and then the rest of the command. Open `localhost:3000`.

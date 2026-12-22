@@ -6,6 +6,7 @@
   import RollingNumber from "../components/RollingNumber.svelte";
   import ThemeButton from "../components/ThemeButton.svelte";
   import { data } from "../lib/data.svelte.js";
+  import { isDevbox } from "../lib/desktops.svelte.js";
   import { listedServers } from "../lib/listed-servers.svelte.js";
   import { page } from "../lib/page.svelte.js";
   import { followPlayers } from "../lib/players.svelte.js";
@@ -19,14 +20,16 @@
   import { desktopCard, serverCard } from "./cards.js";
 
   const games = $derived(listedServers().map((server) => serverCard(server, data.latest)));
-  const desktops = $derived(data.desktops.map(desktopCard));
+  const desktops = $derived(data.desktops.filter((desktop) => !isDevbox(desktop)).map(desktopCard));
+  const devboxes = $derived(data.desktops.filter(isDevbox).map(desktopCard));
   // One part per kind of service. A new kind is one more line here.
   const kinds = $derived([
     { id: "games", icon: "cube", name: "Games", cards: games, canAdd: true },
     { id: "desktops", icon: "monitor", name: "Desktops", cards: desktops, canAdd: desktops.length > 0 },
+    { id: "devboxes", icon: "code", name: "Devboxes", cards: devboxes, canAdd: devboxes.length > 0 },
   ]);
 
-  const services = $derived([...games, ...desktops].filter((card) => !card.draft));
+  const services = $derived([...games, ...desktops, ...devboxes].filter((card) => !card.draft));
   const costs = $derived(services.map((card) => card.costs).filter(Boolean));
   const sum = (numbers) => numbers.reduce((total, number) => total + number, 0);
   const costNow = $derived(

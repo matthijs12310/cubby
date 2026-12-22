@@ -1,6 +1,8 @@
+<img src="web/icon-192.png" alt="" width="72">
+
 # Cubby
 
-Minecraft and Terraria servers and desktops (Windows and Linux) on your own [Modal](https://modal.com) account, in one dashboard. Start a server when you want to play; it stops by itself when it is empty.
+Minecraft and Terraria servers, desktops (Windows and Linux) and devboxes on your own [Modal](https://modal.com) account, in one dashboard. Start a server when you want to play; it stops by itself when it is empty.
 
 ### What is Modal?
 
@@ -107,6 +109,18 @@ Sidebar → **Files**: everything on your Volume. Open folders, download, upload
 - **Saved disk:** on stop, the whole disk is saved (installed apps, files, settings). The next start boots it in about 10 s in your region. **Start clean** deletes it.
 - **Keep apps open** (Windows only, optional): also saves memory, so Windows wakes up with your apps still open in ~5 s. Modal can't pin the region for this, so it runs in US East, and the saved memory lasts 7 days (then it boots the saved disk).
 - **Stops by itself** when nobody watched the desktop (browser view or RDP) for N minutes (default 15), and at the max run time.
+
+## Devboxes
+
+**New** → **Devbox**: an empty Linux machine to program on. It starts in a few seconds.
+
+- **Always on it:** Python with uv, Node, Git, the GitHub CLI and Docker with Compose. You are user `cubby`, with `sudo`.
+- **If you want:** VS Code in the browser, Claude Code, Codex and OpenCode. You can switch them on later too.
+- **Get in** through the terminal on its page, with SSH (the command and password are on the page), or with VS Code on your own computer. Your public SSH key goes in once, for all devboxes.
+- **Keep everything**, or **throw it away** at each stop. A kept devbox is saved at each stop, and every 30 minutes while it is on.
+- **Stops by itself** when nobody is connected and no program works. A task that runs or an AI agent that works keeps it on, until the max run time.
+- **Price:** from $0.10/h, like a Linux desktop. It is a virtual machine, because Docker needs that. Modal asks the same price for it.
+- The terminal and VS Code run on a Modal address with a long secret in it. Don't share that address: who has it can use the devbox.
 
 ## Security
 

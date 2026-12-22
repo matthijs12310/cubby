@@ -1,4 +1,4 @@
-"""A desktop: a Modal Sandbox with Windows or Linux in it, watched by the `desktop_session` function.
+"""A desktop or a devbox: a Modal Sandbox with Windows or Linux in it, watched by the `desktop_session` function.
 
 Flow (runs inside `desktop_session`, a small CPU function, one per session):
   1. Boot the saved disk (filesystem snapshot), or a clean system.
@@ -22,13 +22,13 @@ import time
 
 import modal
 
-from . import linux, windows
+from . import devbox, linux, windows
 from .pricing import SANDBOX_CPU, SANDBOX_GIB, region_multiplier
 
 VNC_PORT = 5900
 RDP_PORT = 3389
 
-SYSTEMS = {"windows": "Windows", **{name: distro["name"] for name, distro in linux.DISTROS.items()}}
+SYSTEMS = {"windows": "Windows", **{name: distro["name"] for name, distro in linux.DISTROS.items()}, "devbox": "Devbox"}
 # "cpu": the most it can use, "cpu_min": what is always yours and always paid.
 SIZES = {
     "xs": {"cpu": 2, "cpu_min": 0.25, "memory": 2048, "label": "2 CPU, 2 GB"},  # too small for Windows
@@ -37,6 +37,7 @@ SIZES = {
     "l": {"cpu": 8, "cpu_min": 2, "memory": 16384, "label": "8 CPU, 16 GB"},
 }
 WINDOWS_CPU, WINDOWS_GIB = 0.2129, 0.0240  # per hour, from Modal's Windows Sandbox docs
+SAVE_EVERY_S = 30 * 60  # a devbox is also saved while you use it, so a crash does not cost your work
 ASK_AFTER_S = 20  # no free machine in the region for this long: ask if it may be anywhere
 
 
@@ -89,6 +90,8 @@ def default_state() -> dict:
         "size": None,
         "vnc": None,  # [host, port] (TLS)
         "rdp": None,  # [host, port] (TCP)
+        "ssh": None,  # [host, port] of a devbox
+        "web": None,  # the hosts of its terminal and VS Code
         "started_at": None,
         "ready_at": None,
         "idle_min": None,
@@ -114,6 +117,8 @@ def new_creds(system: str) -> dict:
     # is public, so it still gets a random password. On Linux it is also the one for Remote Desktop: that is the same screen.
     alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     vnc = "".join(secrets.choice(alphabet) for _ in range(8))
+    if system == "devbox":  # vnc_pw is what makes the links of the terminal and VS Code secret
+        return {"vnc_pw": secrets.token_hex(24), "admin_pw": "".join(secrets.choice(alphabet) for _ in range(20))}
     if system != "windows":
         return {"vnc_pw": vnc, "admin_pw": vnc}
     return {"vnc_pw": vnc, "admin_pw": "Mcg-" + "".join(secrets.choice(alphabet) for _ in range(14)) + "9!"}
@@ -125,6 +130,29 @@ def _vnc_greets(host: str, port: int) -> bool:
             with ssl.create_default_context().wrap_socket(raw, server_hostname=host) as s:
                 s.settimeout(6)
                 return s.recv(4) == b"RFB "
+    except Exception:
+        return False
+
+
+def _ssh_greets(host: str, port: int) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=6) as s:
+            s.settimeout(6)
+            return s.recv(4) == b"SSH-"
+    except Exception:
+        return False
+
+
+def _devbox_in_use(sb, before: dict) -> bool:
+    """Someone is connected, or a program works. `before` remembers the last look."""
+    try:
+        p = sb.exec("bash", "-c", devbox.USE, timeout=30)
+        connections, worked = [float(line) for line in p.stdout.read().split()]
+        p.wait()
+        now = time.time()
+        part = (worked - before["worked"]) / 100 / (now - before["at"]) if before else 0
+        before.update(worked=worked, at=now)
+        return connections > 0 or part > devbox.BUSY_CPU
     except Exception:
         return False
 
@@ -150,7 +178,7 @@ def run_session(state_dict, call_id: str, desktop_id: str, config: dict, region:
     saved = Saved(state_dict, desktop_id)
     system, size = config["system"], config["size"]
     idle_min, max_hours, keep_disk = float(config["idle_min"]), float(config["max_hours"]), config["keep_files"]
-    is_windows, name = system == "windows", SYSTEMS[system]
+    is_windows, is_devbox, name = system == "windows", system == "devbox", SYSTEMS[system]
     fast_resume = is_windows and config["keep_apps"]
     spec = SIZES[size]
     st = default_state()
@@ -171,7 +199,7 @@ def run_session(state_dict, call_id: str, desktop_id: str, config: dict, region:
             st.update(kw)
             if "step" in kw:
                 step = str(kw["step"])
-                st["progress"] = (0.75 if step == "Waiting for the desktop" else START_AT.get(step.split()[0])
+                st["progress"] = (0.75 if step.startswith("Waiting for the d") else START_AT.get(step.split()[0])
                                   if st["status"] == "starting" else STOP_AT.get(step))
             saved.put("state", dict(st))
         print(f"[{desktop_id} {time.time() - t0:5.1f}s] {st['status']}: {st['step']}", flush=True)
@@ -314,7 +342,7 @@ def run_session(state_dict, call_id: str, desktop_id: str, config: dict, region:
                 image = windows.image()
             else:
                 publish(step=f"Installing {name}. Only the first time, a few minutes")
-                image = linux.image(system, config["look"])
+                image = devbox.image() if is_devbox else linux.image(system, config["look"])
                 image.build(app)
                 if aborted.is_set():
                     raise Aborted
@@ -326,7 +354,13 @@ def run_session(state_dict, call_id: str, desktop_id: str, config: dict, region:
                 encrypted_ports=[VNC_PORT], unencrypted_ports=[RDP_PORT],
             )
             command = ()
-            if not is_windows:  # a virtual machine: programs in it can do all that they can on a normal Linux
+            if is_devbox:
+                extras = config.get("extras") or []
+                command = devbox.command()
+                kwargs.update(runtime="vm", secrets=[devbox.secret(creds, extras, config.get("ssh_keys") or "")],
+                              encrypted_ports=[devbox.TERMINAL_PORT] + [devbox.CODE_PORT] * ("vscode" in extras),
+                              unencrypted_ports=[devbox.SSH_PORT])
+            elif not is_windows:  # a virtual machine: programs in it can do all that they can on a normal Linux
                 command = linux.command(config["look"])
                 kwargs.update(runtime="vm", secrets=[modal.Secret.from_dict({"PASSWORD": creds["admin_pw"]})])
             if fast_resume and keep_disk:
@@ -342,13 +376,19 @@ def run_session(state_dict, call_id: str, desktop_id: str, config: dict, region:
             windows.set_up(sb, creds)
 
         tun = sb.tunnels()
-        vnc = list(tun[VNC_PORT].tls_socket)
-        rdp = list(tun[RDP_PORT].tcp_socket)
-        publish(vnc=vnc, rdp=rdp, step="Waiting for the desktop")
+        if is_devbox:
+            ssh = list(tun[devbox.SSH_PORT].tcp_socket)
+            web = {"terminal": tun[devbox.TERMINAL_PORT].tls_socket[0]}
+            if devbox.CODE_PORT in tun:
+                web["code"] = tun[devbox.CODE_PORT].tls_socket[0]
+            publish(ssh=ssh, web=web, step="Waiting for the devbox")
+        else:
+            vnc = list(tun[VNC_PORT].tls_socket)
+            publish(vnc=vnc, rdp=list(tun[RDP_PORT].tcp_socket), step="Waiting for the desktop")
         deadline = time.time() + 180
-        while not _vnc_greets(*vnc):
+        while not (_ssh_greets(*ssh) if is_devbox else _vnc_greets(*vnc)):
             if time.time() > deadline:
-                raise RuntimeError("The screen did not start in 3 minutes")
+                raise RuntimeError("It did not start in 3 minutes")
             time.sleep(1)
         try:
             p = sb.exec(*(("cmd", "/c", "echo %MODAL_REGION%") if is_windows else ("printenv", "MODAL_REGION")), timeout=30)
@@ -371,7 +411,10 @@ def run_session(state_dict, call_id: str, desktop_id: str, config: dict, region:
                     delete_image(old_base["image_id"])
         publish(status="running", step="Running", ready_at=time.time(), last_active_at=time.time())
 
-        reason = _watch(saved, sb, st, publish, idle_min, max_hours)
+        def save_now():
+            _save_disk(saved, sb, chain_base=None)
+
+        reason = _watch(saved, sb, st, publish, idle_min, max_hours, save_now if is_devbox and keep_disk else None)
         if sb.poll() is not None:
             publish(status="stopped", step="Stopped",
                     error=None if reason == "stop" else f"{name} ended on its own (Modal limit or crash).")
@@ -411,8 +454,9 @@ def end_sandbox(sb) -> None:
             pass
 
 
-def _watch(saved: Saved, sb, st, publish, idle_min, max_hours) -> str:
-    started = time.time()
+def _watch(saved: Saved, sb, st, publish, idle_min, max_hours, save_now) -> str:
+    started = last_save = time.time()
+    work: dict = {}
     last_rdp_check = 0.0
     while True:
         time.sleep(5)
@@ -429,10 +473,16 @@ def _watch(saved: Saved, sb, st, publish, idle_min, max_hours) -> str:
         active = now - float(viewer) < 45
         if not active and now - last_rdp_check > 30:
             last_rdp_check = now
-            active = _rdp_in_use(sb, st["system"])
+            active = _devbox_in_use(sb, work) if st["system"] == "devbox" else _rdp_in_use(sb, st["system"])
         if active:
             if now - st["last_active_at"] > 25:
                 publish(last_active_at=now)
+            if save_now and now - last_save > SAVE_EVERY_S:
+                last_save = now
+                try:
+                    save_now()
+                except Exception as e:
+                    print(f"could not save in between: {e!r}", flush=True)
         elif idle_min > 0 and now - st["last_active_at"] > idle_min * 60:
             print("idle limit reached", flush=True)
             return "idle"

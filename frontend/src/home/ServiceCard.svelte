@@ -10,7 +10,7 @@
   import { data } from "../lib/data.svelte.js";
   import { Message } from "../lib/message.svelte.js";
   import { startServer, stopServer } from "../lib/servers.svelte.js";
-  import { startDesktop, stopDesktop } from "../lib/desktops.svelte.js";
+  import { iconOf, startDesktop, stopDesktop } from "../lib/desktops.svelte.js";
   import { wizard } from "../wizard/wizard.svelte.js";
   import FlipFigures from "./FlipFigures.svelte";
 
@@ -37,7 +37,10 @@
 <article class={["card", { deleting: card.deleting }]} inert={card.deleting}>
   <a class="top" href={card.link} onclick={open}>
     <span class="tile {card.color}">
-      {#if desktop}<Icon name="monitor" size={22} />{:else}<ServerIcon server={card.server} size={22} />{/if}
+      {#if desktop}<Icon name={iconOf(desktop)} size={22} />{:else}<ServerIcon
+          server={card.server}
+          size={22}
+        />{/if}
     </span>
     <span class="grow">
       <b class="one-line">{card.name}</b>

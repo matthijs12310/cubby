@@ -28,13 +28,19 @@
       icon: "monitor",
       name: "Windows",
       about: from(cheapest("windows")),
-      press: () => wizard.makeDesktop(false),
+      press: () => wizard.makeDesktop("windows"),
+    },
+    {
+      icon: "linux",
+      name: "Linux",
+      about: from(cheapest("ubuntu")),
+      press: () => wizard.makeDesktop("ubuntu"),
     },
     {
       icon: "code",
-      name: "Linux",
-      about: from(cheapest("ubuntu")),
-      press: () => wizard.makeDesktop(true),
+      name: "Devbox",
+      about: from(cheapest("devbox")),
+      press: () => wizard.makeDesktop("devbox"),
     },
   ]);
 </script>
@@ -51,7 +57,7 @@
 <style>
   .services {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
   }
   .service {
@@ -60,8 +66,8 @@
     align-items: center;
     justify-content: center;
     gap: 14px;
-    height: 300px;
-    margin-top: 10px;
+    height: 184px;
+    margin: 0;
     color: var(--dim);
     text-align: center;
     background: var(--field);
@@ -96,7 +102,7 @@
     }
     .service {
       gap: 12px;
-      height: 170px;
+      height: 150px;
       margin: 0;
     }
     b {

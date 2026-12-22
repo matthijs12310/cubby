@@ -5,6 +5,7 @@
   import MessageLine from "../components/MessageLine.svelte";
   import WorkButton from "../components/WorkButton.svelte";
   import { api } from "../lib/api.js";
+  import { iconOf, isDevbox } from "../lib/desktops.svelte.js";
   import { data } from "../lib/data.svelte.js";
   import { Message } from "../lib/message.svelte.js";
   import { fadeIn, openDown } from "../lib/motion.svelte.js";
@@ -32,14 +33,19 @@
   }
 </script>
 
-<div class="screen">
+<div class={["screen", { terminal: isDevbox(desktop) }]}>
   <!-- An open desktop keeps it on, so it is only there while you look at it. -->
   {#if isOn && data.areDesktopsReal}
-    <iframe title={desktop.name} src="/desktops/{desktop.id}/view?embed=1" transition:fadeIn></iframe>
+    <iframe
+      title={desktop.name}
+      allow="clipboard-read; clipboard-write"
+      src="/desktops/{desktop.id}/view?embed=1"
+      transition:fadeIn
+    ></iframe>
   {/if}
   {#if !isOn}
     <div class="off" transition:fadeIn>
-      <Icon name="monitor" size={48} />
+      <Icon name={iconOf(desktop)} size={48} />
       <span role="status"><FadingText {text} /></span>
       {#if now.status === "starting" && now.ask}
         <div transition:openDown>
@@ -84,6 +90,10 @@
       height: auto;
       min-height: 0;
       aspect-ratio: 16/10;
+    }
+    .terminal {
+      height: 62dvh;
+      aspect-ratio: auto;
     }
   }
 </style>

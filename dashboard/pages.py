@@ -8,6 +8,9 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
+from servers import devbox
+from servers.desktops import Saved
+
 from .cubby import Cubby
 from .errors import ApiError
 from .login import Login
@@ -115,7 +118,22 @@ def make_router(cubby: Cubby, login: Login, version: str, web_folder: Path, novn
     async def desktop_screen(desktop_id: str, request: Request):
         if not login.is_logged_in(request):
             return RedirectResponse("/login", status_code=302)
+        if (await cubby.desktops.one(desktop_id))["system"] == "devbox":
+            return await devbox_page(desktop_id, "terminal")
         return HTMLResponse(await page("desktop-view.html"))
+
+    @router.get("/desktops/{desktop_id}/code")
+    async def devbox_code(desktop_id: str, request: Request):
+        if not login.is_logged_in(request):
+            return RedirectResponse("/login", status_code=302)
+        return await devbox_page(desktop_id, "code")
+
+    async def devbox_page(desktop_id: str, name: str):
+        """To the terminal or VS Code, on the devbox itself. The secret is in the address, so nobody may keep it."""
+        state, creds = [await cubby.read(Saved.key(desktop_id, thing)) or {} for thing in ("state", "creds")]
+        link = devbox.links(state, creds).get(name)
+        headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+        return RedirectResponse(link, status_code=302, headers=headers) if link else HTMLResponse('<body style="background:#121312;color:#a5aca3;font:15px sans-serif">It is off', 409, headers)
 
     @router.get("/join")
     @router.get("/join/{code:path}")

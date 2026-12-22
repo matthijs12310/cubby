@@ -6,6 +6,7 @@
   import { data } from "../lib/data.svelte.js";
   import { listedServers } from "../lib/listed-servers.svelte.js";
   import { growIn, placesIn, smoothSize } from "../lib/motion.svelte.js";
+  import { iconOf, isDevbox } from "../lib/desktops.svelte.js";
   import { linkTo, open, page } from "../lib/page.svelte.js";
   import { logOut } from "../lib/service-worker.js";
   import { statusColor } from "../lib/text.js";
@@ -47,6 +48,24 @@
   </button>
 {/snippet}
 
+{#snippet desktops(title, list)}
+  {#if list.length}
+    <div class="title" data-comes-in>{title}</div>
+    <div class="servers" data-comes-in>
+      {#each list as desktop (desktop.id)}
+        <a
+          class="it"
+          href={linkTo.desktop(desktop.id)}
+          aria-current={page.name === "desktop" && page.serverId === desktop.id ? "page" : undefined}
+        >
+          <Icon name={iconOf(desktop)} /><span>{desktop.name}</span>
+          <i class="dot {statusColor(desktop.state.status)}"></i>
+        </a>
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+
 <nav class="side" aria-label="Main">
   <div class="brand">
     <Icon name="cube" size={26} /><strong data-comes-in>Cubby</strong><small data-comes-in>{version}</small>
@@ -78,21 +97,11 @@
     {/each}
   </div>
 
-  {#if data.desktops.length}
-    <div class="title" data-comes-in>Desktops</div>
-    <div class="servers" data-comes-in>
-      {#each data.desktops as desktop (desktop.id)}
-        <a
-          class="it"
-          href={linkTo.desktop(desktop.id)}
-          aria-current={page.name === "desktop" && page.serverId === desktop.id ? "page" : undefined}
-        >
-          <Icon name="monitor" /><span>{desktop.name}</span>
-          <i class="dot {statusColor(desktop.state.status)}"></i>
-        </a>
-      {/each}
-    </div>
-  {/if}
+  {@render desktops(
+    "Desktops",
+    data.desktops.filter((desktop) => !isDevbox(desktop)),
+  )}
+  {@render desktops("Devboxes", data.desktops.filter(isDevbox))}
   <span class="grow"></span>
   {@render pageButton("files", "folder", "Files")}
   <ThemeButton class="it dim" data-comes-in><Icon name="paint" /><span>Theme</span></ThemeButton>

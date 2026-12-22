@@ -1,4 +1,4 @@
-/** The desktops (Windows and Linux): load them, start, stop, change and delete. */
+/** The desktops (Windows and Linux) and the devboxes, which work the same: load them, start, stop, change and delete. */
 import { api } from "./api.js";
 import { data } from "./data.svelte.js";
 import { linkTo, open } from "./page.svelte.js";
@@ -9,6 +9,9 @@ const FORCE_AFTER_MS = 60_000;
 export const findDesktop = (id) => data.desktops.find((desktop) => desktop.id === id);
 export const systemOf = (id) => data.systems.find((system) => system.id === id);
 export const sizeOf = ({ system, size }) => systemOf(system)?.sizes.find(({ id }) => id === size);
+
+export const isDevbox = ({ system }) => system === "devbox";
+export const iconOf = (desktop) => (isDevbox(desktop) ? "code" : "monitor");
 
 /** "Ubuntu, KDE Plasma" */
 export function systemName({ system: id, look }) {

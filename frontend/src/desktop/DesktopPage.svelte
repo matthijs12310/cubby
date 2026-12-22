@@ -11,7 +11,16 @@
   import { smoothSize } from "../lib/motion.svelte.js";
   import { desktopPower } from "../lib/power.js";
   import { statusColor } from "../lib/text.js";
-  import { canForceStop, isStopping, startDesktop, stopDesktop, systemName } from "../lib/desktops.svelte.js";
+  import {
+    canForceStop,
+    iconOf,
+    isDevbox,
+    isStopping,
+    startDesktop,
+    stopDesktop,
+    systemName,
+  } from "../lib/desktops.svelte.js";
+  import Connect from "./Connect.svelte";
   import Machine from "./Machine.svelte";
   import RemoteDesktop from "./RemoteDesktop.svelte";
   import SavedFiles from "./SavedFiles.svelte";
@@ -56,7 +65,7 @@
 
 <div class="whole-page">
   <header class="head">
-    <span class="tile {color}"><Icon name="monitor" size={22} /></span>
+    <span class="tile {color}"><Icon name={iconOf(desktop)} size={22} /></span>
     <div class="who">
       <h1 class="one-line">{desktop.name}</h1>
       <span class="row dim status"><i class="dot {color}"></i><FadingText class="one-line" {text} /></span>
@@ -96,7 +105,7 @@
     <Screen {desktop} />
     <div class="vitals">
       <Machine {desktop} />
-      <RemoteDesktop {desktop} />
+      {#if isDevbox(desktop)}<Connect {desktop} />{:else}<RemoteDesktop {desktop} />{/if}
       <SavedFiles {desktop} />
     </div>
   </div>

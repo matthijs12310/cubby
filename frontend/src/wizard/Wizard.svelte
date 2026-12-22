@@ -9,6 +9,8 @@
   import Address from "./steps/Address.svelte";
   import DesktopSize from "./steps/DesktopSize.svelte";
   import DesktopSummary from "./steps/DesktopSummary.svelte";
+  import Extras from "./steps/Extras.svelte";
+  import KeepFiles from "./steps/KeepFiles.svelte";
   import Distro from "./steps/Distro.svelte";
   import Look from "./steps/Look.svelte";
   import CustomSize from "./steps/CustomSize.svelte";
@@ -44,6 +46,8 @@
   };
   const DESKTOP_STEPS = {
     distro: Distro,
+    extras: Extras,
+    keepFiles: KeepFiles,
     look: Look,
     desktopSize: DesktopSize,
     summary: DesktopSummary,
