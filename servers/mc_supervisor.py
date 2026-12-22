@@ -11,6 +11,7 @@
 Standard library only.
 """
 
+import base64
 import hashlib
 import json
 import os
@@ -40,6 +41,7 @@ VERSION = os.environ.get("MC_VERSION", "latest")
 RAM_MB = int(os.environ.get("MC_RAM_MB", "2048"))
 IDLE_MIN = float(os.environ.get("MC_IDLE_MIN", "10"))
 PROPS = json.loads(os.environ.get("MC_PROPS", "{}") or "{}")
+ICON = os.environ.get("MC_ICON", "")
 ALLOW = [n for n in os.environ.get("MC_ALLOW", "").split(",") if n]  # goes on the whitelist at the first start
 PLAYIT_SECRET = os.environ.get("PLAYIT_SECRET", "").strip()
 DEADLINE = float(os.environ.get("MC_DEADLINE", "0") or 0)  # end of "max run time" (epoch), 0 = none
@@ -171,6 +173,18 @@ def write_properties() -> None:
     lines = [ln for ln in lines if not ln.startswith(("server-port=", "query.port="))]
     lines.append("server-port=25565")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    write_icon()
+
+
+def write_icon() -> None:
+    """The picture in Minecraft's server list. An icon that you put there yourself stays."""
+    icon, ours = SRV / "server-icon.png", SRV / ".cubby-icon"
+    if ICON:
+        icon.write_bytes(base64.b64decode(ICON))
+        ours.touch()
+    elif ours.exists():
+        icon.unlink(missing_ok=True)
+        ours.unlink()
 
 
 def set_line(path: Path, pattern: str, line: str, new_file: str) -> None:
@@ -475,7 +489,7 @@ def request_stop() -> None:
 
 def restart(body: dict) -> bool:
     """Only Minecraft starts again, in the same container: much faster than stop and start. main() starts it."""
-    global PROPS, ADDRESS, VERSION, IDLE_MIN
+    global PROPS, ADDRESS, VERSION, IDLE_MIN, ICON
     with lock:
         if stop_requested.is_set() or restarting.is_set() or not ready.is_set() or state["backup"]:
             return False
@@ -485,6 +499,7 @@ def restart(body: dict) -> bool:
                      address_problem=None, cpu_used=None, mem_used=None)
     PROPS = body.get("props") or PROPS
     VERSION = str(body.get("version") or VERSION)
+    ICON = str(body.get("icon", ICON) or "")
     IDLE_MIN = float(body.get("idle_min") or 0)
     set_state(idle_min=IDLE_MIN)
     start_playit(str(body.get("secret") or ""))

@@ -131,6 +131,15 @@ def mc_server(sid: str, run_id: str) -> str:
     return mc_host.run_server(state_dict, servers_volume, sid, run_id)
 
 
+@app.function(image=win_image, cpu=0.125, memory=128, timeout=300, schedule=modal.Period(days=1))
+def keep_settings() -> int:
+    """Modal deletes a Dict entry that nobody reads for 7 days: your list of servers. So this reads them once a day."""
+    keys = list(state_dict.keys())
+    for k in keys:
+        state_dict.get(k)
+    return len(keys)
+
+
 @app.function(image=mc_fn_image, cpu=1, memory=1024, timeout=1800, volumes={"/data": servers_volume})
 def mc_tool(sid: str, name: str, action: str) -> dict:
     """Backup or restore the world of a stopped Minecraft server on the servers Volume, or a short playit.gg run."""
@@ -216,7 +225,8 @@ def cubby():
     versions = {f.name: hashlib.sha256(f.read_bytes()).hexdigest()[:12] for f in web_dir.iterdir() if f.is_file()}
 
     # Color themes: background (for the browser's own bar) and light or dark. The colors are in web/themes.css.
-    themes = {"": ("#161716", "dark"), "ocean": ("#0b1a20", "dark"), "ember": ("#1c1614", "dark"), "berry": ("#1a1420", "dark"),
+    # A friends page can have "cubby": green, also when this Cubby has another theme.
+    themes = {"": ("#161716", "dark"), "cubby": ("#161716", "dark"), "ocean": ("#0b1a20", "dark"), "ember": ("#1c1614", "dark"), "berry": ("#1a1420", "dark"),
               "light": ("#eef1ee", "light"), "sky": ("#e9eff8", "light")}
     theme_now = {"id": "", "at": -1e9}
 
@@ -234,7 +244,7 @@ def cubby():
         """`theme`: None is the theme of this Cubby. The page comes with its colors, so it never flashes."""
         html = (web_dir / name).read_text(encoding="utf-8").replace("{{VERSION}}", VERSION)
         theme = theme if theme in themes else await _theme()
-        if theme:
+        if theme and theme != "cubby":
             bg, scheme = themes[theme]
             html = html.replace('<html lang="en">', f'<html lang="en" data-theme="{theme}">', 1)
             html = re.sub(r'(<meta name="theme-color" content=)"[^"]*"', rf'\1"{bg}"', html, count=1)
@@ -333,7 +343,7 @@ def cubby():
     # --- Minecraft servers & Windows VPS (servers/routes.py) ---
     from servers import routes as server_routes
 
-    server_routes.register(
+    friends_look = server_routes.register(
         fastapi_app, is_authed=_is_authed, state_dict=state_dict, volume=servers_volume, mc_image=mc_image,
         region=SERVERS_REGION, win_session_fn=win_session, mc_server_fn=mc_server,
         mc_restore_fn=mc_tool,
@@ -362,7 +372,13 @@ def cubby():
     @fastapi_app.get("/join/{token:path}")
     async def join_page(token: str = ""):
         """Friends page of a Minecraft server. The page itself holds nothing private, and tells it when a link is wrong."""
-        return await _page("wake.html", {"X-Robots-Tag": "noindex, nofollow"})
+        look = await friends_look(token)
+        page = await _page("wake.html", {"X-Robots-Tag": "noindex, nofollow"}, look.get("theme"))
+        if look.get("bg"):  # in the page itself, so the picture is there from the start
+            page = HTMLResponse(page.body.decode().replace(
+                '<main class="solo look"', f'<main class="solo look photo" style="--photo:url(/api/join/{token}/pic/bg?v={look["bg"]})"', 1),
+                headers={"X-Robots-Tag": "noindex, nofollow"})
+        return page
 
     @fastapi_app.get("/healthz")
     async def healthz():
@@ -414,7 +430,7 @@ def cubby():
             theme = (await req.json()).get("theme")
         except Exception:
             theme = None
-        if theme not in themes:
+        if theme not in themes or theme == "cubby":
             return JSONResponse({"ok": False, "error": "Unknown theme"}, status_code=400)
         await state_dict.put.aio("theme", theme)
         theme_now.update(id=theme, at=time.monotonic())
@@ -428,6 +444,7 @@ def cubby():
             "app.webmanifest": "application/manifest+json",
             "cubby.svg": "image/svg+xml",
             "cube.js": "text/javascript; charset=utf-8",
+            "icons.js": "text/javascript; charset=utf-8",
             "icon-192.png": "image/png",
             "icon-512.png": "image/png",
         }

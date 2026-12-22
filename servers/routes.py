@@ -13,6 +13,8 @@ Dict keys: "mc_servers" (configs), "mc_run:<id>" (running server), "mc_net:<id>"
 """
 
 import asyncio
+import base64
+import hashlib
 import io
 import json
 import re
@@ -66,6 +68,31 @@ def _with_defaults(cfg: dict) -> dict:
 
 def _kind(cfg: dict) -> str:
     return cfg.get("kind") or "paper"
+
+
+ICONS = {"", "sword", "pick", "tree", "castle", "gem", "flame", "crown", "heart", "star", "ghost", "peak", "rocket", "flag"}
+LOOKS = {"", "cubby", "ocean", "ember", "berry", "light", "sky"}  # "": the theme of this Cubby
+
+
+def _clean_look(raw: dict, old: dict) -> dict:
+    """The friends page of one server: theme, text and "bg", the mark of the picture behind it."""
+    look = dict(old)
+    if raw.get("theme") in LOOKS:
+        look["theme"] = raw["theme"]
+    if "text" in raw:
+        look["text"] = re.sub(r"\s+", " ", str(raw["text"] or "")).strip()[:120]
+    if raw.get("bg") == "":
+        look["bg"] = ""  # a new picture comes in through its own address
+    return {k: v for k, v in look.items() if v}
+
+
+def _picture(text, limit: int) -> bytes | None:
+    """A PNG or JPEG that the page made smaller. None: not a picture, or too big."""
+    try:
+        raw = base64.b64decode(str(text or ""), validate=True)
+    except ValueError:
+        return None
+    return raw if len(raw) <= limit and raw.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")) else None
 
 
 def _clean_props(raw) -> dict:
@@ -130,6 +157,10 @@ def _clean_cfg(body: dict, old: dict | None = None) -> dict:
         props = dict(DEFAULT_PROPS if not old else cfg.get("props") or {})
         props.update(_clean_props(body.get("props")))
         cfg["props"] = props
+    if body.get("icon") in ICONS:
+        cfg["icon"] = body["icon"]
+    if isinstance(body.get("look"), dict):
+        cfg["look"] = _clean_look(body["look"], cfg.get("look") or {})
     if isinstance(body.get("allow"), list):  # put on the whitelist at the first start
         cfg["allow"] = list(dict.fromkeys(n for n in body["allow"] if isinstance(n, str) and NAME_RE.fullmatch(n)))[:50]
     if "draft" in body:  # still in the "New server" steps; keeps what the page needs to go on
@@ -162,7 +193,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
              mc_restore_fn):
     import httpx
     from fastapi import Request, WebSocket
-    from fastapi.responses import JSONResponse, StreamingResponse
+    from fastapi.responses import JSONResponse, Response, StreamingResponse
 
     versions_cache: dict = {}  # kind -> (when, versions)
     mc_lock = asyncio.Lock()
@@ -411,14 +442,65 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             cfg = servers.pop(sid)
             await state_dict.put.aio("mc_servers", servers)
         await state_dict.pop.aio(f"mc_claim:{sid}", None)
-        await state_dict.pop.aio(f"mc_plugins:{sid}", None)
-        await state_dict.pop.aio(f"mc_playit_hello:{sid}", None)
+        for key in ("mc_plugins", "mc_playit_hello", "mc_pic:icon", "mc_pic:game", "mc_pic:bg"):
+            await state_dict.pop.aio(f"{key}:{sid}", None)
         await _playit_remove_tunnel(cfg)
         try:
             await volume.remove_file.aio(f"/servers/{sid}", recursive=True)
         except Exception:
             pass  # never started: no folder
         return {"ok": True}
+
+    # ---- pictures: the icon of a server ("game" is the same one for Minecraft's own server list) and the friends page
+    pictures: dict = {}  # (key, mark) -> bytes, so not every visitor waits for the Dict
+
+    async def _picture_answer(sid: str, cfg: dict, what: str):
+        mark = str(cfg.get("icon") or "").partition("own:")[2] if what == "icon" else (cfg.get("look") or {}).get("bg")
+        if what not in ("icon", "bg") or not mark:
+            return err("not found", 404)
+        raw = pictures.get((sid, mark)) or await _dget(f"mc_pic:{what}:{sid}")
+        if not isinstance(raw, bytes):
+            return err("not found", 404)
+        if len(pictures) > 40:
+            pictures.clear()
+        pictures[sid, mark] = raw
+        return Response(raw, media_type="image/png" if raw.startswith(b"\x89PNG") else "image/jpeg",
+                        headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+    @fastapi_app.get("/api/mc/servers/{sid}/pic/{what}")
+    async def mc_picture(sid: str, what: str, req: Request):
+        if not is_authed(req):
+            return unauthorized()
+        cfg = (await _servers()).get(sid)
+        return await _picture_answer(sid, cfg, what) if cfg else err("Server not found", 404)
+
+    @fastapi_app.put("/api/mc/servers/{sid}/pic/{what}")
+    async def mc_picture_set(sid: str, what: str, req: Request):
+        if not is_authed(req):
+            return unauthorized()
+        body = await _body(req)
+        raw = _picture(body.get("image"), {"icon": 100_000, "bg": 900_000}.get(what, 0))
+        game = _picture(body.get("game"), 40_000) if what == "icon" else None
+        if not raw or (what == "icon" and not (game and game.startswith(b"\x89PNG"))):
+            return err("That is not a picture Cubby can use.")
+        mark = hashlib.sha256(raw).hexdigest()[:12]
+        async with mc_lock:
+            servers = await _servers()
+            if sid not in servers:
+                return err("Server not found", 404)
+            await state_dict.put.aio(f"mc_pic:{what}:{sid}", raw)
+            if what == "icon":
+                await state_dict.put.aio(f"mc_pic:game:{sid}", game)
+                servers[sid]["icon"] = f"own:{mark}"
+            else:
+                servers[sid]["look"] = {**(servers[sid].get("look") or {}), "bg": mark}
+            await state_dict.put.aio("mc_servers", servers)
+        return {"ok": True, "server": {"id": sid, **_public_cfg(servers[sid], region)}}
+
+    async def _game_icon(sid: str, cfg: dict) -> str:
+        """The own picture of a server, for Minecraft's server list. Empty: it has none."""
+        raw = await _dget(f"mc_pic:game:{sid}") if str(cfg.get("icon") or "").startswith("own:") else None
+        return base64.b64encode(raw).decode() if isinstance(raw, bytes) else ""
 
     # ---- playit.gg: fixed join address
     async def _playit_save(sid: str, forget: bool = False, **kw) -> dict | None:
@@ -609,6 +691,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         join = st.get("join") or {}
         status = {"stopped": "off", "running": "on", "error": "bad"}.get(st["status"], "wait")
         return {"ok": True, "name": cfg["name"], "version": await _real_version(st, cfg), "status": status,
+                "icon": cfg.get("icon") or "", "text": (cfg.get("look") or {}).get("text") or "",
                 "step": st.get("step") or "", "stopping": st["status"] == "stopping", "progress": st.get("progress"),
                 "idle_min": cfg["idle_min"], "off_in": _off_in(st) if status == "on" else None,
                 "address": (join.get(cfg["address"]) or join.get("modal"))
@@ -626,6 +709,16 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             except Exception:
                 pass  # it is stopping: the view below tells it
         return await _wake_view(sid, cfg) if sid else err("not found", 404)
+
+    async def friends_look(token: str) -> dict:
+        """The look of the page itself, for dash_app.py."""
+        _, cfg = await _by_token("wake_token", token)
+        return (cfg or {}).get("look") or {}
+
+    @fastapi_app.get("/api/join/{token}/pic/{what}")
+    async def wake_picture(token: str, what: str):
+        sid, cfg = await _by_token("wake_token", token)
+        return await _picture_answer(sid, cfg, what) if sid else err("not found", 404)
 
     @fastapi_app.post("/api/join/{token}")
     async def wake_start(token: str):
@@ -753,6 +846,8 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             if cfg.get("address") == "playit" and not cfg.get("playit_secret"):
                 return err("Connect playit.gg in the server settings, or use the Modal address.")
             run = {"token": secrets.token_urlsafe(24), "started_at": time.time(), "cfg": cfg}
+            if icon := await _game_icon(sid, cfg):
+                run["icon"] = icon
             cpu = (cfg["cpu_min"], cfg["cpu"])  # reserved (always paid), max (extra is paid while used)
             memory = int(cfg["ram_mb"]) + MC_OVERHEAD_MB
             # The supervisor stops the server at max_hours; Modal's own limit is only the backstop.
@@ -798,7 +893,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         run = await _run_info(sid)
         if not cfg or not run:
             return err("The server is not running.", 409)
-        env = mc_host.build_env(sid, {**run, "cfg": cfg})
+        env = mc_host.build_env(sid, {**run, "cfg": cfg, "icon": await _game_icon(sid, cfg)})
         if (await _mc_state(sid, cfg)).get("stale") == "all":
             try:
                 await _sup(run, "POST", "/api/stop")
@@ -820,7 +915,8 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             r = await _sup(run, "POST", "/api/restart", {
                 "version": env["MC_VERSION"], "idle_min": env["MC_IDLE_MIN"],
                 "props": json.loads(env["MC_PROPS"]), "address": env["MC_ADDRESS"],
-                "name": env.get("CONNECT_ENDPOINT", ""), "secret": env.get("PLAYIT_SECRET", "")})
+                "name": env.get("CONNECT_ENDPOINT", ""), "secret": env.get("PLAYIT_SECRET", ""),
+                "icon": env["MC_ICON"]})
         except Exception as e:
             return err(f"Server is not answering: {str(e)[:120]}", 502)
         if r.status_code == 200:
@@ -1366,3 +1462,5 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                 await ws.close()
             except Exception:
                 pass
+
+    return friends_look

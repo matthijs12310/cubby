@@ -17,6 +17,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Onest:wght@400;500;600;700&amp;display=swap">
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/themes.css">
+<script src="/static/icons.js"></script>
 <script>if (!sessionStorage.cubbySeen) document.documentElement.classList.add("look"); // nothing to show yet: the cube turns until all is there
 for (const f of ["400 14px Onest", "500 14px Onest", "600 14px Onest", "700 14px Onest", '400 14px "JetBrains Mono"', '500 14px "JetBrains Mono"']) document.fonts.load(f).catch(() => {});</script>
 <!-- blocking="render": the browser shows the old page until this one is drawn completely. So a refresh does not flash. -->
@@ -70,7 +71,7 @@ for (const f of ["400 14px Onest", "500 14px Onest", "600 14px Onest", "700 14px
       <div class="fillv" id="mcDetail" hidden>
         <header class="head">
           <button type="button" class="btn sq back" data-act="nav" data-val="home" title="Home" aria-label="Home"><i class="chev"></i></button>
-          <span class="ki" id="mcIcon"><svg class="i" width="22" height="22" aria-hidden="true"><use href="#i-cube"/></svg></span>
+          <button type="button" class="ki" id="mcIcon" data-icon title="Icon" aria-label="Pick an icon"></button>
           <div class="who"><h1 class="cut" id="mcName">Server</h1><i class="dot dot2" id="mcDot2"></i><span class="f dim st"><i class="dot" id="mcDot"></i><span id="mcState" class="cut"></span></span></div>
           <div class="f" id="mcAct" data-wide="mc"></div>
           <div id="mcJoin" data-grow="join" data-wide="join"></div>
@@ -118,14 +119,14 @@ for (const f of ["400 14px Onest", "500 14px Onest", "600 14px Onest", "700 14px
             <div class="bar" id="mcBackupBar" hidden><i></i></div>
             <ul class="list" id="mcBackups" data-grow="backups" data-list></ul></div>
           <div class="card col"><h2><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-folder"/></svg>Import a world</h2>
-            <label class="btn" id="mcImportBtn"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-folder"/></svg>Choose .zip<input type="file" id="mcImportInput" accept=".zip,application/zip" hidden></label>
+            <label class="btn" id="mcImportBtn"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-folder"/></svg>Choose .zip<input type="file" id="mcPicInput" accept="image/*" hidden><input type="file" id="mcImportInput" accept=".zip,application/zip" hidden></label>
             <p class="dim small" id="mcImportNote" role="status">A Java world. It appears in the backups, then press Restore.</p></div>
         </div>
 
         <form class="cols" data-tab-body="settings" id="mcForm" hidden autocomplete="off">
           <div class="scol">
           <div class="card col"><h2><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-cube"/></svg>General</h2>
-            <input class="in" name="name" maxlength="40" required aria-label="Name">
+            <div class="f"><button type="button" class="ki on" id="mcIconSet" data-icon title="Icon" aria-label="Pick an icon"></button><input class="in g" name="name" maxlength="40" required aria-label="Name"></div>
             <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-cube"/></svg><span>Version</span><select name="version" id="mcVersionSel"><option value="latest">Latest</option></select></label>
             <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-moon"/></svg><span>Stop when empty</span><select name="idle_min" ><option value="5">5 min</option><option value="10">10 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="0">Never</option></select></label>
             <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-clock"/></svg><span>Longest run</span><select name="max_hours" ><option value="2">2 h</option><option value="4">4 h</option><option value="8">8 h</option><option value="12">12 h</option><option value="23">23 h</option></select></label>
@@ -160,6 +161,7 @@ for (const f of ["400 14px Onest", "500 14px Onest", "600 14px Onest", "700 14px
           </div>
           <div class="card col" id="mcWakeFld"><h2><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-users"/></svg>Friends can start it</h2>
             <div class="col" id="mcWake"><label class="lb" title="A page where friends press Start and see the address. They can't stop or change anything."><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-link"/></svg>Friends link<input type="checkbox" class="sw" id="mcWakeSw"></label><div class="f lk" id="mcWakeRow" hidden></div></div>
+            <details id="mcLook" hidden><summary>Look of the page</summary><div id="mcLookIn"></div></details>
             <div class="col" id="mcGate"><label class="lb" title="Friends join one fixed address in Minecraft and the server starts. Needs a free Railway account. Minecraft older than 1.20.5 shows the real address instead."><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-bolt"/></svg>Join to start<input type="checkbox" class="sw" id="mcGateSw"></label><div class="col" id="mcGateBody" data-grow="gate" hidden></div></div>
           </div>
           <div class="card col"><button type="button" class="btn danger" id="mcDeleteBtn"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-x"/></svg>Delete server</button></div></div>

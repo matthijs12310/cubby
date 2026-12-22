@@ -47,6 +47,9 @@ The code of the servers is in `servers/`. Some names still say "cloud-gaming": t
 
 Pick a color theme with **Theme** in the menu. It is for all your devices, the login page and the friends pages.
 
+Press the icon of a server to pick another one, or use your own picture. Your own picture is also in Minecraft's server list after the next start.
+The friends page of each server can have its own colors, background picture and text (server settings, **Look of the page**).
+
 ## Minecraft servers
 
 Press **New** and pick **Minecraft**. It asks for the kind of server, the size, the world (new or a `.zip`), the join address, who can start it and a name. Each server runs in its own Modal container. The kinds: Paper, Purpur and Folia (plugins), Fabric and NeoForge (mods), and Vanilla.

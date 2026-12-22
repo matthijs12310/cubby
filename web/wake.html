@@ -11,6 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Onest:wght@400;500;600;700&amp;display=swap">
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/themes.css">
+<script src="/static/icons.js"></script>
 <script src="/static/cube.js" defer></script>
 </head>
 <body>
@@ -19,6 +20,7 @@
     <div class="f"><span class="ki" id="icon"><cube-load size="34" still></cube-load></span>
       <div class="g"><h1 id="name"></h1><span class="f dim st" role="status"><i class="dot" id="dot"></i><span id="status"></span></span></div>
       <span class="dim m" id="version"></span></div>
+    <p id="hello" hidden></p>
     <div class="col" id="body"></div>
   </div>
 </main>
@@ -135,6 +137,12 @@
     document.title = s.name;
     if (state !== "wait") window.cubeForget?.("join");
     words("name", s.name);
+    if (s.icon && $("icon")._icon !== s.icon) {
+      const own = s.icon.split("own:")[1];
+      $("icon").innerHTML = serverIcon($("icon")._icon = s.icon, 34, own ? `${url}/pic/icon?v=${own}` : "");
+    }
+    words("hello", s.text || "");
+    $("hello").hidden = !s.text;
     words("version", s.version === "latest" ? "" : s.version);
 
     if (state === "off") {

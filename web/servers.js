@@ -153,6 +153,11 @@
     return s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
   };
   const ic = (name, size = 18) => `<svg class="i" width="${size}" height="${size}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+  // The icon of a server: a drawn one, or its own picture.
+  const srvIc = (s, size = 18) => {
+    const own = s.icon?.split("own:")[1];
+    return serverIcon(s.icon || "", size, own ? `/api/mc/servers/${esc(s.id)}/pic/icon?v=${own}` : "");
+  };
   /* What moves by itself when a part of the page is drawn again:
      data-slide  the green block goes to the picked choice
      data-pane   the content of that choice comes in from the side (data-n is its place in the order)
@@ -683,8 +688,8 @@
 
   function mcRenderList() {
     if (wizOpen && $("#navServers")._html) return; // comes in when the window closes
-    put($("#navServers"), mcServers.map((s) => mcDeleting.has(s.id) ? `<a class="it deleting" data-item="${esc(s.id)}" inert>${ic("cube")}<span>${esc(s.name)}</span><i class="dot bad"></i><u class="sweep"></u></a>` : `<a class="it" data-item="${esc(s.id)}" ${s.draft ? `href="#" data-home="draft" data-id="${esc(s.id)}"` : `href="#minecraft/${esc(s.id)}"`}>
-      ${ic("cube")}<span>${esc(s.name)}</span>${s.draft ? ic("gear", 15) : `<i class="dot"></i>`}</a>`).join(""));
+    put($("#navServers"), mcServers.map((s) => mcDeleting.has(s.id) ? `<a class="it deleting" data-item="${esc(s.id)}" inert>${srvIc(s)}<span>${esc(s.name)}</span><i class="dot bad"></i><u class="sweep"></u></a>` : `<a class="it" data-item="${esc(s.id)}" ${s.draft ? `href="#" data-home="draft" data-id="${esc(s.id)}"` : `href="#minecraft/${esc(s.id)}"`}>
+      ${srvIc(s)}<span>${esc(s.name)}</span>${s.draft ? ic("gear", 15) : `<i class="dot"></i>`}</a>`).join(""));
     // Not drawn again for this: the item under the mouse stays the same one.
     for (const a of $$("#navServers a.it:not(.deleting)")) {
       const s = mcServers.find((x) => x.id === a.dataset.item);
@@ -877,6 +882,8 @@
     const on = st === "running";
     $("#mcName").textContent = s.name;
     $("#mcIcon").className = `ki ${mcDot(st)}`;
+    put($("#mcIcon"), srvIc(s, 22));
+    put($("#mcIconSet"), srvIc(s, 22));
     $("#mcDot").className = `dot ${mcDot(st)}`;
     $("#mcDot2").className = `dot dot2 ${mcDot(st)}`;
     words($("#mcState"), (!on && st !== "stopped" && st !== "error" && s.state.step) || MC_LABEL[st] || st);
@@ -1492,6 +1499,126 @@
     if (!$("#mcWakeSw")._busy) $("#mcWakeSw").checked = !!link;
     if (link) put($("#mcWakeRow"), `${cp(link, { what: "Link", cls: "btn g" })}<a class="btn sq" href="${esc(link)}" target="_blank" rel="noopener" title="Open" aria-label="Open the friends page">${ic("full", 16)}</a><button type="button" class="btn sq" data-wake="new" title="New link" aria-label="New link">${ic("undo", 16)}</button>`);
     show($("#mcWakeRow"), !!link); // closes with the old link still in it
+    mcLookRender(s);
+    show($("#mcLook"), !!link);
+  }
+
+  /* ---- icon and the look of the friends page. Both are saved on their own, not with the settings form. */
+  function mcSaveNow(s, method, path, body) {
+    mcSaveQueue = mcSaveQueue.then(async () => {
+      const j = await api(method, `/api/mc/servers/${s.id}${path}`, body);
+      const i = mcServers.findIndex((x) => x.id === s.id);
+      if (i < 0) return;
+      mcServers[i] = { ...mcServers[i], ...j.server };
+      mcRenderList();
+      if (mcSel === s.id) mcRenderDetail();
+    });
+    const done = mcSaveQueue;
+    mcSaveQueue = mcSaveQueue.catch(() => {});
+    return done;
+  }
+
+  // A smaller copy of a picture. With `square` the middle of it. Gives it as text (base64).
+  async function smaller(file, max, { square = false, type = "image/jpeg", most = 1e9 } = {}) {
+    const img = await createImageBitmap(file).catch(() => { throw new Error("This browser can't open that picture"); });
+    const cut = Math.min(img.width, img.height);
+    const [w, h] = square ? [cut, cut] : [img.width, img.height];
+    for (let size = max, q = 0.84; ; size *= 0.8, q -= 0.08) {
+      const k = Math.min(square ? 9 : 1, size / Math.max(w, h));
+      const c = Object.assign(document.createElement("canvas"), { width: Math.round(w * k), height: Math.round(h * k) });
+      const g = c.getContext("2d");
+      g.imageSmoothingQuality = "high";
+      g.drawImage(img, (img.width - w) / 2, (img.height - h) / 2, w, h, 0, 0, c.width, c.height);
+      const text = c.toDataURL(type, q).split(",")[1];
+      if (text.length * 0.75 < most || size < 300) return text;
+    }
+  }
+
+  const pickPicture = () => new Promise((done) => {
+    const input = $("#mcPicInput");
+    input.value = "";
+    input.onchange = () => done(input.files[0]);
+    input.click();
+  });
+
+  async function mcIconPick(at) {
+    const s = mcCurrent();
+    if (!s) return;
+    const tile = (v, html, on, tip) => `<button type="button" class="ki" data-v="${v}" aria-pressed="${on}" ${tip ? `title="${tip}" aria-label="${tip}"` : `aria-label="${v.slice(2) || "cube"}"`}>${html}</button>`;
+    const v = await bubble(at, `<div class="ics">${serverIcons.map((n) => tile(`i:${n}`, serverIcon(n, 22), n === (s.icon || ""))).join("")}${tile("own", ic("folder", 20), !!s.icon?.startsWith("own:"), "Your own picture")}</div>`);
+    if (!v) return;
+    try {
+      if (v !== "own") return await mcSaveNow(s, "PATCH", "", { icon: v.slice(2) });
+      const file = await pickPicture();
+      const png = { square: true, type: "image/png" };
+      await mcSaveNow(s, "PUT", "/pic/icon", { image: await smaller(file, 128, png), game: await smaller(file, 64, png) });
+    } catch (e) {
+      say(at, e.message, true);
+    }
+  }
+
+  // Drawn once. After that only what is different changes, so typing goes on and the colors fade.
+  function mcLookRender(s) {
+    const look = s.look || {};
+    // Green twice would look the same: "always green" is only there when this Cubby has another theme.
+    const mine = document.documentElement.dataset.theme;
+    const picks = [["", "Same as Cubby"], ...(mine || look.theme === "cubby" ? [["cubby", "Cubby"]] : []), ...THEMES.slice(1).filter(([id]) => id !== mine || id === look.theme)];
+    put($("#mcLookIn"), `<div class="fp" id="mcFp" aria-hidden="true"><div><span class="f"><span class="ki on" id="mcFpIcon"></span><b class="cut" id="mcFpName"></b></span><p class="dim" id="mcFpText"></p><span class="fgo">Start</span></div></div>
+      <div class="lth" role="group" aria-label="Colors">${picks.map(([id, name]) => `<button type="button" data-look="${id}" title="${name}" aria-label="${name}"><span class="sw3" ${id ? `data-theme="${id}"` : ""}></span></button>`).join("")}</div>
+      <div class="f"><button type="button" class="btn g" data-look-pic="set">${ic("folder", 16)}Background picture</button><button type="button" class="btn sq" id="mcLookOff" data-look-pic="off" title="No picture" aria-label="No picture">${ic("x", 16)}</button></div>
+      <input class="in" id="mcLookText" maxlength="120" placeholder="Text for your friends" aria-label="Text for your friends">`);
+    mcLookShow(look, s);
+  }
+
+  function mcLookShow(look, s) {
+    const fp = $("#mcFp"), text = $("#mcLookText");
+    if (look.theme) fp.dataset.theme = look.theme;
+    else delete fp.dataset.theme;
+    fp.classList.toggle("photo", !!look.bg);
+    if (look.bg) fp.style.setProperty("--photo", `url(/api/mc/servers/${s.id}/pic/bg?v=${look.bg})`);
+    put($("#mcFpIcon"), srvIc(s, 22));
+    $("#mcFpName").textContent = s.name;
+    for (const b of $$("[data-look]", $("#mcLook"))) b.setAttribute("aria-pressed", String(b.dataset.look === (look.theme || "")));
+    if ($("#mcLookOff").hidden !== !look.bg) {
+      $("#mcLookOff").hidden = !look.bg;
+      if (look.bg && !still && !calm.matches) $("#mcLookOff").animate([{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "none" }], EASE);
+    }
+    if (document.activeElement === text && text._sid === s.id) return; // being typed
+    text._sid = s.id;
+    text.value = look.text || "";
+    $("#mcFpText").textContent = look.text || "";
+    $("#mcFpText").hidden = !look.text;
+  }
+
+  function initLook() {
+    let textT = null;
+    const look = (body, at) => mcSaveNow(mcCurrent(), "PATCH", "", { look: body }).catch((e) => say(at, e.message, true));
+    $("#mcLook").addEventListener("change", (e) => e.stopPropagation());
+    $("#mcLook").addEventListener("input", (e) => {
+      e.stopPropagation();
+      if (e.target.id !== "mcLookText") return;
+      const text = e.target.value;
+      $("#mcFpText").textContent = text;
+      $("#mcFpText").hidden = !text.trim();
+      clearTimeout(textT);
+      textT = setTimeout(look, 700, { text }, e.target);
+    });
+    $("#mcLook").addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-look], [data-look-pic]");
+      const s = mcCurrent();
+      if (!b || !s) return;
+      if (b.dataset.look != null) {
+        mcLookShow({ ...s.look, theme: b.dataset.look }, s); // at once, before it is saved
+        return look({ theme: b.dataset.look }, b);
+      }
+      if (b.dataset.lookPic === "off") return look({ bg: "" }, b);
+      const file = await pickPicture();
+      work(b, async () => mcSaveNow(s, "PUT", "/pic/bg", { image: await smaller(file, 1600, { most: 800_000 }) }));
+    });
+    document.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-icon]");
+      if (b) mcIconPick(b);
+    });
   }
 
   /* ---- join to start: a sleeping listener on Railway starts the server when someone joins */
@@ -2195,6 +2322,7 @@
       mcSetTab(t.dataset.tab);
     });
     document.fonts?.ready.then(mcTabBlock);
+    initLook();
     // Saved on its own, not with the rest of the settings form.
     $("#mcWake").addEventListener("input", (e) => e.stopPropagation());
     $("#mcWake").addEventListener("change", (e) => {
@@ -2525,7 +2653,7 @@
     // off and on: three figures each. They roll over when it goes on or off.
     const tile = (key) => ([v, label, share], n) => `<div><b class="cut" ${share == null ? "" : `data-val="${key}${n}"`}>${esc(v)}</b><span class="dim small">${label}</span>${share == null ? "" : `<div class="bar"><i data-key="use:${key}${n}" data-to="${Math.min(1, share)}"></i></div>`}</div>`;
     const card = (o) => `<article class="card ${o.gone ? "deleting" : ""}" data-item="${esc(o.key)}" ${o.gone ? "inert" : ""}>
-        <a class="top" ${o.open}><span class="ki ${o.dot}">${ic(o.icon, 22)}</span><span class="g"><b class="cut">${esc(o.name)}</b><span class="dim f st"><i class="dot ${o.dot}" data-word="dot:${esc(o.key)}" data-v="${o.dot}"></i><span class="cut" data-word="st:${esc(o.key)}" title="${esc(o.status)}">${esc(o.status)}</span></span></span><span class="dim">${esc(o.price)}</span></a>
+        <a class="top" ${o.open}><span class="ki ${o.dot}">${o.pic || ic(o.icon, 22)}</span><span class="g"><b class="cut">${esc(o.name)}</b><span class="dim f st"><i class="dot ${o.dot}" data-word="dot:${esc(o.key)}" data-v="${o.dot}"></i><span class="cut" data-word="st:${esc(o.key)}" title="${esc(o.status)}">${esc(o.status)}</span></span></span><span class="dim">${esc(o.price)}</span></a>
         <a class="flip" data-flip="${esc(o.key)}" data-on="${o.on ? 1 : 0}" ${o.open} tabindex="-1"><span class="tl off1">${o.off.map(tile(esc(o.key))).join("")}</span><span class="tl on1">${((homeOn[o.key] = o.on || homeOn[o.key]) || o.off).map(tile(esc(o.key))).join("")}</span></a>
         <div class="f act" data-row="act:${esc(o.key)}">${o.act}</div>${o.gone ? '<u class="sweep"></u>' : ""}</article>`;
     let on = 0;
@@ -2539,11 +2667,11 @@
       const max = s.state.max_players || s.props?.["max-players"] || 20;
       const off = [[max, "slots"], [`${s.ram_mb / 1024} GB`, "memory"], [mcVer(s), "version"]];
       if (mcDeleting.has(s.id)) {
-        return card({ key: s.id, off, gone: true, name: s.name, icon: "cube", dot: "bad", status: "Deleting", price: s.draft ? "" : mcPriceText(s.cost_hour), open: "",
+        return card({ key: s.id, off, gone: true, name: s.name, pic: srvIc(s, 22), dot: "bad", status: "Deleting", price: s.draft ? "" : mcPriceText(s.cost_hour), open: "",
           act: `<button type="button" class="btn primary" disabled>${s.draft ? `${ic("gear", 16)}Continue` : `${ic("play", 16)}Start`}</button>` });
       }
       if (s.draft) {
-        return card({ key: s.id, off, name: s.name, icon: "cube", dot: "", status: "Not finished", price: "", open: `href="#" data-home="draft" data-id="${esc(s.id)}"`,
+        return card({ key: s.id, off, name: s.name, pic: srvIc(s, 22), dot: "", status: "Not finished", price: "", open: `href="#" data-home="draft" data-id="${esc(s.id)}"`,
           act: `<button type="button" class="btn primary" data-home="draft" data-id="${esc(s.id)}">${ic("gear", 16)}Continue</button>` });
       }
       const names = s.state.players || [];
@@ -2558,7 +2686,7 @@
       const step = st === "error" ? s.state.error : st !== "running" && st !== "stopped" ? s.state.step : "";
       const { cpu_used: cpu, mem_used: mem } = s.state;
       return card({
-        key: s.id, name: s.name, icon: "cube", dot: mcDot(st), status: step || MC_LABEL[st] || st, price: mcPriceText(s.cost_hour), open, off,
+        key: s.id, name: s.name, pic: srvIc(s, 22), dot: mcDot(st), status: step || MC_LABEL[st] || st, price: mcPriceText(s.cost_hour), open, off,
         on: st === "running" && [[`${names.length}/${max}`, "players", names.length / max],
           [cpu == null ? "-" : `${Math.min(100, Math.round((cpu / s.cpu) * 100))}%`, "CPU", cpu == null ? 0 : cpu / s.cpu],
           [mem == null ? "-" : (mem / 1024).toFixed(1), `of ${s.ram_mb / 1024} GB`, mem == null ? 0 : mem / s.ram_mb]],

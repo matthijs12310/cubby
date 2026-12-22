@@ -1,5 +1,5 @@
 /* Cubby: dashboard, login page and friends page. No page may use a middle dot. */
-:root{
+:root,[data-theme=cubby]{
   --bg:#161716;--side:#1b1c1b;--card:#222422;--in:#121312;--line:#343734;--ink:#f1f4f0;--dim:#a5aca3;
   --ac:#7bf062;--on:#0c1a08;--soft:#24361f;--ok:#7bf062;--stop:#ff8f85;--warn:#f0c060;
   --log:#c4cbc2;--url:#000;--uline:#4d524c;--pic:#0b0c0b;--lnk:#6cb6ff;--veil:#000a;--shade:#000a;--kill:#2a0703;
@@ -25,8 +25,21 @@ h2 .i,.lb .i{color:var(--dim)}
 .themes{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
 .themes button{display:grid;justify-items:center;gap:7px;padding:9px 4px;border:1px solid transparent;border-radius:11px;font-size:13px;transition:border-color .2s,background-color .2s,transform .14s}
 .themes button:hover{background:var(--in)}.themes button:active{transform:scale(.96)}.themes [aria-pressed=true]{border-color:var(--ac)}
-[data-theme=cubby]{--bg:#161716;--line:#343734;--ac:#7bf062}
 .sw3{width:46px;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);display:grid;place-items:center}.sw3::after{content:"";width:22px;height:22px;border-radius:7px;background:var(--ac)}
+
+/* Icon of a server */
+button.ki{cursor:pointer;transition:background-color .3s,color .3s,transform .14s}button.ki:hover{color:var(--ac)}button.ki:active{transform:scale(.94)}
+.own{display:block;object-fit:cover;border-radius:5px}.ki .own{width:100%;height:100%;border-radius:inherit}
+.ics{display:grid;grid-template-columns:repeat(5,44px);gap:7px;justify-content:center}.ics .ki{width:44px;height:44px}.ics [aria-pressed=true]{background:var(--soft);color:var(--ac)}
+
+/* The friends page, small, in the settings */
+#mcLookIn{display:flex;flex-direction:column;gap:12px;padding-top:4px}
+.fp{display:grid;place-items:center;height:172px;padding:14px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg);color:var(--ink);transition:background-color .3s,color .3s}
+.fp>div{display:flex;flex-direction:column;gap:9px;width:min(210px,100%);font-size:13px}.fp .fgo{padding:7px;border-radius:8px;background:var(--ac);color:var(--on);font-weight:650;text-align:center}.fp b{font-size:17px}.fp p{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.photo{background:linear-gradient(color-mix(in srgb,var(--bg) 35%,transparent),color-mix(in srgb,var(--bg) 35%,transparent)),var(--photo) center/cover}
+.solo.photo .bx,.fp.photo>div{padding:22px;border:1px solid var(--line);border-radius:20px;background:color-mix(in srgb,var(--bg) 86%,transparent)}.fp.photo>div{padding:11px;border-radius:12px}
+.lth{display:flex;gap:8px;flex-wrap:wrap}.lth button{padding:3px;border:1px solid transparent;border-radius:11px;transition:border-color .2s,transform .14s}.lth button:active{transform:scale(.94)}.lth [aria-pressed=true]{border-color:var(--ac)}
+.lth .sw3{width:34px;height:34px;border-radius:8px}.lth .sw3::after{width:16px;height:16px;border-radius:5px}
 
 /* Small parts */
 .f{display:flex;align-items:center;gap:10px}
