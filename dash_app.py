@@ -100,7 +100,7 @@ mc_image = (
     modal.Image.debian_slim()
     .apt_install("curl", "ca-certificates", "unzip")
     .run_commands(
-        "for v in 17 21 25; do mkdir -p /opt/java/$v && curl -fsSL"
+        "for v in 8 11 17 21 25; do mkdir -p /opt/java/$v && curl -fsSL"
         " https://api.adoptium.net/v3/binary/latest/$v/ga/linux/x64/jre/hotspot/normal/eclipse"
         " | tar xz -C /opt/java/$v --strip-components=1; done && /opt/java/21/bin/java -version"
     )

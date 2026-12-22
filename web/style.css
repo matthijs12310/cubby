@@ -273,6 +273,7 @@ details[open] summary::before{transform:rotate(45deg)}details.closing summary::b
 .swap{view-transition-name:none}.swap::view-transition{pointer-events:none} /* one server to another: the menu stays live */
 .swap::view-transition-group(*){animation-duration:.36s;animation-timing-function:cubic-bezier(.3,.7,.1,1)}.swap::view-transition-old(*),.swap::view-transition-new(*){width:auto;height:auto;animation-duration:.3s}
 .swap::view-transition-group(.box){overflow:clip;border-radius:14px}
+.vers{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:9px}.vers .bo{min-height:48px;padding:6px 10px;justify-content:center;font-weight:650}.vers .bo:first-child{grid-column:1/-1;min-height:60px;justify-content:flex-start;padding:10px 17px}
 .helpgo::view-transition-group(help){z-index:9}.helpgo::view-transition-old(help),.helpgo::view-transition-new(help){animation:none;opacity:1}
 .gt{display:flex;align-items:center;gap:10px;margin-bottom:14px}.gt h2{flex:1;font-size:18px;line-height:1.25}
 .gl{display:grid;gap:7px}.gl button{display:flex;align-items:center;gap:12px;min-height:50px;padding:0 14px;border:1px solid var(--line);border-radius:12px;font-weight:600;transition:background-color .2s,border-color .15s,transform .14s}.gl button:hover{background:var(--card)}.gl button:active{transform:scale(.98)}.gl .i{color:var(--ac)}.gl span{flex:1}.gm{margin-top:12px}.gm .gl{padding-top:6px}

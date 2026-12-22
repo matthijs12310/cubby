@@ -23,6 +23,8 @@ KINDS = {
     "neoforge": {"name": "NeoForge", "folder": "mods", "loaders": ["neoforge"]},
     "vanilla": {"name": "Vanilla", "folder": "", "loaders": []},
 }
+NOT_PAPER = ("1.17", "1.7.10")  # 1.17 runs only on Java 16 (use 1.17.1), and 1.7.10 has a Log4j that can not be made safe
+MINEKUBE_FROM = (1, 17)  # its plugin needs Java 17
 MINEKUBE = ("paper", "purpur")  # what the Minekube plugin works on
 OLDEST = (1, 17)  # older Vanilla and Fabric have the "Log4Shell" hole, and no simple way to close it
 NO_LOOKUPS = ["-Dlog4j2.formatMsgNoLookups=true"]  # closes it for 1.17 to 1.18
@@ -69,6 +71,8 @@ def versions(kind: str) -> list[str]:
     else:
         found = [v["id"] for v in get(MOJANG)["versions"] if v["type"] == "release"]
         found = [v for v in found if vtuple(v) >= OLDEST]
+    if kind in ("paper", "purpur"):
+        found = [v for v in found if v not in NOT_PAPER]
     return sorted((v for v in found if RELEASE.fullmatch(v)), key=vtuple, reverse=True)
 
 
@@ -105,6 +109,14 @@ def _fill_java(kind: str, version: str) -> dict:
     return get(f"{FILL_API}/{kind}/versions/{version}")["version"].get("java") or {}
 
 
+def _old_java(version: str, java: int) -> int:
+    """Old Paper does not run on a new Java. What Paper advises: 8 until 1.11, 11 until 1.16. """
+    v = vtuple(version)
+    if v >= (1, 17):
+        return max(java, 17)
+    return 11 if v >= (1, 12) else 8
+
+
 def _paper_flags(version: str) -> list[str]:
     """Purpur is made from Paper, so what Paper recommends for Java fits it too."""
     try:
@@ -123,12 +135,12 @@ def find(kind: str, version: str) -> dict:
         good = [b for b in builds if b.get("channel") == "STABLE"]
         b = (good or builds)[0]
         return {"build": str(b["id"]), "url": b["downloads"]["server:default"]["url"], "file": f"{kind}-{version}-{b['id']}.jar",
-                "java": int((info.get("version") or {}).get("minimum") or 21),
+                "java": _old_java(version, int((info.get("version") or {}).get("minimum") or 21)),
                 "flags": (info.get("flags") or {}).get("recommended") or [], "stable": bool(good)}
     if kind == "purpur":
         b = get(f"{PURPUR_API}/{version}/latest")
         return {"build": str(b["build"]), "url": f"{PURPUR_API}/{version}/{b['build']}/download", "file": f"purpur-{version}-{b['build']}.jar",
-                "java": _java(version), "flags": _paper_flags(version), "stable": (b.get("metadata") or {}).get("type") != "experimental"}
+                "java": _old_java(version, _java(version)), "flags": _paper_flags(version), "stable": (b.get("metadata") or {}).get("type") != "experimental"}
     if kind == "fabric":
         loader = next(x["loader"]["version"] for x in get(f"{FABRIC_API}/loader/{version}") if x["loader"]["stable"])
         installer = next(x["version"] for x in get(f"{FABRIC_API}/installer") if x["stable"])

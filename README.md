@@ -54,7 +54,7 @@ The friends page of each server can have its own colors, background picture and 
 
 Short guides for every part: press **?** in Cubby, or read [web/guides.md](web/guides.md).
 
-Press **New** and pick **Minecraft**. It asks for the kind of server, the size, the world (new or a `.zip`), the join address, who can start it and a name. Each server runs in its own Modal container. The kinds: Paper, Purpur and Folia (plugins), Fabric and NeoForge (mods), and Vanilla.
+Press **New** and pick **Minecraft**. It asks for the kind of server, the Minecraft version, the size, the world (new or a `.zip`), the join address, who can start it and a name. Each server runs in its own Modal container. The kinds: Paper, Purpur and Folia (plugins), Fabric and NeoForge (mods), and Vanilla.
 
 - **Many servers**, each with its own world, version, RAM (2–32 GB), CPU, and `server.properties` settings (MOTD, difficulty, game mode, PvP, whitelist, seed, …).
 - **Join address**, best first:
@@ -65,6 +65,7 @@ Press **New** and pick **Minecraft**. It asks for the kind of server, the size, 
 - **Stops by itself** after N minutes with no players (default 10), and at the max run time. The world is saved first.
 - **Backups:** one click (also while the server runs), download as `.zip`, restore when stopped. **Import** a Java world from a `.zip`.
 - **Plugins and mods:** find, install and update them from Modrinth, or upload `.jar` files. They load at the next start.
+- **Start again:** Settings has **Delete world** (the next start makes a new one) and **Reset server** (all as new, with the same settings and address). Backups stay.
 - **Another kind:** Settings → Kind keeps the world. The next start makes a backup first.
 - **Friends link:** a link where friends can start the server and see the join address, without your passphrase. It also shows who is playing and when the server stops. You choose this when you make the server.
 - **Join to start:** a sleeping listener on Railway starts the server when a friend joins (setup: [railway/README.md](railway/README.md)). You choose who can start it.

@@ -644,6 +644,30 @@
     }
   }
 
+  // What this page remembers of a server: a new one with the same name has the same id.
+  function mcForget(id) {
+    for (const x of [mcLogs, mcPl, mcBackups, seen]) for (const k of Object.keys(x)) if (k === id || (x === seen && [`${id}true`, `${id}false`].includes(k))) delete x[k];
+    if (mcFiles?.sid === id) mcFiles = null;
+    if (mcLogFor === id) {
+      mcLogFor = null;
+      mcLogSeq = 0;
+      mcLogBoot = null;
+      $("#mcConsole").textContent = "";
+    }
+  }
+
+  // Deletes the world, or all but the settings and the backups.
+  async function mcReset(btn, s, all) {
+    if (!["stopped", "error"].includes(s.state.status)) return say(btn, "Stop the server first", true);
+    const add = { mods: "mods, ", plugins: "plugins, " }[mcKind(s).add] || "";
+    if (!await ask(btn, all ? `Reset ${s.name}?` : "Delete the world?", all ? `World, ${add}players and files are gone for good. Settings, address and backups stay.` : "It is gone for good. Backups stay. The next start makes a new world.", all ? "Reset" : "Delete")) return;
+    await mcFlushSave();
+    if (!await work(btn, () => api("POST", `/api/mc/servers/${s.id}/reset`, { what: all ? "all" : "world" }))) return;
+    if (all) mcForget(s.id);
+    say(btn, all ? "The next start is like the first one" : "The next start makes a new world");
+    mcLoad();
+  }
+
   async function mcDelete(s) {
     const quiet = !$$("#navServers [data-item]").some((x) => x.dataset.item === s.id);
     mcDeleting.set(s.id, { s, quiet, i: Math.max(0, mcServers.findIndex((x) => x.id === s.id)) });
@@ -659,7 +683,10 @@
     }
     await least;
     mcDeleting.delete(s.id);
-    if (!bad) mcServers = mcServers.filter((x) => x.id !== s.id);
+    if (!bad) {
+      mcServers = mcServers.filter((x) => x.id !== s.id);
+      mcForget(s.id);
+    }
     mcRenderList();
     homeRender();
     if (bad) say(null, bad, true);
@@ -791,7 +818,7 @@
         const body = el.closest("[data-tab-body]")?.dataset.tabBody || "top";
         const key = el.id || `${body}-${(n[body] = (n[body] || 0) + 1)}`;
         el.style.viewTransitionName = on && visible(el) ? `sw-${key}` : "";
-        el.style.viewTransitionClass = on && el.matches(".card, .con, #mcTabs") ? "box" : "";
+        el.style.viewTransitionClass = on && el.matches(".card, .con") ? "box" : "";
       }
     };
     name(true);
@@ -1009,10 +1036,10 @@
   // playit, Railway and a world need a server that exists. So it is made as a "draft" when one of them is used.
   const wizStart = (d) => ({
     step: "kind", n: 0, edit: null, rail: 0, // where you are; "edit": what it was when you came from the last step
-    name: "", soft: "paper", size: "small", mode: "flex", world: "new", file: null, address: "", minekube: "", whitelist: true, allow: "", ram: 12, cpu: 8,
+    name: "", soft: "paper", version: "latest", size: "small", mode: "flex", world: "new", file: null, address: "", minekube: "", whitelist: true, allow: "", ram: 12, cpu: 8,
     starter: "link", gate: "", playit: { step: "" }, busy: false, draft: null,
     ...(d && {
-      draft: d, name: d.name, soft: mcKind(d).id, mode: d.mode, size: MC_PRESETS.find((p) => p.ram_mb === d.ram_mb)?.id || (d.ram_mb > 6144 ? "huge" : "small"), ...(d.ram_mb > 6144 && { ram: d.ram_mb / 1024, cpu: d.cpu }), allow: (d.allow || []).join(", "),
+      draft: d, name: d.name, soft: mcKind(d).id, version: d.version || "latest", mode: d.mode, size: MC_PRESETS.find((p) => p.ram_mb === d.ram_mb)?.id || (d.ram_mb > 6144 ? "huge" : "small"), ...(d.ram_mb > 6144 && { ram: d.ram_mb / 1024, cpu: d.cpu }), allow: (d.allow || []).join(", "),
       address: d.draft === "playit" ? "playit" : d.address, minekube: d.minekube_name || "",
       whitelist: d.address !== "minekube" || !!d.props["white-list"], starter: d.gate_token ? "railway" : "link", gate: d.gate_address || "",
       // Go on at the first thing that is not finished.
@@ -1061,6 +1088,7 @@
     // A click next to the window closes it: the choices are still there the next time.
     if (draft ? wiz.draft?.id !== draft.id : wiz.draft && !wiz.busy) wiz = wizStart(draft);
     if (!wiz.draft) wiz.auto = mcAutoName();
+    wizVersions(wiz.soft);
     wizUp();
   }
 
@@ -1102,12 +1130,22 @@
   }
 
   // The steps of this server. A choice that needs an account gets its own step right after it.
-  const wizSteps = (w) => ["kind", "soft", "size", ...(w.size === "huge" ? ["huge"] : []), "world", "address", ...({ playit: ["playit"], minekube: ["minekube"] }[w.address] || []),
+  const wizSteps = (w) => ["kind", "soft", "version", "size", ...(w.size === "huge" ? ["huge"] : []), "world", "address", ...({ playit: ["playit"], minekube: ["minekube"] }[w.address] || []),
     "starter", ...(w.starter === "railway" ? ["railway"] : []), "name"];
 
   const wizSize = (w) => (w.size === "huge" ? mcHuge(w.ram, w.cpu) : MC_PRESETS.find((p) => p.id === w.size));
   const wizFits = (w) => `about ${mcFits(wizSize(w))}`;
-  const wizMinekube = (w) => ["paper", "purpur"].includes(w.soft); // it is a plugin
+  const mcOld = (v, than) => v !== "latest" && v.split(".").reduce((d, x, i) => d || x - (than[i] || 0), 0) < 0;
+  const wizMinekube = (w) => ["paper", "purpur"].includes(w.soft) && !mcOld(w.version || "latest", [1, 17]); // it is a plugin, and needs Java 17
+  // The versions of each kind, asked once.
+  const wizVers = {};
+  function wizVersions(kind) {
+    wizVers[kind] ||= api("GET", `/api/mc/versions?kind=${kind}`).then((j) => (wizVers[kind] = j), (e) => {
+      delete wizVers[kind];
+      if (wizOpen && wiz.step === "version" && wiz.soft === kind) say($("#mcWiz .q"), e.message, true);
+    }).then(() => wizOpen && wiz.step === "version" && wizRender());
+    return wizVers[kind].versions ? wizVers[kind] : null;
+  }
   const wizPlayitOk = (w) => !!w.draft?.playit_address;
   const wizUrl = (w) => {
     const a = WIZ_ADDRESSES.find((x) => x.id === (w.address || "modal"));
@@ -1125,6 +1163,17 @@
       return `<div class="big3">${tile("mc", "cube", "Minecraft", small ? `from ${usd(small.low)}/h` : "")}${tile("win", "monitor", "Windows", wins.length ? `from ${usd(Math.min(...wins))}/h` : "")}${tile("dev", "code", "Devbox", "Later", true)}</div>`;
     },
     soft: (w) => wizTitle("Which kind?") + `<div class="soft">${MC_KINDS.map((k) => wizRow("soft", k.id, w.soft === k.id, k.icon, k.name, k.sub)).join("")}</div>`,
+    version(w) {
+      const all = wizVersions(w.soft);
+      const latest = wizRow("version", "latest", w.version === "latest", "star", "Latest", all?.latest || "");
+      if (!all) return wizTitle("Which version?") + `<div class="vers">${latest}</div>`;
+      // The newest one of 1.21, 1.20 and so on. All the others are in the list.
+      const top = [...new Map([...all.versions].reverse().map((v) => [v.split(".").slice(0, 2).join("."), v])).values()].reverse().filter((v) => v !== all.latest);
+      const rest = all.versions.filter((v) => v !== all.latest && !top.includes(v));
+      const own = rest.includes(w.version);
+      return wizTitle("Which version?") + `<div class="vers">${latest}${top.map((v) => `<button type="button" class="bo" data-wiz="version:${v}" aria-pressed="${w.version === v}">${v}</button>`).join("")}</div>`
+        + (rest.length ? `<select name="version" style="width:100%;height:48px" aria-label="Another version"><option value="" ${own ? "" : "selected"} disabled>Another version</option>${rest.map((v) => `<option ${w.version === v ? "selected" : ""}>${v}</option>`).join("")}</select>` : "");
+    },
     size: (w) => wizTitle("How many players?") + MC_PRESETS.map((p) => {
       const x = mcPrice({ ...p, mode: w.mode });
       return wizRow("size", p.id, w.size === p.id, p.id === "huge" ? "gear" : "users", p.label, `${p.sub} players`, x ? `${p.id === "huge" ? "from " : ""}${usd(x.low)}/h` : "");
@@ -1136,7 +1185,7 @@
     world: (w) => wizTitle("Which world?") + wizRow("world", "new", w.world === "new", "plus", "New world")
       + `<label class="bo" data-on="${w.world === "import"}">${ic("folder", 24)}<span><b>Import</b><small class="cut">${w.file ? `${esc(w.file.name)} (${fmtSize(w.file.size)})` : "A Java world you have, as a .zip"}</small></span><input type="file" name="file" accept=".zip,application/zip"></label>`,
     address: (w) => wizTitle("How do friends join?", "They type an address like this in Minecraft")
-      + `<div class="cmp">${WIZ_ADDRESSES.map((a) => (a.id === "minekube" && !wizMinekube(w) ? { ...a, off: true, good: [], bad: ["Only for Paper and Purpur"] } : a)).map((a) => `<button type="button" data-wiz="address:${a.id}" ${a.off ? "disabled" : ""} aria-pressed="${(w.address || "playit") === a.id}"><b class="t">${a.title}</b><span class="url"><b>${a.url[0]}</b>${a.url[1]}</span>${a.good.map((t) => `<span class="f y">${ic("check", 16)}${t}</span>`).join("")}${a.bad.map((t) => `<span class="f n">${ic("x", 16)}${t}</span>`).join("")}<span class="by">${a.name}</span></button>`).join("")}</div>`,
+      + `<div class="cmp">${WIZ_ADDRESSES.map((a) => (a.id === "minekube" && !wizMinekube(w) ? { ...a, off: true, good: [], bad: [["paper", "purpur"].includes(w.soft) ? "Needs 1.17 or newer" : "Only for Paper and Purpur"] } : a)).map((a) => `<button type="button" data-wiz="address:${a.id}" ${a.off ? "disabled" : ""} aria-pressed="${(w.address || "playit") === a.id}"><b class="t">${a.title}</b><span class="url"><b>${a.url[0]}</b>${a.url[1]}</span>${a.good.map((t) => `<span class="f y">${ic("check", 16)}${t}</span>`).join("")}${a.bad.map((t) => `<span class="f n">${ic("x", 16)}${t}</span>`).join("")}<span class="by">${a.name}</span></button>`).join("")}</div>`,
     playit(w) {
       const start = !w.draft?.playit_secret_set && w.playit.step !== "waiting";
       return start ? wizTitle("Connect playit.gg", "It gives your server an address that never changes")
@@ -1162,7 +1211,7 @@
       const row = (step, icon, label, value, sub = "", mono = "") => `<button type="button" data-wiz="to:${step}">${ic(icon)}<span class="dim">${label}</span><span class="v ${mono}">${value}${sub ? `<small>${sub}</small>` : ""}</span><i class="chev"></i></button>`;
       return wizTitle("Give it a name")
         + `<input class="in" name="name" maxlength="40" value="${esc(w.name)}" placeholder="${esc(w.auto || mcAutoName())}" aria-label="Name">
-        <div class="sum">${row("soft", mcKind({ kind: w.soft }).icon, "Kind", mcKind({ kind: w.soft }).name)}${row("size", "users", "Size", MC_PRESETS.find((p) => p.id === w.size).label, w.size === "huge" ? `${w.ram} GB, ${w.cpu} CPU` : "")}${row("world", "cube", "World", w.world === "import" ? "Imported" : "New")}${row("address", "link", "Friends join at", esc(wizUrl(w)), { modal: "New address each start", playit: wizPlayitOk(w) ? "" : "Not connected yet" }[w.address || "modal"], "m")}${row("starter", "play", "Friends can start it", WIZ_STARTERS.find((a) => a.id === w.starter).short, w.starter === "railway" && !wizGateOk(w) ? "Not connected yet" : "")}</div>`;
+        <div class="sum">${row("soft", mcKind({ kind: w.soft }).icon, "Kind", mcKind({ kind: w.soft }).name)}${row("version", "clock", "Version", w.version === "latest" ? "Latest" : esc(w.version), w.version === "latest" ? esc(wizVers[w.soft]?.latest || "") : "")}${row("size", "users", "Size", MC_PRESETS.find((p) => p.id === w.size).label, w.size === "huge" ? `${w.ram} GB, ${w.cpu} CPU` : "")}${row("world", "cube", "World", w.world === "import" ? "Imported" : "New")}${row("address", "link", "Friends join at", esc(wizUrl(w)), { modal: "New address each start", playit: wizPlayitOk(w) ? "" : "Not connected yet" }[w.address || "modal"], "m")}${row("starter", "play", "Friends can start it", WIZ_STARTERS.find((a) => a.id === w.starter).short, w.starter === "railway" && !wizGateOk(w) ? "Not connected yet" : "")}</div>`;
     },
   };
   const wizRow = (key, id, on, icon, title, sub = "", right = "") => `<button type="button" class="bo" data-wiz="${key}:${id}" aria-pressed="${on}">${ic(icon, 24)}<span><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</span>${right ? `<span class="r">${right}</span>` : ""}</button>`;
@@ -1267,8 +1316,10 @@
   // A choice: you see it selected, and then the next step comes in.
   function wizPick(key, value) {
     const w = wiz;
+    if (key === "soft" && w.soft !== value) w.version = "latest"; // the other kind may not have that one
     w[key] = value;
-    if (key === "soft" && w.address === "minekube" && !wizMinekube(w)) w.address = "";
+    if (key === "soft") wizVersions(value); // so they are there in the next step
+    if (["soft", "version"].includes(key) && w.address === "minekube" && !wizMinekube(w)) w.address = "";
     if (key === "address" && value === "minekube" && !w.minekube) w.minekube = `mc-${Math.random().toString(36).slice(2, 6).padEnd(4, "0")}`;
     if (key === "world") w.file = null;
     wizSave(w);
@@ -1307,6 +1358,7 @@
 
   function wizInput(e) {
     const { name, type, value, checked, files } = e.target;
+    if (name === "version") return wizPick("version", value);
     if (type === "file") {
       const f = files[0];
       if (!f || !mcZipOk(f)) return;
@@ -1336,7 +1388,7 @@
     const { ram_mb, cpu, cpu_min } = wizSize(w);
     const minekube = w.address === "minekube";
     return {
-      name: w.name.trim() || w.auto || mcAutoName(), kind: w.soft, ram_mb, cpu, cpu_min, mode: w.mode, address: w.address || "modal", minekube_name: minekube ? w.minekube : "", allow: wizNames(w),
+      name: w.name.trim() || w.auto || mcAutoName(), kind: w.soft, version: w.version, ram_mb, cpu, cpu_min, mode: w.mode, address: w.address || "modal", minekube_name: minekube ? w.minekube : "", allow: wizNames(w),
       props: { "white-list": minekube && w.whitelist, "max-players": { large: 25, huge: mcFits(wizSize(w)) }[w.size] || 10 },
       draft: draft && (w.address === "playit" ? "playit" : "yes"),
     };
@@ -1413,7 +1465,7 @@
     }
     if (key === "kind") return wizGo(1);
     if (key === "to") {
-      w.edit = { soft: w.soft, size: w.size, ram: w.ram, cpu: w.cpu, world: w.world, file: w.file, address: w.address, starter: w.starter };
+      w.edit = { soft: w.soft, version: w.version, size: w.size, ram: w.ram, cpu: w.cpu, world: w.world, file: w.file, address: w.address, starter: w.starter };
       return wizStep(value, -1);
     }
     if (value) return wizPick(key, value);
@@ -2523,6 +2575,7 @@
         await mcFlushSave();
         return mcRestart(mcCurrent());
       }
+      if (t.id === "mcWorldBtn" || t.id === "mcResetBtn") return mcReset(t, s, t.id === "mcResetBtn");
       if (t.id === "mcDeleteBtn") {
         if (!await ask(t, `Delete ${s.name}?`, "World, plugins and backups are gone for good.", "Delete")) return;
         mcDirty = null;

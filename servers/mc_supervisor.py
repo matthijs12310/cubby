@@ -57,7 +57,7 @@ RESUMED = os.environ.get("MC_RESUMED", "")  # "saved"/"unsaved" when Modal start
 BOOT_ID = f"{time.time():.0f}-{os.getpid()}"
 CONNECT_REPO = "https://github.com/minekube/connect-java/releases"
 UA = software.UA
-JAVA_DIRS = {25: "/opt/java/25", 21: "/opt/java/21", 17: "/opt/java/17"}
+JAVA_DIRS = {25: "/opt/java/25", 21: "/opt/java/21", 17: "/opt/java/17", 11: "/opt/java/11", 8: "/opt/java/8"}
 WORLD_DIRS = ("world", "world_nether", "world_the_end")
 
 lock = threading.Lock()
@@ -275,11 +275,11 @@ def minekube_args() -> list[str]:
     version = str(state["version"])
     limit = MINEKUBE_NOT.get(jar.stem.removeprefix("minekube-").removeprefix("v"))
     bad = MINEKUBE_BAD.read_text().splitlines() if MINEKUBE_BAD.exists() else []
-    if f"{jar.name} {version}" in bad or (limit and software.vtuple(version) >= limit):
-        log(f"[manager] Minekube does not work on Minecraft {version} yet. The server starts without it.")
+    if software.vtuple(version) < software.MINEKUBE_FROM or f"{jar.name} {version}" in bad or (limit and software.vtuple(version) >= limit):
+        log(f"[manager] Minekube does not work on Minecraft {version}. The server starts without it.")
         minekube_off()
         return []
-    return [f"--add-plugin={jar}"]
+    return add_plugin(jar)
 
 
 def commit_volume() -> None:
@@ -355,13 +355,25 @@ yNPyj7SM4a2OmBrBLx1vU8MGQ09NnZPEFpwMIfc7tnfgNI5jLxzwdI5hORz7b1GRUEkym9JM59bN/JbX
 imlnLBqTsOZd4bhClhhCNYIT1QiK1tbjG6tb8STG6drWgWGdvo0+svRJpGec3trJMrINkROwz1A/hsT59lAlHOiNlKGdooUhEjnFTR/ovSd4p4z+s5x3
 SFILlbNHOXVk50fKePARM2RGPmFSZXzF2N4JHgfHy3hK7uenIJS0Ds6dOxaU400Za9XaDJsKHtgPzGGLli3k2qb/Dscu3gO/AP1Ppko=
 """
+OWN = "cubby-"  # the names of our own plugins in the plugins folder. The page does not show them
 CUBBY_RE = re.compile(r"^(?:\[[^\]]*\] ?)+: \[Cubby\] (Ready|Refused ([A-Za-z0-9_.]{1,20}) ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}))\s*$")
 told = threading.Event()  # that plugin is there, so the log is not needed
+
+
+def add_plugin(jar: Path) -> list[str]:
+    """A plugin of Cubby, next to your own ones. Before 1.16.5 Paper can only load it from the plugins folder."""
+    if software.vtuple(str(state["version"])) >= (1, 16, 5):
+        return [f"--add-plugin={jar}"]
+    (SRV / "plugins").mkdir(exist_ok=True)
+    shutil.copyfile(jar, SRV / "plugins" / f"{OWN}{jar.name.removeprefix(OWN)}")
+    return []
 
 
 def refused_plugin() -> list[str]:
     if software.KINDS[KIND]["folder"] != "plugins":
         return []
+    for old in (SRV / "plugins").glob(f"{OWN}*.jar"):  # from the last start
+        old.unlink()
     try:
         jar = JARS / "cubby-refused-1.jar"
         if not jar.exists():
@@ -370,7 +382,7 @@ def refused_plugin() -> list[str]:
                 z.writestr("plugin.yml", 'name: Cubby\nversion: "1"\nmain: cubby.Refused\napi-version: "1.13"\nfolia-supported: true\n')
                 z.writestr("cubby/Refused.class", zlib.decompress(base64.b64decode(REFUSED_CLASS)))
             tmp.replace(jar)
-        return [f"--add-plugin={jar}"]
+        return add_plugin(jar)
     except Exception as e:  # the server starts without it too
         log(f"[manager] {e}")
         return []
@@ -1182,6 +1194,22 @@ def fast_make() -> int:
     return 0
 
 
+def safe_log() -> list[str]:
+    """Old servers have a Log4j where a chat message can run code ("Log4Shell"). Not all builds of Paper are repaired. The
+    part that does it is one class. Java looks here first, finds an empty one, and Log4j goes on without it."""
+    if software.vtuple(str(state["version"])) >= (1, 18, 1):
+        return []
+    def text(t: str) -> bytes:
+        return b"\x01" + len(t).to_bytes(2, "big") + t.encode()
+    name = "org/apache/logging/log4j/core/lookup/JndiLookup"
+    code = (bytes.fromhex("cafebabe000000340005" "070002") + text(name) + bytes.fromhex("070004") + text("java/lang/Object")
+            + bytes.fromhex("0021" "0001" "0003" "0000000000000000"))
+    jar = Path("/tmp/cubby-safe-log.jar")
+    with zipfile.ZipFile(jar, "w") as z:
+        z.writestr(f"{name}.class", code)
+    return [f"-Xbootclasspath/a:{jar}"]
+
+
 def server_command() -> list[str]:
     """Downloads the server when it is not there yet, and gives the command that starts it."""
     name = software.KINDS[KIND]["name"]
@@ -1205,8 +1233,8 @@ def server_command() -> list[str]:
     (SRV / "eula.txt").write_text("# Accepted via the dashboard (https://aka.ms/MinecraftEULA)\neula=true\n")
     heap = max(512, RAM_MB)
     log(f"[manager] Starting {name} {version} #{build} with {Path(java).parent.parent.name} java, {heap} MB heap")
-    # Java makes as many threads as your size has CPUs, also when the machine has more.
-    return [java, f"-Xms{heap}M", f"-Xmx{heap}M", *found["flags"], *run, "--nogui"]
+    old = software.vtuple(str(state["version"])) < (1, 15)  # does not know that word, and never opens a window here
+    return [java, f"-Xms{heap}M", f"-Xmx{heap}M", *found["flags"], *safe_log(), *run, *([] if old else ["--nogui"])]
 
 
 # From Minecraft 26 on, Paper keeps these per world. The others keep them once, for all worlds.

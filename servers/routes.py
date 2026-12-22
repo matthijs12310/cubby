@@ -146,7 +146,8 @@ def _clean_cfg(body: dict, old: dict | None = None) -> dict:
         cfg["address"] = body.get("address") if body.get("address") in ("playit", "minekube") else "modal"
     if body.get("minekube_name"):
         cfg["minekube_name"] = _minekube_name(str(body["minekube_name"]))
-    if cfg["address"] == "minekube" and _kind(cfg) not in software.MINEKUBE:
+    if cfg["address"] == "minekube" and (_kind(cfg) not in software.MINEKUBE or (
+            cfg["version"] != "latest" and software.vtuple(cfg["version"]) < software.MINEKUBE_FROM)):
         cfg["address"] = "modal"  # Minekube is a plugin
     if cfg["address"] == "minekube" and not cfg.get("minekube_name"):
         cfg["minekube_name"] = _minekube_name(f"{cfg['name'][:11]}-{secrets.token_hex(2)}")
@@ -490,7 +491,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         if kind not in software.KINDS:
             return err("Unknown kind")
         try:
-            return {"ok": True, "versions": (await _versions(kind))[:40]}
+            return {"ok": True, "versions": await _versions(kind), "latest": await _latest(kind)}
         except Exception as e:
             return err(f"The version list can't be loaded: {str(e)[:120]}", 502)
 
@@ -524,8 +525,9 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                 return err("You can have up to 20 servers.")
             base = re.sub(r"[^a-z0-9]+", "-", str(body.get("name") or "server").lower()).strip("-")[:20] or "server"
             sid = base
-            while sid in servers:
+            while sid in servers or await _list_dir(f"/servers/{sid}"):  # also not a folder that is still there
                 sid = f"{base}-{secrets.token_hex(2)}"
+            await _clear_keys(sid, *KEYS)
             cfg = _clean_cfg(body)
             cfg["created_at"] = time.time()
             servers[sid] = cfg
@@ -556,6 +558,87 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             await state_dict.put.aio("mc_servers", servers)
         return {"ok": True, "server": {"id": sid, **_public_cfg(servers[sid], region)}}
 
+    async def _working(sid: str) -> dict | None:
+        """The run of a server that is really on. After an error (or at the very end of Stop) Minecraft is off, but its
+        machine stays a moment, so the page can read why. Nothing is lost then: end that machine now."""
+        run = await _running(sid)
+        if not run:
+            return None
+        try:
+            r = await _sup(run, "GET", "/api/state", timeout=4.0)
+            if r.status_code != 200 or r.json().get("status") not in ("error", "stopped"):
+                return run
+        except Exception:
+            return run  # it does not answer: starting, or closing by itself
+        await _end_run(sid, run)
+        for _ in range(20):
+            if not await _run_alive(run):
+                break
+            await asyncio.sleep(0.5)
+        return None
+
+    async def _end_run(sid: str, run: dict) -> None:
+        await _forget_run(sid)  # first, so a moved server does not start again
+        try:
+            if run.get("call_id"):
+                await modal.FunctionCall.from_id(run["call_id"]).cancel.aio(terminate_containers=True)
+            elif run.get("sandbox_id"):
+                await (await modal.Sandbox.from_id.aio(run["sandbox_id"])).terminate.aio()
+        except Exception as e:
+            print(f"[mc] end {sid}: {e!r}", flush=True)
+
+    async def _clear_files(sid: str, world: bool = False, keep: tuple = ()) -> str:
+        """Deletes the folder of a server, or only its world. Gives what is still there after it, "" when all is gone."""
+        top = f"/servers/{sid}"
+        # .mcg_version: a new world may also be of an older Minecraft version.
+        only = ("world", "world_nether", "world_the_end", ".mcg_version")
+
+        async def left() -> list[str]:
+            names = [Path(e.path).name for e in await _list_dir(top)]
+            return [n for n in names if n not in keep and (not world or n in only)]
+
+        for _ in range(3):
+            names = await left()
+            if not names:
+                break
+            await asyncio.gather(*[volume.remove_file.aio(f"{top}/{n}", recursive=True) for n in names], return_exceptions=True)
+        else:
+            names = await left()
+        if not names and not world and not keep:
+            try:
+                await volume.remove_file.aio(top, recursive=True)
+            except Exception:
+                pass  # never started: no folder
+        return ", ".join(names[:3])
+
+    async def _clear_keys(sid: str, *keys: str) -> None:
+        await asyncio.gather(*[state_dict.pop.aio(f"{k}:{sid}", None) for k in keys], return_exceptions=True)
+
+    # All that Cubby keeps about one server, next to its folder and its row in the list.
+    KEYS = ("mc_run", "mc_net", "mc_claim", "mc_plugins", "mc_playit_hello", "mc_playit_lock", "mc_backup", "mc_backup_at",
+            "mc_pic:icon", "mc_pic:game", "mc_pic:bg")
+
+    @fastapi_app.post("/api/mc/servers/{sid}/reset")
+    async def mc_reset(sid: str, req: Request):
+        """{"what": "world"}: the next start makes a new world. {"what": "all"}: a new server with the same settings and
+        address. The backups stay."""
+        if not is_authed(req):
+            return unauthorized()
+        what = (await _body(req)).get("what")
+        if what not in ("world", "all"):
+            return err("Bad request")
+        async with mc_lock:
+            if sid not in await _servers():
+                return err("Server not found", 404)
+            if await _working(sid):
+                return err("Stop the server first.", 409)
+            left = await _clear_files(sid, world=what == "world", keep=("backups",))
+            if left:
+                return err(f"Could not delete: {left}. Try again.", 502)
+            if what == "all":
+                await _clear_keys(sid, "mc_plugins")
+        return {"ok": True}
+
     @fastapi_app.delete("/api/mc/servers/{sid}")
     async def mc_delete(sid: str, req: Request):
         if not is_authed(req):
@@ -564,18 +647,18 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             servers = await _servers()
             if sid not in servers:
                 return err("Server not found", 404)
-            if await _running(sid):
+            if await _working(sid):
                 return err("Stop the server first.", 409)
+            left = await _clear_files(sid)
+            if left:
+                return err(f"Could not delete: {left}. Try again.", 502)
             cfg = servers.pop(sid)
             await state_dict.put.aio("mc_servers", servers)
-        await state_dict.pop.aio(f"mc_claim:{sid}", None)
-        for key in ("mc_plugins", "mc_playit_hello", "mc_pic:icon", "mc_pic:game", "mc_pic:bg"):
-            await state_dict.pop.aio(f"{key}:{sid}", None)
+            await _clear_keys(sid, *KEYS)
+            for k in [k for k in pictures if k[0] == sid]:
+                pictures.pop(k, None)
+            ending.pop(sid, None)
         await _playit_remove_tunnel(cfg)
-        try:
-            await volume.remove_file.aio(f"/servers/{sid}", recursive=True)
-        except Exception:
-            pass  # never started: no folder
         return {"ok": True}
 
     # ---- the Files page: everything on the servers Volume
@@ -591,7 +674,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         if parts[0] != "servers" or len(parts) < 2:
             return ""
         cfg = (await _servers()).get(parts[1])
-        if cfg and await _running(parts[1]):
+        if cfg and await _working(parts[1]):
             return f"Stop {cfg['name']} first."
         return ""
 
@@ -1059,7 +1142,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             cfg = (await _servers()).get(sid)
             if not cfg:
                 return err("Server not found", 404)
-            if await _running(sid):
+            if await _working(sid):
                 return {"ok": True, "already": True}
             if cfg.get("draft"):
                 return err("Finish creating this server first.", 409)
@@ -1162,14 +1245,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         if not run:
             return {"ok": True}
         if body.get("force"):
-            await _forget_run(sid)  # first, so a moved server does not start again
-            try:
-                if run.get("call_id"):
-                    await modal.FunctionCall.from_id(run["call_id"]).cancel.aio(terminate_containers=True)
-                elif run.get("sandbox_id"):
-                    await (await modal.Sandbox.from_id.aio(run["sandbox_id"])).terminate.aio()
-            except Exception as e:
-                print(f"[mc] force stop {sid}: {e!r}", flush=True)
+            await _end_run(sid, run)
             return {"ok": True}
         try:
             r = await _sup(run, "POST", "/api/stop")
@@ -1207,7 +1283,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
     async def mc_backup(sid: str, req: Request):
         if not is_authed(req):
             return unauthorized()
-        if await _running(sid):
+        if await _working(sid):
             return await _sup_route(sid, req, "POST", "/api/backup", {"label": "manual"})
         # Stopped: zip the world in a short function on the Volume.
         if sid not in await _servers():
@@ -1361,7 +1437,8 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         backups = [{"name": Path(e.path).name, "size": e.size, "mtime": e.mtime}
                    for e in await _list_dir(f"/servers/{sid}/backups") if e.path.endswith(".zip")]
         jars = [{"name": Path(e.path).name, "size": e.size, "mtime": e.mtime}
-                for e in await _list_dir(await _plugin_dir(sid)) if e.path.endswith(".jar")]
+                for e in await _list_dir(await _plugin_dir(sid))
+                if e.path.endswith(".jar") and not Path(e.path).name.startswith("cubby-")]  # ours, on old versions
         known = await _dget(f"mc_plugins:{sid}", {}) or {}
         for j in jars:  # installed with the plugin finder
             j.update({k: known.get(j["name"], {}).get(k) for k in ("id", "title", "version", "slug")})
@@ -1389,7 +1466,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             return unauthorized()
         if not FILE_RE.fullmatch(name) or not name.endswith(".zip"):
             return err("Bad file name")
-        if await _running(sid):
+        if await _working(sid):
             return err("Stop the server first.", 409)
         res = await mc_restore_fn.remote.aio(sid, name, "restore")
         return JSONResponse(res, status_code=200 if res.get("ok") else 400)
