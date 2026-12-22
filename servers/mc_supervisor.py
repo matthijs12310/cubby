@@ -242,10 +242,39 @@ def minekube_plugin() -> Path:
     return jar
 
 
+MINEKUBE_NOT = {"0.16.0": (26, 4)}  # plugin version -> the first Minecraft version it can't work on
+MINEKUBE_BAD = JARS / "minekube-not.txt"  # the same, found out by a server that tried: "jar version" on each line
+
+
+def minekube_off() -> None:
+    set_state(address_problem=f"Minekube does not work on Minecraft {state['version']} yet. Until then, use the address shown here.")
+
+
+def minekube_failed() -> None:
+    """The plugin could not start. The next start leaves it out, until there is a newer one."""
+    minekube_off()
+    try:
+        jar = max(JARS.glob("minekube-*.jar"), key=lambda p: software.vtuple(p.stem))
+        with MINEKUBE_BAD.open("a") as f:
+            f.write(f"{jar.name} {state['version']}\n")
+    except Exception as e:
+        log(f"[manager] {e}")
+
+
 def minekube_args() -> list[str]:
-    args = [f"--add-plugin={minekube_plugin()}"] if ADDRESS == "minekube" and KIND in software.MINEKUBE else []
-    set_state(minekube=os.environ.get("CONNECT_ENDPOINT", "") if args else "")
-    return args
+    if ADDRESS != "minekube" or KIND not in software.MINEKUBE:
+        set_state(minekube="")
+        return []
+    set_state(minekube=os.environ.get("CONNECT_ENDPOINT", ""))
+    jar = minekube_plugin()
+    version = str(state["version"])
+    limit = MINEKUBE_NOT.get(jar.stem.removeprefix("minekube-").removeprefix("v"))
+    bad = MINEKUBE_BAD.read_text().splitlines() if MINEKUBE_BAD.exists() else []
+    if f"{jar.name} {version}" in bad or (limit and software.vtuple(version) >= limit):
+        log(f"[manager] Minekube does not work on Minecraft {version} yet. The server starts without it.")
+        minekube_off()
+        return []
+    return [f"--add-plugin={jar}"]
 
 
 def commit_volume() -> None:
@@ -347,17 +376,23 @@ def refused_plugin() -> list[str]:
 UUID_RE = re.compile(r"^(?:\[[^\]]*\] ?)+: UUID of player ([A-Za-z0-9_.]{1,20}) is ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*$")
 REFUSED_RE = re.compile(r"^(?:\[[^\]]*\] ?)+: Disconnecting (\S+).*: You are not white-?listed on this server", re.I)
 coming: dict[str, str] = {}  # name -> UUID, of players who are logging in now
-asked: dict[str, str] = {}  # name -> UUID, refused by the whitelist
-hidden: set[str] = set()  # UUIDs you said no to
+asked: dict[str, tuple[str, float]] = {}  # name -> (UUID, when), refused by the whitelist
+ASK_TIME = 180  # seconds that such a question stays
 
 
 def ask_for(name: str, uuid: str) -> None:
     """Someone wants to join. Call it with the lock."""
     asked.pop(name, None)
-    if uuid not in hidden:
-        asked[name] = uuid
+    asked[name] = (uuid, time.time())
     for old in list(asked)[:-10]:  # the newest ones: strangers may try too
         del asked[old]
+
+
+def asking() -> list[str]:
+    """Who wants to join now. Call it with the lock."""
+    for name in [n for n, (_, at) in asked.items() if time.time() - at > ASK_TIME]:
+        del asked[name]
+    return list(asked)
 
 
 def whitelist_watch(line: str) -> None:
@@ -404,7 +439,7 @@ def whitelist_file(change) -> bool:
 
 def allow_asked(name: str) -> tuple[bool, str]:
     with lock:
-        uuid = asked.get(name)
+        uuid = asked[name][0] if name in asking() else ""
     if not uuid:
         return False, "This player has to try to join again"
     try:
@@ -450,6 +485,8 @@ def reader() -> None:
             why = "is not allowed" if "invalid" in m[0] else "belongs to someone else"
             set_state(address_problem=f"This Minekube name {why}. Pick another name in the settings, "
                                       "then restart the server. Until then, use the address shown here.")
+        elif "[connect] Failed to inject the packet listener" in line:
+            minekube_failed()
         elif m := LOGIN_RE.search(line) or JOIN_RE.search(line):
             with lock:
                 if m.group(1) not in state["players"]:
@@ -688,7 +725,7 @@ PLAYER_CMDS = {
 def players_mark() -> str:
     """Another value when someone joins or leaves, or when one of the lists changes."""
     with lock:
-        seen = [state["status"], *state["players"], "", *asked]
+        seen = [state["status"], *state["players"], "", *asking()]
     for name in ("ops.json", "whitelist.json", "banned-players.json", "server.properties"):
         try:
             seen.append(str((SRV / name).stat().st_mtime_ns))
@@ -718,9 +755,9 @@ def player_action(action: str, name: str) -> tuple[bool, str]:
         return False, "Unknown action"
     if "{}" in PLAYER_CMDS.get(action, "{}") and not PLAYER_RE.fullmatch(name):
         return False, "This is not a valid player name"
-    if action == "refuse":  # only hides the question
+    if action == "refuse":  # only takes the question away: when they try again, it comes back
         with lock:
-            hidden.add(asked.pop(name, ""))
+            asked.pop(name, None)
         return True, "Hidden"
     if not ready.is_set() or stop_requested.is_set():
         return False, "The server is not ready"
@@ -793,7 +830,7 @@ class Api(BaseHTTPRequestHandler):
                 time.sleep(0.25)  # the page waits here, so it hears about a join at once
             mark = players_mark()
             with lock:
-                online, waiting = list(state["players"]), list(asked)
+                online, waiting = list(state["players"]), asking()
             lists = player_lists()
             waiting = [n for n in reversed(waiting) if n not in online and n not in lists["whitelist"]] if lists["whitelist_on"] else []
             return self._json({"ok": True, "v": mark, "online": online, "asked": waiting, **lists})

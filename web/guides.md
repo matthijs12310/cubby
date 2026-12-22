@@ -66,7 +66,7 @@ The server starts when a friend joins it in Minecraft.
 <!-- players users -->
 - **Whitelist**: only these players can join.
 - **Operator**: can use all commands. Give it only to people you trust.
-- Someone who was refused is under **Wants to join**. Press **Allow**.
+- Someone who was refused is under **Wants to join**. Press **Allow**. The question goes away after 3 minutes; it comes back when they try again.
 
 > Start the server first. You cannot change players while it is off.
 
