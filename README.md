@@ -78,7 +78,8 @@ By starting a server you accept the [Minecraft EULA](https://aka.ms/MinecraftEUL
 Sidebar → **Windows**. Windows Server 2025 in a [Modal Windows Sandbox](https://modal.com/docs/guide/sandbox-windows) (beta, CPU only, no GPU).
 
 - **Desktop in the dashboard** (noVNC, works on phones too) and **Remote Desktop (RDP)** from your PC: address, user, password and a `.rdp` file are on the page.
-- **Sizes:** 2 CPU / 4 GiB (~$0.52/h), 4 / 8 (~$1.04/h), 8 / 16 (~$2.09/h). Picked at each start.
+- **Sizes:** 2 CPU / 4 GiB ($0.23-0.60/h), 4 / 8 ($0.47-1.20/h), 8 / 16 ($0.93-2.40/h). You pay the low price while Windows does nothing, and more only while it uses the CPU. Picked at each start.
+- **No free computer in Europe?** After 20 seconds you can press **Start anywhere**. Cubby keeps looking in Europe too and takes the first one.
 - **Saved disk:** on stop, the whole disk is saved (installed apps, files, settings). The next start boots it in about 10 s in your region. **Clean Windows** deletes it.
 - **Keep apps open** (optional): also saves memory, so Windows wakes up with your apps still open in ~5 s. Modal can't pin the region for this, so it runs in US East, and the saved memory lasts 7 days (then it boots the saved disk).
 - **Stops by itself** when nobody watched the desktop (browser view or RDP) for N minutes (default 15), and at the max run time.

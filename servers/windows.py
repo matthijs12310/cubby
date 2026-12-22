@@ -8,9 +8,11 @@ Flow (runs inside `win_session`, a small CPU function, one per session):
      the desktop (dashboard viewer or RDP) for `idle_min` minutes, or at the time limit.
   5. On stop: save the disk (filesystem snapshot; optional memory snapshot), delete unused old ones.
 
-Dict keys: "win" (live state), "win_cmd" (stop request), "win_disk" (saved disk), "win_creds" (passwords).
+Dict keys: "win" (live state), "win_cmd" (stop, or "anywhere": also look outside the region), "win_disk" (saved disk),
+"win_base" (a clean Windows with the viewer in it, made at the first start), "win_creds" (passwords).
 """
 
+import queue
 import secrets
 import socket
 import ssl
@@ -19,25 +21,31 @@ import time
 
 import modal
 
+from .pricing import region_multiplier
+
 BASE_IMAGE = "modal/base/windows-server:latest"
 VNC_PORT = 5900
 RDP_PORT = 3389
 TIGHTVNC_MSI = "https://www.tightvnc.com/download/2.8.91/tightvnc-2.8.91-gpl-setup-64bit.msi"
 SETUP_VERSION = 3  # bump when SETUP_PS changes so old saved disks get the new setup
 
-# (cpu, memory MiB) presets; prices from Modal's Windows Sandbox docs.
+# "cpu": the most it can use, "cpu_min": what is always yours and always paid. Prices from Modal's Windows Sandbox docs.
 SIZES = {
-    "s": {"cpu": 2, "memory": 4096, "label": "2 CPU, 4 GB"},
-    "m": {"cpu": 4, "memory": 8192, "label": "4 CPU, 8 GB"},
-    "l": {"cpu": 8, "memory": 16384, "label": "8 CPU, 16 GB"},
+    "s": {"cpu": 2, "cpu_min": 0.5, "memory": 4096, "label": "2 CPU, 4 GB"},
+    "m": {"cpu": 4, "cpu_min": 1, "memory": 8192, "label": "4 CPU, 8 GB"},
+    "l": {"cpu": 8, "cpu_min": 2, "memory": 16384, "label": "8 CPU, 16 GB"},
 }
+ASK_AFTER_S = 20  # no free machine in the region for this long: ask if it may be anywhere
 CPU_HOUR = 0.2129
 GIB_HOUR = 0.0240
 
 
-def size_cost(key: str) -> float:
+def size_cost(key: str, region: str | None = None) -> dict:
+    """Price per hour: "low" = Windows does nothing, "high" = it uses all of its CPU."""
     s = SIZES.get(key) or SIZES["s"]
-    return round(s["cpu"] * CPU_HOUR + s["memory"] / 1024 * GIB_HOUR, 2)
+    memory = s["memory"] / 1024 * GIB_HOUR
+    m = region_multiplier(region)
+    return {"low": round((s["cpu_min"] * CPU_HOUR + memory) * m, 4), "high": round((s["cpu"] * CPU_HOUR + memory) * m, 4)}
 
 
 def default_state() -> dict:
@@ -56,11 +64,12 @@ def default_state() -> dict:
         "last_active_at": None,
         "error": None,
         "progress": None,  # 0-1, how far the start or the stop is
+        "ask": False,  # no free machine in the region: may it be anywhere?
     }
 
 
 # How far each step is, for the Start and Stop button.
-START_AT = {"Starting": 0.05, "Waiting": 0.15, "Resuming": 0.4, "Booting": 0.45, "Setting": 0.55, "Saving": 0.9}
+START_AT = {"Starting": 0.05, "Waiting": 0.15, "Europe": 0.15, "No": 0.15, "Resuming": 0.4, "Booting": 0.45, "Setting": 0.55, "Saving": 0.9}
 STOP_AT = {"Saving disk": 0.3, "Saving memory": 0.6, "Stopping": 0.9}
 
 
@@ -209,7 +218,6 @@ def run_session(state_dict, call_id: str, size: str, idle_min: float, max_hours:
     lock = threading.Lock()
     aborted = threading.Event()
     up = threading.Event()
-    box: dict = {}
 
     def publish(**kw):
         with lock:
@@ -229,21 +237,85 @@ def run_session(state_dict, call_id: str, size: str, idle_min: float, max_hours:
                 cmd = state_dict.get("win_cmd")
             except Exception:
                 continue
-            if isinstance(cmd, dict) and cmd.get("call_id") == call_id:
+            if isinstance(cmd, dict) and cmd.get("call_id") == call_id and cmd.get("action") != "anywhere":
                 with lock:
                     aborted.set()
                     state_dict["win"] = default_state()
                     state_dict.pop("win_cmd", None)
                 print("[win] stopped before Windows was ready", flush=True)
-                end_sandbox(box.get("sb"))
+                for x in made:
+                    end_sandbox(x)
                 return
 
+    made: list = []  # every sandbox of this session, so none is left running
+    looking: list[threading.Thread] = []
+
     def got(new_sb):
-        """Every new sandbox passes here, so none is left running after an early stop."""
-        box["sb"] = new_sb
+        made.append(new_sb)
         if aborted.is_set():
             raise Aborted
         return new_sb
+
+    def find_machine(app, kwargs):
+        """The first free machine. In the region first. When that takes long the page asks if it may be anywhere, and
+        a yes starts a second search next to the first one."""
+        found: queue.Queue = queue.Queue()
+        chosen = threading.Event()
+
+        def look(where):
+            while not (chosen.is_set() or aborted.is_set()):
+                try:
+                    new_sb = modal.Sandbox.create(app=app, **({"region": where} if where else {}), **kwargs)
+                    made.append(new_sb)
+                    new_sb.tunnels(timeout=900)  # from here on it really runs
+                    with lock:
+                        late = chosen.is_set() or aborted.is_set()
+                        chosen.set()
+                    if late:
+                        end_sandbox(new_sb)
+                    else:
+                        found.put(new_sb)
+                    return
+                except Exception as e:
+                    print(f"[win] no machine in {where or 'any region'}: {e!r}", flush=True)
+                    if not where:
+                        found.put(e)
+                        return
+                    late_wait.wait(15)  # then look again
+
+        def start(where):
+            t = threading.Thread(target=look, args=(where,), daemon=True)
+            looking.append(t)
+            t.start()
+
+        late_wait = threading.Event()
+        place = "Europe" if (region or "").startswith("eu") else region
+        publish(step=f"Waiting for a Windows machine{f' ({region})' if region else ''}")
+        start(region or None)
+        since, asked, wide = time.time(), False, not region
+        while True:
+            try:
+                new_sb = found.get(timeout=0.5)
+            except queue.Empty:
+                if aborted.is_set():
+                    raise Aborted from None
+                if wide:
+                    continue
+                if not asked and time.time() - since > ASK_AFTER_S:
+                    asked = True
+                    publish(step=f"No free computer in {place} yet", ask=True)
+                cmd = state_dict.get("win_cmd") if asked else None
+                if isinstance(cmd, dict) and cmd.get("action") == "anywhere" and cmd.get("call_id") == call_id:
+                    wide = True
+                    state_dict.pop("win_cmd", None)
+                    publish(step="Waiting for a Windows machine", ask=False)
+                    start(None)
+                continue
+            late_wait.set()
+            if isinstance(new_sb, Exception):
+                raise new_sb
+            publish(ask=False)
+            return got(new_sb)
 
     publish(step="Starting")
     old_cmd = state_dict.get("win_cmd")
@@ -287,27 +359,23 @@ def run_session(state_dict, call_id: str, size: str, idle_min: float, max_hours:
                 state_dict["win_disk"] = disk
                 publish(step="Booting saved disk")
         if sb is None:
-            image = modal.Image.from_id(disk["image_id"]) if disk else modal.Image.from_name(BASE_IMAGE)
-            chain_base = disk["image_id"] if disk else ""
+            # No saved files: a clean Windows that has the viewer already, or Modal's own at the very first start.
+            base = state_dict.get("win_base")
+            base = base["image_id"] if isinstance(base, dict) and base.get("setup_version") == SETUP_VERSION else ""
+            chain_base = disk["image_id"] if disk else base
+            image = modal.Image.from_id(chain_base) if chain_base else modal.Image.from_name(BASE_IMAGE)
             kwargs = dict(
-                image=image, cpu=spec["cpu"], memory=spec["memory"],
+                image=image, cpu=(spec["cpu_min"], spec["cpu"]), memory=spec["memory"],
                 # The watcher enforces max_hours; these are backstops if it ever dies. Restored snapshots
                 # keep these values, so they are fixed (Modal's idle limit counts tunnel use and execs).
                 timeout=24 * 3600, idle_timeout=2 * 3600,
                 encrypted_ports=[VNC_PORT], unencrypted_ports=[RDP_PORT],
             )
-            publish(step=f"Waiting for a Windows machine{'' if fast_resume and keep_disk else f' ({region})' if region else ''}")
             if fast_resume and keep_disk:
+                publish(step="Waiting for a Windows machine")
                 sb = got(modal.Sandbox.create(app=app, _experimental_enable_snapshot=True, **kwargs))
             else:
-                try:
-                    sb = got(modal.Sandbox.create(app=app, region=region, **kwargs)) if region else None
-                except Aborted:
-                    raise
-                except Exception as e:
-                    print(f"[win] region {region} failed, using any region: {e!r}", flush=True)
-                if sb is None:
-                    sb = got(modal.Sandbox.create(app=app, **kwargs))
+                sb = find_machine(app, kwargs)
         publish(sandbox_id=sb.object_id, step="Resuming Windows" if resumed else "Booting saved disk" if disk else "Booting Windows")
 
         needs_setup = not disk or int(disk.get("setup_version") or 0) < SETUP_VERSION
@@ -336,10 +404,18 @@ def run_session(state_dict, call_id: str, size: str, idle_min: float, max_hours:
         except Exception:
             pass
         up.set()  # from here on _watch looks for a stop
-        if needs_setup and keep_disk and not resumed:
+        if needs_setup and not resumed and (keep_disk or not chain_base):
             # Save the disk right away, so the next boot skips the install even if this session crashes.
             publish(step="Saving disk")
-            _save_disk(state_dict, sb, chain_base=chain_base if fast_resume else None)
+            if keep_disk:
+                image_id = _save_disk(state_dict, sb, chain_base=chain_base if fast_resume else None)
+            else:
+                image_id = sb.snapshot_filesystem(timeout=900, ttl=None).object_id
+            if not disk and not chain_base:
+                old_base = state_dict.get("win_base")
+                state_dict["win_base"] = {"image_id": image_id, "setup_version": SETUP_VERSION}
+                if isinstance(old_base, dict):
+                    delete_image(old_base["image_id"])
         publish(status="running", step="Running", ready_at=time.time(), last_active_at=time.time())
 
         reason = _watch(state_dict, sb, st, publish, idle_min, max_hours)
@@ -362,11 +438,15 @@ def run_session(state_dict, call_id: str, size: str, idle_min: float, max_hours:
         publish(status="error", step="Failed", error=str(e)[:300])
     finally:
         up.set()
-        end_sandbox(box.get("sb"))
+        for x in made:
+            end_sandbox(x)
         if not aborted.is_set():
             state_dict.pop("win_cmd", None)
     if st["status"] != "error":
         publish(**{**default_state(), "step": "Stopped"})
+    # A search that is still busy could get a machine after this. It ends that machine itself, so wait for it.
+    for t in looking:
+        t.join(1200)
     return dict(st)
 
 
@@ -405,7 +485,7 @@ def _watch(state_dict, sb, st, publish, idle_min, max_hours) -> str:
             return "idle"
 
 
-def _save_disk(state_dict, sb, chain_base: str | None) -> None:
+def _save_disk(state_dict, sb, chain_base: str | None) -> str:
     """Durable save: a filesystem snapshot (kept until replaced; it does not need older images).
 
     chain_base: image the memory-snapshot chain booted from, or None when this save ends the chain.
@@ -421,8 +501,9 @@ def _save_disk(state_dict, sb, chain_base: str | None) -> None:
     creds = state_dict.get("win_creds")
     if isinstance(creds, dict):
         state_dict["win_creds"] = {**creds, "set_on": img.object_id}
-    for image_id in {old.get("image_id"), old.get("mem_base")} - {img.object_id, chain_base, None, ""}:
+    for image_id in {old.get("image_id"), old.get("mem_base")} - {img.object_id, chain_base, None, "", clean_image(state_dict.get("win_base"))}:
         delete_image(image_id)
+    return img.object_id
 
 
 def _save_memory(state_dict, sb, size: str, chain_base: str, inherited: bool) -> None:
@@ -433,15 +514,20 @@ def _save_memory(state_dict, sb, size: str, chain_base: str, inherited: bool) ->
     except Exception as e:
         print(f"[win] memory snapshot failed (next start boots the disk): {e!r}", flush=True)
         state_dict["win_disk"] = {k: v for k, v in disk.items() if not k.startswith("mem_")}
-        if chain_base not in ("", disk.get("image_id")):
+        if chain_base not in ("", disk.get("image_id"), clean_image(state_dict.get("win_base"))):
             delete_image(chain_base)
         return
     expires = float(disk.get("mem_expires") or 0) if inherited else time.time() + 7 * 24 * 3600
     old_base = disk.get("mem_base")
     state_dict["win_disk"] = {**disk, "mem_id": snap.object_id, "mem_size": size, "mem_expires": expires,
                               "mem_saved_at": time.time(), "mem_base": chain_base}
-    if old_base and old_base not in (chain_base, disk.get("image_id")):
+    if old_base and old_base not in (chain_base, disk.get("image_id"), clean_image(state_dict.get("win_base"))):
         delete_image(old_base)  # image of the previous, now replaced chain
+
+
+def clean_image(base) -> str:
+    """The image of the clean Windows. It is never deleted with the saved files."""
+    return base.get("image_id") or "" if isinstance(base, dict) else ""
 
 
 def delete_image(image_id: str) -> None:

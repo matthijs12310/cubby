@@ -1073,7 +1073,7 @@
   const WIZ_VIEWS = {
     kind(w) {
       const small = mcPrice({ ...MC_PRESETS[0], mode: "flex" });
-      const wins = Object.values(win?.sizes || {}).map((s) => s.cost_hour);
+      const wins = Object.values(win?.sizes || {}).map((s) => s.cost_hour.low);
       const tile = (id, icon, name, sub, off) => `<button type="button" class="t3" data-wiz="kind:${id}" ${off ? "disabled" : ""}>${ic(icon, 48)}<span><b>${name}</b><br><span class="small">${sub}</span></span></button>`;
       return `<div class="big3">${tile("mc", "cube", "Minecraft", small ? `from ${usd(small.low)}/h` : "")}${tile("win", "monitor", "Windows", wins.length ? `from ${usd(Math.min(...wins))}/h` : "")}${tile("dev", "code", "Devbox", "Later", true)}</div>`;
     },
@@ -2526,7 +2526,7 @@
     put($("#winAct"), winActBtn(true));
 
     const sizes = win.sizes || {};
-    putPicks($("#winSizes"), Object.entries(sizes).map(([k, v]) => `<button type="button" class="op" data-size="${k}" aria-pressed="${k === winSize}" ${off ? "" : "disabled"}><b>${esc(v.label)}</b><span class="dim">$${v.cost_hour.toFixed(2)}/h</span></button>`).join(""));
+    putPicks($("#winSizes"), Object.entries(sizes).map(([k, v]) => `<button type="button" class="op" data-size="${k}" aria-pressed="${k === winSize}" ${off ? "" : "disabled"}><b>${esc(v.label)}</b><span class="dim">${mcPriceText(v.cost_hour)}</span></button>`).join(""));
 
     const frame = $("#winFrame");
     const showFrame = st === "running" && view === "windows" && winReal;
@@ -2541,6 +2541,7 @@
     fade($("#winOff"), st !== "running");
     if (st !== "running") words($("#winLabel"), st === "starting" ? win.step || "Starting" : st === "saving" ? "Saving your files" : st === "error" ? win.error || "Windows failed to start" : "Off");
     $("#winPopout").hidden = st !== "running";
+    show($("#winAny"), st === "starting" && !!win.ask);
 
     const rdp = win.rdp ? `${win.rdp[0]}:${win.rdp[1]}` : "";
     put($("#winRdp"), rdp ? cp(rdp) : '<p class="dim small">Shown when Windows is on</p>');
@@ -2658,6 +2659,9 @@
         say($("#winCopyPw"), e.message, true);
       }
     });
+    $("#winAny").addEventListener("click", async () => {
+      if (await work($("#winAny"), () => api("POST", "/api/win/anywhere"))) winLoad();
+    });
     $("#winPopout").addEventListener("click", () => window.open("/win/view", "_blank", "noopener"));
     $("#winResetBtn").addEventListener("click", async () => {
       if (!await ask($("#winResetBtn"), "Start with a clean Windows?", "All your apps and files on it are deleted.", "Delete")) return;
@@ -2729,14 +2733,14 @@
       const size = win.sizes?.[off ? winSize : win.size || winSize];
       if (!off) {
         on += 1;
-        low += size?.cost_hour || 0;
-        high += size?.cost_hour || 0;
+        low += size?.cost_hour.low || 0;
+        high += size?.cost_hour.high || 0;
       }
       const step = st === "error" ? win.error : st === "starting" ? win.step : "";
       const spec = [[size?.cpu ?? "-", "CPU"], [size ? `${size.memory / 1024} GB` : "-", "memory"]];
       kinds[1].cards.push(card({
         key: "win", name: "Windows", icon: "monitor", dot: { stopped: "", error: "bad", running: "on" }[st] ?? "busy", status: step || WIN_LABEL[st] || st,
-        price: size ? `${usd(size.cost_hour)}/h` : "", open: 'href="#windows"',
+        price: size ? mcPriceText(size.cost_hour) : "", open: 'href="#windows"',
         off: [...spec, [win.disk ? "Yes" : "No", "saved files"]], on: st === "running" && [...spec, [win.ready_at ? ago(win.ready_at) : "-", "on for"]],
         act: `${winActBtn()}<a class="btn sq" href="#windows" title="Open" aria-label="Open">${ic("full")}</a>`,
       }));

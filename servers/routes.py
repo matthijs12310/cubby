@@ -1317,7 +1317,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         else:
             st["disk"] = None
         st["region"] = region
-        st["sizes"] = {k: {**v, "cost_hour": win.size_cost(k)} for k, v in win.SIZES.items()}
+        st["sizes"] = {k: {**v, "cost_hour": win.size_cost(k, region)} for k, v in win.SIZES.items()}
         return st
 
     @fastapi_app.get("/api/win/status")
@@ -1368,6 +1368,17 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                                                "call_id": st.get("call_id")})
         return {"ok": True}
 
+    @fastapi_app.post("/api/win/anywhere")
+    async def win_anywhere(req: Request):
+        """No free machine in the region: also look in the rest of the world."""
+        if not is_authed(req):
+            return unauthorized()
+        st = await _win_state()
+        if st["status"] != "starting" or not st.get("ask"):
+            return err("Windows is not waiting for a computer.", 409)
+        await state_dict.put.aio("win_cmd", {"action": "anywhere", "at": time.time(), "call_id": st.get("call_id")})
+        return {"ok": True}
+
     @fastapi_app.post("/api/win/reset")
     async def win_reset(req: Request):
         """Delete the saved disk: the next start is a clean Windows."""
@@ -1378,7 +1389,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             return err("Stop Windows first.", 409)
         disk = await _dget("win_disk")
         if isinstance(disk, dict):
-            for image_id in {disk.get("image_id"), disk.get("mem_base")} - {None, ""}:
+            for image_id in {disk.get("image_id"), disk.get("mem_base")} - {None, "", win.clean_image(await _dget("win_base"))}:
                 try:
                     await modal.Image.objects.delete.aio(image_id)
                 except Exception:
