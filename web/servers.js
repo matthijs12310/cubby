@@ -2726,7 +2726,7 @@
   }
 
   /* =================================================================== Files */
-  const files = { path: null, seen: {}, up: new Map(), gone: new Set() }; // seen: folder -> its items, so a folder you know opens at once
+  const files = { path: null, seen: {}, up: new Map(), gone: new Set(), at: {}, shown: null }; // seen: folder -> its items, so a folder you know opens at once
   const filesFromUrl = () => location.hash.slice(1).split("/").slice(1).map(decodeURIComponent).join("/");
   const filesApi = (path) => `/api/files?path=${encodeURIComponent(path)}`;
   // The same list is on the Files page, and in the Files tab of a server. There it starts in the folder of that server.
@@ -2752,6 +2752,24 @@
     const { path } = files;
     if (path == null || !filesHere()) return;
     const root = filesRoot();
+    const old = files.shown?.root === root ? files.shown.path : null; // the folder that is on the screen now
+    const fresh = old !== path;
+    const box = $("#filesBox");
+    if (fresh && old != null && !files.seen[path] && ![...files.up.values()].some((u) => u.folder === path)) {
+      // The old folder stays until the new one is there. The cube turns in the row that you pressed.
+      const icon = $$("#filesList [data-row]").find((r) => r.dataset.row === path)?.querySelector(".open > .i");
+      if (icon) icon.outerHTML = SPIN;
+      return;
+    }
+    const slide = fresh && old != null && !still && !calm.matches && visible(box);
+    const deeper = path.length > (old ?? "").length ? 1 : -1;
+    const kept = (path ? path.split("/").length - (root ? 2 : 0) : 0) * 2 + 1; // names and arrows of the new path
+    const crumbs = $("#filesPath").children.length;
+    if (slide) {
+      files.at[old] = box.scrollTop;
+      ghostOut($("#filesList").firstElementChild, box, -deeper * 40);
+      for (const c of [...$("#filesPath").children].slice(kept)) ghostOut(c, $("#filesPath"), 0);
+    }
     const parts = path ? path.split("/") : [];
     // A folder of a server has the name and the icon of that server.
     const server = (at) => (/^servers\/[^/]+$/.test(at) ? mcServers.find((s) => s.id === at.slice(8)) : null);
@@ -2770,15 +2788,37 @@
         ${u || at === "servers" || s ? "" : `<button type="button" class="btn sm sq danger" data-file-del="${esc(at)}" title="Delete" aria-label="Delete ${esc(f.name)}">${ic("x", 16)}</button>`}${gone ? '<u class="sweep"></u>' : ""}</li>`;
     };
     const list = [...(items || []), ...up.map((u) => ({ name: u.name, size: u.size }))];
-    putFirst($("#filesList"), `<div data-pane="files" data-n="${parts.length}" data-key="${esc(path)}">${!items && !up.length ? '<div class="nil"><cube-load size="40"></cube-load></div>'
-      : list.length ? `<ul class="list" data-list>${list.map(row).join("")}</ul>` : `<div class="nil">${ic("folder", 40)}<span>Empty</span></div>`}</div>`);
+    const html = `<div data-key="${esc(path)}">${!items && !up.length ? '<div class="nil"><cube-load size="40"></cube-load></div>'
+      : list.length ? `<ul class="list" data-list>${list.map(row).join("")}</ul>` : `<div class="nil">${ic("folder", 40)}<span>Empty</span></div>`}</div>`;
+    files.shown = !items && !up.length ? null : { root, path };
+    if (!slide) return void (old == null ? putFirst($("#filesList"), html) : put($("#filesList"), html));
+    drawStill(() => put($("#filesList"), html));
+    box.scrollTop = deeper > 0 ? 0 : files.at[path] || 0;
+    $("#filesList").firstElementChild.animate([{ opacity: 0, transform: `translateX(${deeper * 40}px)` }, { opacity: 1, transform: "none" }], EASE);
+    for (const c of [...$("#filesPath").children].slice(crumbs)) c.animate([{ opacity: 0, transform: "translateX(-10px)" }, { opacity: 1, transform: "none" }], EASE);
+  }
+
+  // A copy of something that goes away: it moves out while the new thing comes in.
+  function ghostOut(el, home, x) {
+    if (!el || !visible(el)) return;
+    const a = el.getBoundingClientRect(), b = home.getBoundingClientRect();
+    const g = el.cloneNode(true);
+    for (const e of $$("[data-row], [data-item], [data-list], [data-up], [data-folder]", g).concat(g))
+      for (const k of ["row", "item", "list", "up", "folder"]) e.removeAttribute(`data-${k}`);
+    Object.assign(g.style, { position: "absolute", margin: 0, width: `${a.width}px`, left: `${a.left - b.left - home.clientLeft}px`, top: `${a.top - b.top - home.clientTop}px` });
+    const holder = Object.assign(document.createElement("div"), { className: `${home.className} ghosts`, inert: true }); // looks like its old home
+    holder.setAttribute("aria-hidden", "true");
+    holder.append(g);
+    home.parentNode.append(holder);
+    Object.assign(holder.style, { left: `${home.offsetLeft + home.clientLeft}px`, top: `${home.offsetTop + home.clientTop}px`, width: `${home.clientWidth}px`, height: `${home.clientHeight}px` });
+    g.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translateX(${x}px)` }], { duration: 140, easing: "ease-out", fill: "forwards" }).onfinish = () => holder.remove();
   }
 
   async function filesLoad(path = filesFromUrl()) {
     files.path = path;
     // Gives a known folder at once. A new one shows the cube only when it takes a moment.
     const known = !!files.seen[path];
-    const slow = known ? null : setTimeout(() => files.path === path && filesRender(), 250);
+    const slow = known ? null : setTimeout(() => files.path === path && filesRender(), 120);
     if (known) filesRender();
     try {
       const j = await api("GET", filesApi(path));
@@ -2788,6 +2828,7 @@
     } catch (e) {
       clearTimeout(slow);
       if (files.path !== path) return;
+      $("#filesList")._html = null; // the cube in the row goes away
       if (path === filesRoot()) { // a server that never started has no files yet
         files.seen[path] = [];
         return filesRender();
@@ -2800,7 +2841,6 @@
   function filesGo(path) {
     if (path === files.path) return;
     history.pushState(null, "", filesUrl(path));
-    $("#filesBox").scrollTop = 0;
     filesLoad(path);
   }
 
