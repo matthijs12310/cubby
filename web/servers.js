@@ -112,6 +112,34 @@
       $("input", b)?.select();
     });
   }
+  // The flask: something that is still a test. What it means shows when you hover over it, or tap it on a phone.
+  const EXP = "Nightly version, still experimental. It can crash or damage your world.";
+  const flask = (text = EXP, size = 16) => `<span class="exp" role="img" aria-label="${text}" data-hint="${text}">${ic("flask", size)}</span>`;
+  let hinted = null;
+  function hint(at) {
+    if (at === hinted) return;
+    hinted = at;
+    $(".hint")?.remove();
+    if (!at) return;
+    const b = Object.assign(document.createElement("div"), { className: "hint", textContent: at.dataset.hint });
+    document.body.append(b);
+    const box = at.getBoundingClientRect(), above = box.top - b.offsetHeight - 10;
+    b.style.left = `${Math.max(10, Math.min(innerWidth - b.offsetWidth - 10, box.left + box.width / 2 - b.offsetWidth / 2))}px`;
+    b.style.top = `${above > 8 ? above : box.bottom + 10}px`;
+  }
+  addEventListener("pointerover", (e) => e.pointerType !== "touch" && hint(e.target.closest?.("[data-hint]")));
+  addEventListener("focusin", (e) => hint(e.target.matches?.(":focus-visible") ? $("[data-hint]", e.target) : null));
+  addEventListener("click", (e) => {
+    const at = e.target.closest?.("[data-hint]");
+    if (!at || !matchMedia("(hover: none)").matches) return hint(null);
+    e.preventDefault(); // a tap on the flask only explains, it does not pick
+    e.stopPropagation();
+    hint(at === hinted ? null : at);
+  }, true);
+  ["scroll", "hashchange", "keydown"].forEach((n) => addEventListener(n, (e) => e.key !== "Tab" && hint(null), true));
+  // Gone with the flask it was about.
+  new MutationObserver(() => hinted && !hinted.isConnected && hint(null)).observe(document.body, { childList: true, subtree: true });
+
   const ask = async (at, title, text, yes, no = "Keep") =>
     "yes" === await bubble(at, `<b>${esc(title)}</b>${text ? `<p class="dim small">${esc(text)}</p>` : ""}<div class="f"><button type="button" class="btn g" data-v="">${no}</button><button type="button" class="btn kill g" data-v="yes">${yes}</button></div>`);
 
@@ -607,7 +635,7 @@
   const MC_KINDS = [
     { id: "paper", name: "Paper", icon: "star", sub: "Plugins, good for most servers", add: "plugins" },
     { id: "purpur", name: "Purpur", icon: "gear", sub: "Paper with more settings", add: "plugins" },
-    { id: "folia", name: "Folia", icon: "users", sub: "For very many players, few plugins", add: "plugins" },
+    { id: "folia", name: "Folia", icon: "users", sub: "For very many players, few plugins", exp: "Experimental. Most plugins do not work on it.", add: "plugins" },
     { id: "fabric", name: "Fabric", icon: "plug", sub: "Mods", add: "mods" },
     { id: "neoforge", name: "NeoForge", icon: "bolt", sub: "Mods, also the big ones", add: "mods" },
     { id: "vanilla", name: "Vanilla", icon: "cube", sub: "Plain Minecraft", add: "" },
@@ -1166,8 +1194,18 @@
   const wizMinekube = (w) => ["paper", "purpur"].includes(w.soft) && !mcOld(w.version || "latest", [1, 17]); // it is a plugin, and needs Java 17
   // The versions of each kind, asked once.
   const wizVers = {};
+  const isExp = (kind, v) => !!wizVers[kind]?.experimental?.includes(v === "latest" ? wizVers[kind].latest : v);
+  // The first time Cubby still looks up which ones are experimental: ask again in a moment.
+  function askVersions(kind, got, tries = 5) {
+    return api("GET", `/api/mc/versions?kind=${kind}`).then((j) => {
+      wizVers[kind] = j;
+      if (!j.experimental && tries) setTimeout(() => askVersions(kind, got, tries - 1).then(got, () => {}), 2500);
+      return j;
+    });
+  }
+  const wizVersShow = () => wizOpen && ["version", "name"].includes(wiz.step) && !document.activeElement?.matches("#mcWiz select") && wizRender();
   function wizVersions(kind) {
-    wizVers[kind] ||= api("GET", `/api/mc/versions?kind=${kind}`).then((j) => (wizVers[kind] = j), (e) => {
+    wizVers[kind] ||= askVersions(kind, wizVersShow).then(() => {}, (e) => {
       delete wizVers[kind];
       if (wizOpen && wiz.step === "version" && wiz.soft === kind) say($("#mcWiz .q"), e.message, true);
     }).then(() => wizOpen && wiz.step === "version" && wizRender());
@@ -1189,17 +1227,17 @@
       const tile = (id, icon, name, sub, off) => `<button type="button" class="t3" data-wiz="kind:${id}" ${off ? "disabled" : ""}>${ic(icon, 48)}<span><b>${name}</b><br><span class="small">${sub}</span></span></button>`;
       return `<div class="big3">${tile("mc", "cube", "Minecraft", small ? `from ${usd(small.low)}/h` : "")}${tile("win", "monitor", "Windows", wins.length ? `from ${usd(Math.min(...wins))}/h` : "")}${tile("dev", "code", "Devbox", "Later", true)}</div>`;
     },
-    soft: (w) => wizTitle("Which kind?") + `<div class="soft">${MC_KINDS.map((k) => wizRow("soft", k.id, w.soft === k.id, k.icon, k.name, k.sub)).join("")}</div>`,
+    soft: (w) => wizTitle("Which kind?") + `<div class="soft">${MC_KINDS.map((k) => wizRow("soft", k.id, w.soft === k.id, k.icon, k.name + (k.exp ? flask(k.exp) : ""), k.sub)).join("")}</div>`,
     version(w) {
       const all = wizVersions(w.soft);
-      const latest = wizRow("version", "latest", w.version === "latest", "star", "Latest", all?.latest || "");
+      const latest = wizRow("version", "latest", w.version === "latest", "star", "Latest" + (isExp(w.soft, "latest") ? flask() : ""), all?.latest || "");
       if (!all) return wizTitle("Which version?") + `<div class="vers">${latest}</div>`;
       // The newest one of 1.21, 1.20 and so on. All the others are in the list.
       const top = [...new Map([...all.versions].reverse().map((v) => [v.split(".").slice(0, 2).join("."), v])).values()].reverse().filter((v) => v !== all.latest);
       const rest = all.versions.filter((v) => v !== all.latest && !top.includes(v));
       const own = rest.includes(w.version);
-      return wizTitle("Which version?") + `<div class="vers">${latest}${top.map((v) => `<button type="button" class="bo" data-wiz="version:${v}" aria-pressed="${w.version === v}">${v}</button>`).join("")}</div>`
-        + (rest.length ? `<select name="version" style="width:100%;height:48px" aria-label="Another version"><option value="" ${own ? "" : "selected"} disabled>Another version</option>${rest.map((v) => `<option ${w.version === v ? "selected" : ""}>${v}</option>`).join("")}</select>` : "");
+      return wizTitle("Which version?") + `<div class="vers">${latest}${top.map((v) => `<button type="button" class="bo" data-wiz="version:${v}" aria-pressed="${w.version === v}">${v}${isExp(w.soft, v) ? flask() : ""}</button>`).join("")}</div>`
+        + (rest.length ? `<select name="version" style="width:100%;height:48px" aria-label="Another version"><option value="" ${own ? "" : "selected"} disabled>Another version</option>${rest.map((v) => `<option value="${v}" ${w.version === v ? "selected" : ""}>${v}${isExp(w.soft, v) ? " (experimental)" : ""}</option>`).join("")}</select>` : "");
     },
     size: (w) => wizTitle("How many players?") + MC_PRESETS.map((p) => {
       const x = mcPrice({ ...p, mode: w.mode });
@@ -1238,7 +1276,7 @@
       const row = (step, icon, label, value, sub = "", mono = "") => `<button type="button" data-wiz="to:${step}">${ic(icon)}<span class="dim">${label}</span><span class="v ${mono}">${value}${sub ? `<small>${sub}</small>` : ""}</span><i class="chev"></i></button>`;
       return wizTitle("Give it a name")
         + `<input class="in" name="name" maxlength="40" value="${esc(w.name)}" placeholder="${esc(w.auto || mcAutoName())}" aria-label="Name">
-        <div class="sum">${row("soft", mcKind({ kind: w.soft }).icon, "Kind", mcKind({ kind: w.soft }).name)}${row("version", "clock", "Version", w.version === "latest" ? "Latest" : esc(w.version), w.version === "latest" ? esc(wizVers[w.soft]?.latest || "") : "")}${row("size", "users", "Size", MC_PRESETS.find((p) => p.id === w.size).label, w.size === "huge" ? `${w.ram} GB, ${w.cpu} CPU` : "")}${row("world", "cube", "World", w.world === "import" ? "Imported" : "New")}${row("address", "link", "Friends join at", esc(wizUrl(w)), { modal: "New address each start", playit: wizPlayitOk(w) ? "" : "Not connected yet" }[w.address || "modal"], "m")}${row("starter", "play", "Friends can start it", WIZ_STARTERS.find((a) => a.id === w.starter).short, w.starter === "railway" && !wizGateOk(w) ? "Not connected yet" : "")}</div>`;
+        <div class="sum">${row("soft", mcKind({ kind: w.soft }).icon, "Kind", mcKind({ kind: w.soft }).name + (mcKind({ kind: w.soft }).exp ? flask(mcKind({ kind: w.soft }).exp) : ""))}${row("version", "clock", "Version", (w.version === "latest" ? "Latest" : esc(w.version)) + (isExp(w.soft, w.version) ? flask() : ""), w.version === "latest" ? esc(wizVers[w.soft]?.latest || "") : "")}${row("size", "users", "Size", MC_PRESETS.find((p) => p.id === w.size).label, w.size === "huge" ? `${w.ram} GB, ${w.cpu} CPU` : "")}${row("world", "cube", "World", w.world === "import" ? "Imported" : "New")}${row("address", "link", "Friends join at", esc(wizUrl(w)), { modal: "New address each start", playit: wizPlayitOk(w) ? "" : "Not connected yet" }[w.address || "modal"], "m")}${row("starter", "play", "Friends can start it", WIZ_STARTERS.find((a) => a.id === w.starter).short, w.starter === "railway" && !wizGateOk(w) ? "Not connected yet" : "")}</div>`;
     },
   };
   const wizRow = (key, id, on, icon, title, sub = "", right = "") => `<button type="button" class="bo" data-wiz="${key}:${id}" aria-pressed="${on}">${ic(icon, 24)}<span><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</span>${right ? `<span class="r">${right}</span>` : ""}</button>`;
@@ -1861,6 +1899,14 @@
     const sel = $("#mcKindSel");
     if (!sel.options.length) for (const k of MC_KINDS) sel.add(new Option(k.name, k.id));
     sel.value = mcKind(s).id;
+    mcFlasks();
+  }
+
+  // The flasks next to Kind and Version.
+  function mcFlasks() {
+    const k = mcKind(mcCurrent());
+    put($("#mcKindExp"), k.exp ? flask(k.exp) : "");
+    put($("#mcVerExp"), isExp(k.id, $("#mcVersionSel").value) ? flask() : "");
   }
 
   // Another kind of server for the same world.
@@ -1907,6 +1953,7 @@
 
   function mcFormChanged(e) {
     const f = $("#mcForm");
+    mcFlasks();
     if (Number(f.cpu_min.value) > Number(f.cpu.value)) {
       // Reserved can't be more than max: move the one the user did not touch.
       if (e?.target?.name === "cpu") f.cpu_min.value = f.cpu.value;
@@ -1924,19 +1971,21 @@
     if (o.text !== text) o.text = text;
   }
 
-  async function mcLoadVersions() {
+  async function mcLoadVersions(tries = 5) {
     const kind = mcKind(mcCurrent()).id;
     if (mcVersionsFor === kind) return;
     try {
-      const j = await api("GET", `/api/mc/versions?kind=${kind}`);
-      if (mcKind(mcCurrent()).id !== kind) return;
+      const j = wizVers[kind]?.experimental ? wizVers[kind] : await askVersions(kind, null, 0);
+      if (!j.experimental && tries) setTimeout(() => mcLoadVersions(tries - 1), 2500);
+      if (mcKind(mcCurrent()).id !== kind || document.activeElement === $("#mcVersionSel") && $("#mcVersionSel").options.length > 2) return;
       const sel = $("#mcVersionSel");
       const cur = sel.value;
       sel.options.length = 1;
-      for (const v of j.versions) sel.add(new Option(v, v));
+      for (const v of j.versions) sel.add(new Option(v + (j.experimental?.includes(v) ? " (experimental)" : ""), v));
       mcEnsureVersion(cur);
       sel.value = cur;
-      mcVersionsFor = kind;
+      if (j.experimental) mcVersionsFor = kind;
+      mcFlasks();
     } catch (e) {
       /* keep "Latest" only */
     }

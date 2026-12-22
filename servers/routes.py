@@ -491,9 +491,27 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         if kind not in software.KINDS:
             return err("Unknown kind")
         try:
-            return {"ok": True, "versions": await _versions(kind), "latest": await _latest(kind)}
+            found = await _versions(kind)
+            return {"ok": True, "versions": found, "latest": await _latest(kind), "experimental": await _experimental(kind, found)}
         except Exception as e:
             return err(f"The version list can't be loaded: {str(e)[:120]}", 502)
+
+    async def _experimental(kind: str, found: list[str]) -> list[str] | None:
+        """Versions without a stable build. None: not known yet, the page asks again. Looked up in the background."""
+        saved = await _dseen(f"mc_exp:{kind}") or {}
+        known = {*saved.get("exp", []), *saved.get("stable", [])}
+        if (time.time() - saved.get("at", 0) > 6 * 3600 or not known.issuperset(found)) and kind not in exp_tasks:
+            async def look():
+                try:
+                    new = await asyncio.to_thread(software.experimental, kind, saved.get("stable", []))
+                    await state_dict.put.aio(f"mc_exp:{kind}", {**new, "at": time.time()})
+                except Exception:
+                    pass  # the download site is not answering: the next look tries again
+            exp_tasks[kind] = task = asyncio.create_task(look())
+            task.add_done_callback(lambda _: exp_tasks.pop(kind, None))
+        return saved.get("exp")
+
+    exp_tasks: dict = {}
 
     async def _versions(kind: str) -> list[str]:
         at, found = versions_cache.get(kind, (0.0, []))

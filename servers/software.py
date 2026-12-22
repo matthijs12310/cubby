@@ -84,6 +84,21 @@ def _stable(kind: str, v: str) -> bool:
     return True
 
 
+def experimental(kind: str, stable=()) -> dict:
+    """The versions without a stable build yet: {"exp": [...], "stable": [...]}. `stable`: known before, so not asked again."""
+    from concurrent.futures import ThreadPoolExecutor
+    found = versions(kind)
+    ask = [v for v in found if v not in stable]
+    if kind == "neoforge":
+        builds = _neoforge()
+        good = [any("beta" not in b for b in builds.get(v, [])) for v in ask]
+    else:
+        with ThreadPoolExecutor(10) as pool:
+            good = list(pool.map(lambda v: _stable(kind, v), ask))
+    exp = [v for v, ok in zip(ask, good) if not ok]
+    return {"exp": exp, "stable": [v for v in found if v not in exp]}
+
+
 def latest(kind: str, last: str = "") -> str:
     """What "Latest" means: the newest version with a stable build. Never older than `last`, the version of the world."""
     found = versions(kind)

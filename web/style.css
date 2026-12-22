@@ -153,6 +153,8 @@ details[open] summary::before{transform:rotate(45deg)}details.closing summary::b
 .bub{position:fixed;z-index:95;width:min(280px,calc(100vw - 20px));padding:15px;background:var(--side);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px var(--shade);transform-origin:var(--tip) 100%;animation:bub .22s var(--ease)}
 .bub::after{content:"";position:absolute;left:calc(var(--tip) - 7px);bottom:-8px;width:13px;height:13px;background:var(--side);border:solid var(--line);border-width:0 1px 1px 0;transform:rotate(45deg)}
 .bub.under{transform-origin:var(--tip) 0}.bub.under::after{bottom:auto;top:-8px;transform:rotate(225deg)}
+.exp{position:relative;display:inline-flex;vertical-align:-3px;margin-left:5px;color:var(--warn);cursor:help}.exp::before{content:"";position:absolute;inset:-12px -9px}.exp .i{color:var(--warn)!important}.vers .bo .exp{margin-left:-9px}.lb .exp{margin-left:2px}
+.hint{position:fixed;z-index:96;width:max-content;max-width:min(230px,calc(100vw - 20px));padding:9px 12px;background:var(--side);border:1px solid var(--line);border-radius:11px;box-shadow:0 8px 24px var(--shade);font-size:13.5px;line-height:1.4;pointer-events:none;animation:fade .15s}
 .bub b,.bub p{overflow-wrap:anywhere}.bub .f,.bub .in{margin-top:12px}
 .btn.kill{background:var(--stop);border-color:var(--stop);color:var(--kill);font-weight:650}
 @keyframes bub{from{opacity:0;transform:scale(.8)}}
