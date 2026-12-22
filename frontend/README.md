@@ -2,14 +2,31 @@
 
 Made with [Svelte](https://svelte.dev). One `.svelte` file is one part of the page: its data, its HTML and its style.
 
+Start at `src/App.svelte`: it shows the menu and the page that is open.
+
 | Folder | What is in it |
 | --- | --- |
 | `src/home` | The Home page. Start at `Home.svelte`. |
+| `src/server` | The page of a server. Start at `ServerPage.svelte`. Every tab has its own folder. |
+| `src/windows` | The page of the Windows VPS. |
+| `src/files` | The files: the Files page, and the Files tab of a server. |
 | `src/wizard` | The window for a new server. Every question is one file in `steps`. |
+| `src/menu`, `src/help` | The menu, and the panel with guides. The guides are in `web/guides.md`. |
 | `src/components` | Small parts that every page can use, like `PowerButton`. |
-| `src/lib` | `data`: what the page shows. `minecraft`: the kinds, sizes and addresses you can choose. `text`: numbers and states as words. `motion`: how things move. |
+| `src/lib` | What the parts share. See below. |
 
-The page moves here one part at a time. The other parts are still in `web/index.html` and `web/servers.js`. The two talk through `window.cubby` (`src/main.js`) and `src/lib/old-page.js`.
+The files in `src/lib` that you need most:
+
+| File | What it does |
+| --- | --- |
+| `data.svelte.js` | What the page shows: the servers, the players, Windows. When it changes, the page changes by itself. |
+| `page.svelte.js` | Which page is open, and the address of every page. |
+| `servers.svelte.js`, `settings.svelte.js` | Everything you can do with a server: start, stop, delete, change a setting. |
+| `minecraft.js` | The kinds, sizes and addresses you can choose. |
+| `text.js` | Numbers and states as words. |
+| `motion.svelte.js` | How things move. |
+
+Style that only one part uses is in that part. What more pages use, also the login page and the friends page, is in `web/style.css`.
 
 You do not need Node to use Cubby: Modal builds the page when you deploy. To check your changes here:
 

@@ -1,6 +1,6 @@
 <!-- The name in the Minekube address, and the whitelist: strangers can find a Minekube server. -->
 <script>
-  import ErrorLine from "../../components/ErrorLine.svelte";
+  import MessageLine from "../../components/MessageLine.svelte";
   import Icon from "../../components/Icon.svelte";
   import { MINEKUBE_ENDING } from "../../lib/minecraft.js";
   import { openDown } from "../../lib/motion.svelte.js";
@@ -9,7 +9,7 @@
   let { form } = $props();
 
   function typed(field) {
-    if (form.errorAt(field)) form.error = null;
+    if (form.errorAt(field)) form.clearErrors();
     form.save();
   }
 </script>
@@ -28,7 +28,7 @@
   />
   <span class="m dim">{MINEKUBE_ENDING}</span>
 </label>
-<ErrorLine error={form.errorAt("minekubeName")} />
+<MessageLine message={form.errorAt("minekubeName")} />
 
 <div class="box col">
   <label class="f switch">
@@ -58,7 +58,7 @@
       oninput={() => typed("allowed")}
       transition:openDown
     />
-    <ErrorLine error={form.errorAt("allowed")} />
+    <MessageLine message={form.errorAt("allowed")} />
   {/if}
   {#if !form.whitelist}<p class="warn" transition:openDown>Strangers can join your server</p>{/if}
   {#if !form.isForSettings}<p class="dim small f">

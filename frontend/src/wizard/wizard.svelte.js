@@ -1,8 +1,20 @@
 /** The window for a new server: open and close it, and what its buttons do. The choices are in new-server.svelte.js. */
 import { api } from "../lib/api.js";
+import { ask } from "../lib/bubble.svelte.js";
+import { findServer } from "../lib/data.svelte.js";
+import { listedServers } from "../lib/listed-servers.svelte.js";
 import { lessMotion } from "../lib/motion.svelte.js";
-import { oldPage } from "../lib/old-page.js";
+import { linkTo, open } from "../lib/page.svelte.js";
+import {
+  changeServer,
+  deleteServer,
+  followNewPlayit,
+  loadServers,
+  restartServer,
+} from "../lib/servers.svelte.js";
+import { saveSettings, serverMessage } from "../lib/settings.svelte.js";
 import { loadVersions } from "../lib/versions.svelte.js";
+import { askRestart } from "../server/ask-restart.js";
 import { createServer } from "./create-server.js";
 import { freeName, NewServer } from "./new-server.svelte.js";
 
@@ -55,8 +67,7 @@ class Wizard {
     const wasForSettings = this.form.isForSettings;
     this.isVisible = false;
     this.#useNextForm();
-    if (wasForSettings) oldPage.refresh();
-    oldPage.wizardClosed();
+    if (wasForSettings) loadServers();
   }
 
   /** This server is finished or deleted: the next one starts empty. */
@@ -194,23 +205,24 @@ class Wizard {
     }
     const isStillHere = this.isShowing(form);
     this.#startOver(form);
-    if (isStillHere) oldPage.openNewServer(form.draft.id);
-    else oldPage.refresh();
+    await loadServers();
+    if (isStillHere) open(linkTo.server(form.draft.id));
   }
 
   async deleteDraft(button) {
     const { form } = this;
-    if (!(await oldPage.ask(button, "Delete this server?", "", "Delete"))) return;
+    if (!(await ask(button, "Delete this server?", "", "Delete"))) return;
+    const isListed = listedServers().some((server) => server.id === form.draft.id);
     form.stopSaving();
     this.#startOver(form);
-    oldPage.deleteServer(form.draft);
+    deleteServer(form.draft, { isHidden: !isListed }).catch((error) => serverMessage.error(error.message));
   }
 
   // ---- settings
 
   async restartNow(button) {
     const { form } = this;
-    if (!(await oldPage.askRestart(form.draft.id, button))) return;
+    if (!(await askRestart(findServer(form.draft.id), button))) return;
     form.restartNow = true;
     this.next();
   }
@@ -222,13 +234,20 @@ class Wizard {
       change.props = { "white-list": form.whitelist };
     }
     try {
-      await oldPage.saveSettings();
+      await saveSettings();
       const { server } = await api("PATCH", `/api/mc/servers/${form.draft.id}`, change);
       if (this.isShowing(form)) this.close();
-      oldPage.addressChanged(server, { restart: form.restartNow && form.address === "minekube" });
+      changeServer(server.id, server);
+      this.#useNewAddress(server, form.restartNow && form.address === "minekube");
     } catch (error) {
       form.showError("footer", error.message);
     }
+  }
+
+  /** Only playit.gg can start without a restart. */
+  #useNewAddress({ id, address }, isRestart) {
+    if (address === "playit") followNewPlayit(id);
+    if (isRestart) restartServer(id).catch((error) => serverMessage.error(error.message));
   }
 }
 

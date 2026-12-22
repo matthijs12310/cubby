@@ -3,7 +3,7 @@
   import Icon from "../../components/Icon.svelte";
   import { data } from "../../lib/data.svelte.js";
   import { costPerHour, SIZES } from "../../lib/minecraft.js";
-  import { oldPage } from "../../lib/old-page.js";
+  import { linkTo, open } from "../../lib/page.svelte.js";
   import { dollars } from "../../lib/text.js";
   import { wizard } from "../wizard.svelte.js";
 
@@ -15,26 +15,26 @@
       icon: "cube",
       name: "Minecraft",
       about: from(costPerHour(SIZES[0], "flex", data.pricing)?.low),
-      open: () => wizard.next(),
+      press: () => wizard.next(),
     },
     {
       icon: "monitor",
       name: "Windows",
       about: from(windowsPrices.length ? Math.min(...windowsPrices) : null),
-      open: openWindows,
+      press: openWindows,
     },
     { icon: "code", name: "Devbox", about: "Later" },
   ]);
 
   function openWindows() {
     wizard.close();
-    oldPage.goTo("windows");
+    open(linkTo.windows());
   }
 </script>
 
 <div class="services">
-  {#each services as { icon, name, about, open }}
-    <button type="button" class="service" disabled={!open} onclick={open}>
+  {#each services as { icon, name, about, press }}
+    <button type="button" class="service" disabled={!press} onclick={press}>
       <Icon name={icon} size={48} />
       <span><b>{name}</b><br /><span class="small">{about}</span></span>
     </button>

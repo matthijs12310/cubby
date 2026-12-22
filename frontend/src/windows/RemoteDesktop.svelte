@@ -1,0 +1,45 @@
+<!-- The address and password for a Remote Desktop app. -->
+<script>
+  import CopyButton from "../components/CopyButton.svelte";
+  import Icon from "../components/Icon.svelte";
+  import MessageLine from "../components/MessageLine.svelte";
+  import { api } from "../lib/api.js";
+  import { copyText } from "../lib/copy.js";
+  import { Message } from "../lib/message.svelte.js";
+  import { openDown } from "../lib/motion.svelte.js";
+
+  let { windows } = $props();
+
+  const address = $derived(windows.rdp ? windows.rdp.join(":") : "");
+  const message = new Message();
+
+  async function copyPassword(event) {
+    const button = event.currentTarget;
+    try {
+      const { password } = await api("GET", "/api/win/creds");
+      if (password) copyText(password, button, "Password");
+      else message.show("Made at the first start");
+    } catch (error) {
+      message.error(error.message);
+    }
+  }
+</script>
+
+<div class="card col" title="An RDP login takes over the desktop from this page">
+  <h2><Icon name="link" />Remote Desktop</h2>
+  {#if address}
+    <div><CopyButton text={address} /></div>
+  {:else}
+    <p class="dim small">Shown when Windows is on</p>
+  {/if}
+  <div class="f">
+    <span class="g dim">Administrator</span>
+    <button type="button" class="btn sm" onclick={copyPassword}>
+      <Icon name="lock" size={16} /><span class="ro"><span>Password</span><span>Copied</span></span>
+    </button>
+  </div>
+  <MessageLine message={message.current} />
+  {#if address}
+    <a class="btn" href="/api/win/rdp-file" transition:openDown><Icon name="save" size={16} />.rdp file</a>
+  {/if}
+</div>

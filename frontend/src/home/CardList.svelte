@@ -2,7 +2,7 @@
 <script>
   import Icon from "../components/Icon.svelte";
   import { growIn, placesIn } from "../lib/motion.svelte.js";
-  import { oldPage } from "../lib/old-page.js";
+  import { wizard } from "../wizard/wizard.svelte.js";
   import ServiceCard from "./ServiceCard.svelte";
 
   let { cards, canAdd = false } = $props();
@@ -27,7 +27,7 @@
       animate:places.move
     >
       {#if item.isAddButton}
-        <button type="button" class="addc" aria-label="New server" onclick={() => oldPage.openWizard()}>
+        <button type="button" class="addc" aria-label="New server" onclick={() => wizard.open()}>
           <Icon name="plus" size={32} />
         </button>
       {:else}

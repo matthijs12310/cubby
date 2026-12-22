@@ -1,14 +1,23 @@
 <!-- The first page: what is on, what it costs, and a card for every service. -->
 <script>
+  import HelpButton from "../components/HelpButton.svelte";
   import Icon from "../components/Icon.svelte";
+  import MessageLine from "../components/MessageLine.svelte";
   import RollingNumber from "../components/RollingNumber.svelte";
+  import ThemeButton from "../components/ThemeButton.svelte";
   import { data } from "../lib/data.svelte.js";
-  import { oldPage } from "../lib/old-page.js";
+  import { listedServers } from "../lib/listed-servers.svelte.js";
+  import { page } from "../lib/page.svelte.js";
+  import { followPlayers } from "../lib/players.svelte.js";
+  import { screen } from "../lib/screen.svelte.js";
+  import { isRunning } from "../lib/servers.svelte.js";
+  import { logOut } from "../lib/service-worker.js";
+  import { serverMessage } from "../lib/settings.svelte.js";
   import { priceText } from "../lib/text.js";
   import CardList from "./CardList.svelte";
   import { serverCard, windowsCard } from "./cards.js";
 
-  const games = $derived(data.servers.map((server) => serverCard(server, data.latest)));
+  const games = $derived(listedServers().map((server) => serverCard(server, data.latest)));
   const desktops = $derived(
     data.windows ? [windowsCard(data.windows, data.windowsSize, data.windowsStopping)] : [],
   );
@@ -29,36 +38,33 @@
   const playersOnline = $derived(
     sum(games.filter((card) => card.costs).map((card) => card.server.state.players?.length ?? 0)),
   );
-</script>
 
-{#snippet helpButton()}
-  <button
-    type="button"
-    class="btn sq qm"
-    data-help
-    aria-expanded="false"
-    aria-controls="help"
-    title="Help"
-    aria-label="Help">?</button
-  >
-{/snippet}
+  // Every server that runs tells at once who joins or leaves.
+  const running = $derived(
+    page.name === "home" && screen.isVisible
+      ? data.servers
+          .filter((server) => !server.draft && isRunning(server))
+          .map(({ id }) => id)
+          .join(" ")
+      : "",
+  );
+  $effect(() => {
+    const stops = running
+      .split(" ")
+      .filter(Boolean)
+      .map((id) => followPlayers(id));
+    return () => stops.forEach((stop) => stop());
+  });
+</script>
 
 <h1 class="sr">Home</h1>
 
 <!-- Only on phones. Computers have the menu on the left. -->
 <div class="hb">
-  <Icon name="cube" size={24} /><strong class="g">Cubby</strong>
-  {@render helpButton()}
-  <button
-    type="button"
-    class="btn sq"
-    title="Theme"
-    aria-label="Theme"
-    onclick={(event) => oldPage.openThemes(event.currentTarget)}
-  >
-    <Icon name="paint" />
-  </button>
-  <button type="button" class="btn sq" data-act="logout" title="Log out" aria-label="Log out"
+  <Icon name="cube" size={24} /><strong class="g" data-comes-in>Cubby</strong>
+  <HelpButton />
+  <ThemeButton class="btn sq" title="Theme" aria-label="Theme"><Icon name="paint" /></ThemeButton>
+  <button type="button" class="btn sq" title="Log out" aria-label="Log out" onclick={logOut}
     ><Icon name="out" /></button
   >
 </div>
@@ -77,10 +83,11 @@
     <div class="card f"><Icon name="users" size={22} /></div>
     <div class="card f"></div>
   {/if}
-  {@render helpButton()}
+  <HelpButton />
 </div>
+<MessageLine message={serverMessage.current} />
 
-<div class="kinds" id="homeList">
+<div class="kinds">
   {#if data.problem}
     <p class="note">Could not load the servers: {data.problem}</p>
   {:else if data.loaded}
@@ -96,6 +103,9 @@
 </div>
 
 <style>
+  .hb {
+    display: none;
+  }
   .stats {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
@@ -104,7 +114,7 @@
   .stats :global(.i) {
     color: var(--dim);
   }
-  .stats .qm {
+  .stats :global(.qm) {
     width: 52px;
     height: auto;
     min-height: 40px;
@@ -122,6 +132,21 @@
 
   /* Phones */
   @media (max-width: 760px) {
+    .hb {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 18px;
+    }
+    .hb > :global(.i) {
+      color: var(--ac);
+    }
+    .hb > :global(.qm) {
+      margin: 0;
+    }
+    .hb strong {
+      font-weight: 700;
+    }
     .stats {
       grid-template-columns: auto auto 1fr;
       gap: 8px;
@@ -129,7 +154,7 @@
     .stats .card {
       padding: 12px;
     }
-    .stats .qm {
+    .stats :global(.qm) {
       display: none;
     }
   }

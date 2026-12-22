@@ -1,0 +1,140 @@
+<!-- The backups of this server, and import a world. -->
+<script>
+  import { onMount } from "svelte";
+  import Icon from "../../components/Icon.svelte";
+  import List from "../../components/List.svelte";
+  import MessageLine from "../../components/MessageLine.svelte";
+  import Row from "../../components/Row.svelte";
+  import Spinner from "../../components/Spinner.svelte";
+  import WorkButton from "../../components/WorkButton.svelte";
+  import { api } from "../../lib/api.js";
+  import { ask } from "../../lib/bubble.svelte.js";
+  import { data } from "../../lib/data.svelte.js";
+  import { Message } from "../../lib/message.svelte.js";
+  import { openDown } from "../../lib/motion.svelte.js";
+  import { fileSize } from "../../lib/text.js";
+  import { zipProblem } from "../../lib/upload-world.js";
+  import { deleteServerFile, deleting, loadServerFiles } from "../plugins/plugins.svelte.js";
+  import {
+    backupProgress,
+    followBackup,
+    importing,
+    importText,
+    importWorld,
+    makeBackup,
+  } from "./backups.svelte.js";
+
+  let { server } = $props();
+
+  const url = $derived(`/api/mc/servers/${server.id}/backups`);
+  const backups = $derived(data.serverFiles[server.id]?.backups);
+  const progress = $derived(backupProgress[server.id]);
+  const isMaking = $derived(typeof progress === "number");
+  const isStopped = $derived(server.state.status === "stopped");
+  const isImporting = $derived(importing.id === server.id);
+
+  const message = new Message();
+  const importMessage = new Message();
+  const showError = (error) => message.error(error.message);
+
+  onMount(() => {
+    loadServerFiles(server.id).catch(showError);
+    followBackup(server.id).catch(showError);
+  });
+
+  async function restore(name, button, busy) {
+    if (!(await ask(button, "Restore this backup?", "It replaces the current world.", "Restore", "Cancel")))
+      return false;
+    busy();
+    await api("POST", `${url}/${encodeURIComponent(name)}/restore`);
+  }
+
+  async function askDelete(name, button) {
+    if (await ask(button, "Delete this file?", name, "Delete"))
+      deleteServerFile(server.id, "backups", name).catch((error) =>
+        message.error(error.message, { at: name }),
+      );
+  }
+
+  function pickWorld(event) {
+    const [file] = event.currentTarget.files;
+    event.currentTarget.value = "";
+    if (!file) return;
+    const problem = zipProblem(file);
+    if (problem) importMessage.error(problem);
+    else importWorld(server.id, file).catch(showError);
+  }
+</script>
+
+{#snippet backup({ name, size })}
+  <Row isDeleting={deleting.has(`${server.id}/backups/${name}`)} message={message.for(name)}>
+    <Icon name="clock" />
+    <span class="g" title={name}>{name.replace(/\.zip$/, "")}</span>
+    <span class="dim small">{fileSize(size)}</span>
+    <WorkButton
+      class="sm sq"
+      icon="undo"
+      {message}
+      at={name}
+      title={isStopped ? "Restore" : "Restore: stop the server first"}
+      aria-label="Restore"
+      disabled={!isStopped}
+      onclick={(button, busy) => restore(name, button, busy)}
+    />
+    <a
+      class="btn sm sq"
+      href="{url}/{encodeURIComponent(name)}"
+      download
+      title="Download"
+      aria-label="Download"
+    >
+      <Icon name="save" size={16} />
+    </a>
+    <button
+      type="button"
+      class="btn sm sq danger"
+      title="Delete"
+      aria-label="Delete backup"
+      onclick={(event) => askDelete(name, event.currentTarget)}><Icon name="x" size={16} /></button
+    >
+  </Row>
+{/snippet}
+
+<div class="duo rev" data-tab-body>
+  <div class="card col">
+    <h2>
+      <Icon name="save" /><span class="g">Backups</span>
+      <button
+        type="button"
+        class="btn sm"
+        disabled={isMaking}
+        onclick={() => makeBackup(server.id).catch(showError)}
+      >
+        {#if isMaking}<Spinner />{progress}%
+        {:else if progress === "done"}<span class="tick"><Icon name="check" size={16} /></span>Done
+        {:else}<Icon name="plus" size={16} />Back up now{/if}
+      </button>
+    </h2>
+    <MessageLine message={message.for("")} />
+    {#if isMaking}
+      <div class="bar" transition:openDown><i style:transform="scaleX({progress / 100})"></i></div>
+    {/if}
+    <List items={backups ?? []} keyOf={({ name }) => name} item={backup} empty={backups ? "None yet" : ""} />
+  </div>
+
+  <div class="card col">
+    <h2><Icon name="folder" />Import a world</h2>
+    <label class={["btn", { working: isImporting }]}>
+      {#if isImporting}<Spinner />{:else}<Icon name="folder" size={16} />{/if}Choose .zip<input
+        type="file"
+        accept=".zip,application/zip"
+        hidden
+        onchange={pickWorld}
+      />
+    </label>
+    <MessageLine message={importMessage.current} />
+    <p class="dim small" role="status">
+      {importText[server.id] ?? "A Java world. It appears in the backups, then press Restore."}
+    </p>
+  </div>
+</div>

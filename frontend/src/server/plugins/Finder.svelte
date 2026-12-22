@@ -1,0 +1,108 @@
+<!-- Search on Modrinth. Only what works on the version of this server. -->
+<script>
+  import Icon from "../../components/Icon.svelte";
+  import Row from "../../components/Row.svelte";
+  import Spinner from "../../components/Spinner.svelte";
+  import { data } from "../../lib/data.svelte.js";
+  import { fadeAtPlace, growIn, smoothSize } from "../../lib/motion.svelte.js";
+  import { adding, finder, findPlugins, lastAdded } from "./plugins.svelte.js";
+
+  let { server, message, oninstall } = $props();
+
+  const isInstalled = (id) => data.serverFiles[server.id]?.plugins.some((plugin) => plugin.id === id);
+  /** Only when there is nothing to look at in the meantime. */
+  const isEmptyAndBusy = $derived(finder.isBusy && !finder.results.length);
+  const inShort = new Intl.NumberFormat("en", { notation: "compact" });
+
+  let list = $state();
+  smoothSize(
+    () => list,
+    "height",
+    () => [finder.round, finder.isBusy],
+  );
+
+  function search(event) {
+    event.preventDefault();
+    findPlugins(server.id);
+  }
+</script>
+
+<div class="card col">
+  <h2><Icon name="plus" />Add</h2>
+  <form class="f" autocomplete="off" onsubmit={search}>
+    <input
+      type="search"
+      class="in g"
+      maxlength="80"
+      placeholder="Search Modrinth"
+      aria-label="Search plugins"
+      bind:value={finder.text}
+    />
+    <button type="submit" class="btn sq" aria-label="Search">
+      {#if finder.isBusy}<Spinner />{:else}<Icon name="send" size={16} />{/if}
+    </button>
+  </form>
+  <ul class={["list found", { old: finder.isBusy && finder.results.length }]} bind:this={list}>
+    {#if isEmptyAndBusy}
+      <li class="loading" in:growIn out:fadeAtPlace><cube-load size="28"></cube-load></li>
+    {:else if finder.problem}
+      <li class="dim">{finder.problem}</li>
+    {/if}
+    {#key finder.round}
+      {#each finder.results as plugin, index (plugin.id)}
+        <li class="in-row" style:animation-delay="{Math.min(index, 14) * 35}ms">
+          <Row message={message.for(plugin.id)}>
+            <span class="g" title={plugin.about}>
+              <a href="https://modrinth.com/project/{plugin.slug}" target="_blank" rel="noopener"
+                >{plugin.title}</a
+              >
+              <small>{plugin.about}</small>
+            </span>
+            <span class="dim small" title="Downloads">{inShort.format(plugin.downloads)}</span>
+            {#if isInstalled(plugin.id)}
+              <span class={["tag ok", { new: lastAdded.id === plugin.id }]} title="Installed">
+                <Icon name="check" size={16} />
+              </span>
+            {:else if adding.has(plugin.id)}
+              <span class="btn sm sq working"><Spinner /></span>
+            {:else}
+              <button
+                type="button"
+                class="btn sm sq"
+                title="Install"
+                aria-label="Install {plugin.title}"
+                onclick={() => oninstall(plugin)}><Icon name="plus" size={16} /></button
+              >
+            {/if}
+          </Row>
+        </li>
+      {/each}
+    {/key}
+  </ul>
+</div>
+
+<style>
+  .found {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 2px 26px;
+    transition: opacity 0.2s;
+  }
+  .old {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+  .loading {
+    grid-column: 1 / -1;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 110px;
+  }
+  @media (max-width: 760px) {
+    .found {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

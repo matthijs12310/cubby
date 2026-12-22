@@ -14,6 +14,10 @@ export function fileSize(bytes) {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+/** A time in seconds -> "21 Dec 2026, 14:05", as your browser writes it. */
+export const dateAndTime = (time) =>
+  new Date(time * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+
 /** How long ago a time in seconds is. */
 export function timeSince(time) {
   const seconds = Math.max(0, Date.now() / 1000 - time);

@@ -1,0 +1,130 @@
+<!-- The menu at the bottom of a phone. With a server open it has the tabs of that server. -->
+<script>
+  import Icon from "../components/Icon.svelte";
+  import { data, findServer } from "../lib/data.svelte.js";
+  import { followPicked } from "../lib/motion.svelte.js";
+  import { linkTo, open, page } from "../lib/page.svelte.js";
+  import { currentTab, tabsOf, wantsToJoin } from "../server/tabs.js";
+  import { wizard } from "../wizard/wizard.svelte.js";
+
+  const server = $derived(page.name === "minecraft" ? findServer(page.serverId) : null);
+
+  const buttons = $derived.by(() => {
+    if (server) {
+      const tab = currentTab(server, page.tab);
+      return tabsOf(server).map(({ id, name, icon }) => ({
+        id,
+        name,
+        icon,
+        isCurrent: id === tab,
+        hasNews: id === "players" && wantsToJoin(server, data.players[server.id]),
+        press: () => id !== tab && open(linkTo.server(server.id, id)),
+      }));
+    }
+    const pageButton = (id, name, icon) => ({
+      id,
+      name,
+      icon,
+      isCurrent: page.name === id,
+      press: () => page.name !== id && open(linkTo[id]()),
+    });
+    return [
+      pageButton("home", "Home", "home"),
+      { id: "new", name: "New", icon: "plus", press: () => wizard.open() },
+      pageButton("windows", "Windows", "monitor"),
+      pageButton("files", "Files", "folder"),
+    ];
+  });
+  const current = $derived(buttons.find((button) => button.isCurrent)?.id);
+</script>
+
+<nav class="bn" aria-label="Phone menu">
+  <u {@attach followPicked("[aria-current]", () => [current, buttons.length])}></u>
+  {#key !!server}
+    <div>
+      {#each buttons as { id, name, icon, isCurrent, hasNews, press }, index (id)}
+        <button
+          type="button"
+          class={{ news: hasNews }}
+          style:--delay="{index * 30}ms"
+          aria-current={isCurrent ? "page" : undefined}
+          onclick={press}
+        >
+          <Icon name={icon} size={21} /><span>{name}</span>
+        </button>
+      {/each}
+    </div>
+  {/key}
+</nav>
+
+<style>
+  .bn {
+    display: none;
+  }
+  @media (max-width: 760px) {
+    .bn {
+      position: fixed;
+      inset: auto 0 0 0;
+      z-index: 5;
+      display: block;
+      padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+      background: var(--side);
+      border-top: 1px solid var(--line);
+    }
+    div {
+      display: flex;
+      gap: 4px;
+    }
+    u {
+      position: absolute;
+      left: 0;
+      top: 0;
+      border-radius: 12px;
+      background: var(--soft);
+    }
+    button {
+      position: relative;
+      flex: 1;
+      display: grid;
+      place-items: center;
+      align-content: center;
+      gap: 3px;
+      height: 52px;
+      color: var(--dim);
+      font-size: 12px;
+      border-radius: 12px;
+      transition:
+        transform 0.14s,
+        color 0.28s;
+      animation: rise 0.26s var(--ease) var(--delay) backwards;
+    }
+    button:active {
+      transform: scale(0.93);
+    }
+    [aria-current] {
+      color: var(--ac);
+    }
+    /* Someone wants to join */
+    button::after {
+      content: "";
+      position: absolute;
+      left: calc(50% + 7px);
+      top: 6px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ac);
+      transform: scale(0);
+      transition: transform 0.28s var(--ease);
+    }
+    .news::after {
+      transform: none;
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+</style>

@@ -1,0 +1,93 @@
+<!-- Friends join one fixed address, and the server starts. A small listener on Railway waits for them. -->
+<script>
+  import Choices from "../../components/Choices.svelte";
+  import CopyButton from "../../components/CopyButton.svelte";
+  import Details from "../../components/Details.svelte";
+  import Icon from "../../components/Icon.svelte";
+  import MessageLine from "../../components/MessageLine.svelte";
+  import RailwaySteps from "../../components/RailwaySteps.svelte";
+  import Setting from "../../components/Setting.svelte";
+  import Switch from "../../components/Switch.svelte";
+  import { api } from "../../lib/api.js";
+  import { Message } from "../../lib/message.svelte.js";
+  import { openDown } from "../../lib/motion.svelte.js";
+  import { changeServer, isRunning, loadServers } from "../../lib/servers.svelte.js";
+
+  let { server } = $props();
+
+  const WHO = [
+    { id: "anyone", icon: "users", name: "Anyone", title: "Everyone who knows the address" },
+    {
+      id: "whitelist",
+      icon: "lock",
+      name: "Whitelist",
+      title: "The whitelist and operators in the Players tab",
+    },
+    { id: "custom", icon: "gear", name: "Custom", title: "Only the players you type" },
+  ];
+  const who = $derived(server.gate_who || "anyone");
+  const message = new Message();
+
+  /** `change` is like {action: "on"}, {who: "anyone"}, {names: "Steve, Alex"} or {address: "..."}. */
+  async function send(change) {
+    try {
+      const { server: changed } = await api("POST", `/api/mc/servers/${server.id}/gate`, change);
+      changeServer(server.id, { gate_token: undefined, gate_address: undefined, ...changed });
+      if (isRunning(server)) loadServers(); // it may need a restart
+    } catch (error) {
+      message.error(error.message);
+    }
+  }
+</script>
+
+<Setting
+  name="Join to start"
+  title="Friends join one fixed address in Minecraft and the server starts. Needs a free Railway account. Minecraft older than 1.20.5 shows the real address instead."
+>
+  <Switch
+    isOn={!!server.gate_token}
+    question={{ title: "Turn join to start off?", text: "The Railway address stops working." }}
+    onchange={(isOn) => send({ action: isOn ? "on" : "off" })}
+  />
+</Setting>
+<MessageLine message={message.current} />
+
+{#if server.gate_token}
+  <div class="col" transition:openDown>
+    {#if server.gate_address}<div><CopyButton text={server.gate_address} /></div>{/if}
+    <Choices
+      class="op3"
+      label="Who can start the server"
+      options={WHO}
+      picked={who}
+      onpick={({ id }) => send({ who: id })}
+    >
+      {#snippet option({ icon, name })}<Icon name={icon} /><b>{name}</b>{/snippet}
+    </Choices>
+    {#if who === "custom"}
+      <div transition:openDown>
+        <input
+          class="in"
+          value={(server.gate_names ?? []).join(", ")}
+          placeholder="Steve, Alex"
+          aria-label="Players who can start it"
+          autocomplete="off"
+          spellcheck="false"
+          onchange={(event) => send({ names: event.currentTarget.value })}
+        />
+      </div>
+    {/if}
+    <Details title="Railway setup" isOpen={!server.gate_address}>
+      <RailwaySteps code={server.gate_token} />
+      <input
+        class="in"
+        value={server.gate_address ?? ""}
+        placeholder="name.proxy.rlwy.net:12345"
+        aria-label="Address from Railway"
+        autocomplete="off"
+        spellcheck="false"
+        onchange={(event) => send({ address: event.currentTarget.value })}
+      />
+    </Details>
+  </div>
+{/if}

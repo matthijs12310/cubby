@@ -1,0 +1,105 @@
+<!-- Who plays, how busy the machine is, and what it costs. -->
+<script>
+  import Avatar from "../../components/Avatar.svelte";
+  import FadingText from "../../components/FadingText.svelte";
+  import Icon from "../../components/Icon.svelte";
+  import RollingNumber from "../../components/RollingNumber.svelte";
+  import { data } from "../../lib/data.svelte.js";
+  import { kindOf } from "../../lib/minecraft.js";
+  import { openDown, smoothSize } from "../../lib/motion.svelte.js";
+  import { priceText, timeSince } from "../../lib/text.js";
+  import { versionOf } from "../../lib/versions.svelte.js";
+
+  let { server } = $props();
+
+  const live = $derived(server.state);
+  const isOn = $derived(live.status === "running");
+  const players = $derived(live.players || []);
+  const maxPlayers = $derived(live.max_players || server.props?.["max-players"] || 20);
+
+  /** `part` is from 0 to 1. */
+  const figures = $derived.by(() => {
+    const { cpu_used: cpu, mem_used: memory } = live;
+    const cpuPart = cpu == null ? 0 : cpu / server.cpu;
+    const inGB = (megabytes) => megabytes / 1024;
+    return [
+      {
+        name: "CPU",
+        icon: "bolt",
+        part: cpuPart,
+        text: cpu == null ? "-" : `${Math.min(100, Math.round(cpuPart * 100))}%`,
+      },
+      {
+        name: "Memory",
+        icon: "disk",
+        part: memory == null ? 0 : memory / server.ram_mb,
+        text: memory == null ? "-" : `${inGB(memory).toFixed(1)} of ${inGB(server.ram_mb)} GB`,
+      },
+    ];
+  });
+
+  const minutesLeft = $derived.by(() => {
+    if (!isOn || !live.idle_min || players.length) return null;
+    return Math.max(0, Math.ceil(live.idle_min - (live.now - live.last_player_at) / 60));
+  });
+  const facts = $derived(
+    [
+      { icon: "cube", name: kindOf(server).name, value: versionOf(server, data.latest) },
+      isOn && live.ready_at && { icon: "clock", name: "On for", value: timeSince(live.ready_at) },
+      minutesLeft !== null && { icon: "moon", name: "Empty, stops in", value: `${minutesLeft} min` },
+    ].filter(Boolean),
+  );
+
+  let factsCard = $state();
+  smoothSize(
+    () => factsCard,
+    "height",
+    () => facts.length,
+  );
+</script>
+
+<div class="vit">
+  <div class="card g col">
+    <div class="f"><Icon name="users" /><RollingNumber text="{players.length}/{maxPlayers}" /></div>
+    <div>
+      {#each players as name (name)}
+        <div class="rowi"><Avatar {name} /><span class="cut">{name}</span></div>
+      {/each}
+    </div>
+  </div>
+  {#if isOn}
+    <div class="card col" transition:openDown>
+      {#each figures as { name, icon, part, text } (name)}
+        <div class="col">
+          <div class="f"><Icon name={icon} /><span class="g dim">{name}</span><FadingText {text} /></div>
+          <div class="bar"><i style:transform="scaleX({Math.min(1, part)})"></i></div>
+        </div>
+      {/each}
+    </div>
+  {/if}
+  <div class="card col facts" bind:this={factsCard}>
+    {#each facts as { icon, name, value } (icon)}
+      <div class="rowi">
+        <Icon name={icon} /><span class="dim">{name}</span><span class="value">{value}</span>
+      </div>
+    {/each}
+    <div class="rowi">
+      <span class="dim">Cost</span><span class="big value">{priceText(server.cost_hour)}</span>
+    </div>
+  </div>
+</div>
+
+<style>
+  .facts {
+    gap: 4px;
+  }
+  .facts .rowi {
+    min-height: 30px;
+  }
+  .facts :global(.i) {
+    color: var(--dim);
+  }
+  .value {
+    margin-left: auto;
+  }
+</style>

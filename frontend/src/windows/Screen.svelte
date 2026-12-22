@@ -1,0 +1,87 @@
+<!-- The desktop of Windows, or what it is doing now. -->
+<script>
+  import FadingText from "../components/FadingText.svelte";
+  import Icon from "../components/Icon.svelte";
+  import MessageLine from "../components/MessageLine.svelte";
+  import WorkButton from "../components/WorkButton.svelte";
+  import { api } from "../lib/api.js";
+  import { data } from "../lib/data.svelte.js";
+  import { Message } from "../lib/message.svelte.js";
+  import { fadeIn, openDown } from "../lib/motion.svelte.js";
+  import { refresh } from "../lib/refresh.js";
+
+  let { windows } = $props();
+
+  const isOn = $derived(windows.status === "running");
+  const text = $derived(
+    {
+      starting: windows.step || "Starting",
+      saving: "Saving your files",
+      error: windows.error || "Windows failed to start",
+    }[windows.status] ?? "Off",
+  );
+  const message = new Message();
+
+  /** Modal has no room in Europe now. */
+  async function startAnywhere(button, busy) {
+    busy();
+    await api("POST", "/api/win/anywhere");
+    refresh();
+  }
+</script>
+
+<div class="scr">
+  <!-- An open desktop keeps Windows awake, so it is only there while you look at it. -->
+  {#if isOn && data.isWindowsReal}
+    <iframe title="Windows desktop" src="/win/view?embed=1" transition:fadeIn></iframe>
+  {/if}
+  {#if !isOn}
+    <div class="off" transition:fadeIn>
+      <Icon name="monitor" size={48} />
+      <span role="status"><FadingText {text} /></span>
+      {#if windows.status === "starting" && windows.ask}
+        <div transition:openDown>
+          <WorkButton class="primary" icon="send" {message} onclick={startAnywhere}>Start anywhere</WorkButton
+          >
+        </div>
+      {/if}
+      <MessageLine message={message.current} />
+    </div>
+  {/if}
+</div>
+
+<style>
+  .scr {
+    position: relative;
+    display: flex;
+    height: calc(100dvh - 114px);
+    min-height: 340px;
+    overflow: hidden;
+    background: var(--in);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+  iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+  .off {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    margin: auto;
+    padding: 20px;
+    color: var(--dim);
+    text-align: center;
+  }
+  @media (max-width: 760px) {
+    .scr {
+      height: auto;
+      min-height: 0;
+      aspect-ratio: 16/10;
+    }
+  }
+</style>

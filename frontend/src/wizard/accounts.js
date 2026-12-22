@@ -1,6 +1,6 @@
 /** Connecting playit.gg and Railway in the wizard. Both need a server that exists, so they make the draft. */
 import { api, wait } from "../lib/api.js";
-import { oldPage } from "../lib/old-page.js";
+import { ask } from "../lib/bubble.svelte.js";
 
 // ---- playit.gg. The steps are in dashboard/playit_setup.py.
 
@@ -42,7 +42,7 @@ export async function connectPlayit(form) {
 }
 
 export async function disconnectPlayit(form, button) {
-  if (await oldPage.ask(button, "Disconnect playit.gg?", "The fixed address is deleted.", "Disconnect"))
+  if (await ask(button, "Disconnect playit.gg?", "The fixed address is deleted.", "Disconnect"))
     await playitAction(form, "disconnect");
 }
 

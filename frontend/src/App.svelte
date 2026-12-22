@@ -1,0 +1,101 @@
+<!-- The whole page: the menu, the page that is open, and what can be on top of it. -->
+<script>
+  import Bubble from "./components/Bubble.svelte";
+  import Hint from "./components/Hint.svelte";
+  import { stopEgg } from "./easter-eggs.js";
+  import FilesPage from "./files/FilesPage.svelte";
+  import { help } from "./help/help.svelte.js";
+  import Help from "./help/Help.svelte";
+  import Home from "./home/Home.svelte";
+  import { data, findServer, isReady } from "./lib/data.svelte.js";
+  import { openOneByOne } from "./lib/motion.svelte.js";
+  import { linkTo, open, page } from "./lib/page.svelte.js";
+  import { refresh } from "./lib/refresh.js";
+  import Menu from "./menu/Menu.svelte";
+  import PhoneMenu from "./menu/PhoneMenu.svelte";
+  import ServerPage from "./server/ServerPage.svelte";
+  import WindowsPage from "./windows/WindowsPage.svelte";
+  import Wizard from "./wizard/Wizard.svelte";
+
+  let { version } = $props();
+
+  let main = $state();
+  const server = $derived(page.name === "minecraft" ? findServer(page.serverId) : null);
+
+  // An address without a server, or with one that is gone: the first server, or Home.
+  $effect(() => {
+    if (page.name !== "minecraft" || !data.areServersReal || isReady(server)) return;
+    const first = data.servers.find(isReady);
+    open(first && !page.serverId ? linkTo.server(first.id) : linkTo.home(), { replace: true });
+  });
+
+  // Another page opens.
+  let isFirst = true;
+  $effect(() => {
+    page.name;
+    page.serverId;
+    if (!isFirst) openOneByOne(main.querySelector(".view:not([hidden])"));
+    isFirst = false;
+  });
+  let opened = page.name;
+  $effect(() => {
+    if (page.name === opened) return;
+    opened = page.name;
+    main.scrollTop = 0;
+    refresh();
+  });
+  $effect(() => {
+    help.pageName;
+    stopEgg();
+  });
+</script>
+
+<div class="shell">
+  <Menu {version} />
+  <main class="main" bind:this={main}>
+    <!-- Home stays, so its numbers do not start at zero every time. -->
+    <section class="view" hidden={page.name !== "home"}><Home /></section>
+    {#if page.name === "minecraft"}
+      <section class="view">
+        {#if isReady(server)}{#key server.id}<ServerPage {server} />{/key}{/if}
+      </section>
+    {:else if page.name === "files"}
+      <section class="view"><FilesPage /></section>
+    {:else if page.name === "windows"}
+      <section class="view"><WindowsPage /></section>
+    {/if}
+  </main>
+  <Help />
+  <PhoneMenu />
+</div>
+<Wizard />
+<Bubble />
+<Hint />
+
+<style>
+  .shell {
+    display: flex;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  /* The big cube is there first (lib/opening.js) */
+  :global(.look) .shell {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .main {
+    flex: 1;
+    padding: 20px 14px 20px 24px;
+    overflow: auto;
+    scrollbar-gutter: stable;
+  }
+  @media (max-width: 760px) {
+    .shell {
+      display: block;
+    }
+    .main {
+      height: 100%;
+      padding: 14px 14px calc(84px + env(safe-area-inset-bottom));
+    }
+  }
+</style>

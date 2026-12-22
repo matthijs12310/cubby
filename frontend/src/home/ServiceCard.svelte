@@ -3,16 +3,21 @@
   import CopyIconButton from "../components/CopyIconButton.svelte";
   import FadingText from "../components/FadingText.svelte";
   import Icon from "../components/Icon.svelte";
+  import MessageLine from "../components/MessageLine.svelte";
   import PowerButton from "../components/PowerButton.svelte";
   import ServerIcon from "../components/ServerIcon.svelte";
   import { fadeIn, openSideways } from "../lib/motion.svelte.js";
-  import { oldPage } from "../lib/old-page.js";
+  import { data } from "../lib/data.svelte.js";
+  import { Message } from "../lib/message.svelte.js";
+  import { startServer, stopServer } from "../lib/servers.svelte.js";
+  import { startWindows, stopWindows } from "../lib/windows.svelte.js";
+  import { wizard } from "../wizard/wizard.svelte.js";
   import FlipFigures from "./FlipFigures.svelte";
 
   let { card } = $props();
 
   const isWindows = $derived(!card.server);
-  const continueDraft = () => oldPage.openWizard(card.server);
+  const continueDraft = () => wizard.open(card.server);
 
   function open(event) {
     if (!card.draft) return; // the link opens the page
@@ -20,13 +25,13 @@
     continueDraft();
   }
 
-  // An error shows under this row. The button itself is gone by then.
-  let buttons = $state();
+  /** The state in the card is of now, and not what this tab remembered. */
+  const isReal = $derived(isWindows ? data.isWindowsReal : data.areServersReal);
 
-  function press(action, button) {
-    if (isWindows) oldPage.windowsAction(action, button);
-    else oldPage.serverAction(action, card.key, buttons);
-  }
+  const message = new Message();
+  const run = (work) => work.catch((error) => message.error(error.message));
+  const start = () => run(isWindows ? startWindows() : startServer(card.key));
+  const stop = () => run(isWindows ? stopWindows() : stopServer(card.key));
 </script>
 
 <article class={["card", { deleting: card.deleting }]} inert={card.deleting}>
@@ -51,18 +56,13 @@
     <FlipFigures off={card.figuresOff} on={card.figuresOn} />
   </a>
 
-  <div class="f act" bind:this={buttons}>
+  <div class="f act" inert={!isReal}>
     {#if card.draft}
       <button type="button" class="btn primary" disabled={card.deleting} onclick={continueDraft}>
         <Icon name="gear" size={16} />Continue
       </button>
     {:else}
-      <PowerButton
-        id={card.key}
-        {...card.power}
-        onstart={(button) => press("start", button)}
-        onstop={(button) => press("stop", button)}
-      />
+      <PowerButton id={card.key} {...card.power} onstart={start} onstop={stop} />
       {#if isWindows}
         <a class="btn sq" href="#windows" title="Open" aria-label="Open"><Icon name="full" /></a>
       {:else if !card.deleting}
@@ -77,6 +77,7 @@
       {/if}
     {/if}
   </div>
+  <MessageLine message={message.current} />
   {#if card.deleting}<u class="sweep"></u>{/if}
 </article>
 

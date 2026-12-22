@@ -1,0 +1,104 @@
+<!-- The page of one Minecraft server. For another server it is made again. -->
+<script>
+  import Icon from "../components/Icon.svelte";
+  import MessageLine from "../components/MessageLine.svelte";
+  import WorkButton from "../components/WorkButton.svelte";
+  import FileBrowser from "../files/FileBrowser.svelte";
+  import { data } from "../lib/data.svelte.js";
+  import { Message } from "../lib/message.svelte.js";
+  import { openDown, openOneByOne } from "../lib/motion.svelte.js";
+  import { linkTo, page } from "../lib/page.svelte.js";
+  import { followPlayers } from "../lib/players.svelte.js";
+  import { screen } from "../lib/screen.svelte.js";
+  import { isRunning, restartServer } from "../lib/servers.svelte.js";
+  import { serverMessage } from "../lib/settings.svelte.js";
+  import { askRestart } from "./ask-restart.js";
+  import Backups from "./backups/Backups.svelte";
+  import Console from "./console/Console.svelte";
+  import { noticeOf } from "./notice.js";
+  import Players from "./players/Players.svelte";
+  import Plugins from "./plugins/Plugins.svelte";
+  import ServerHeader from "./ServerHeader.svelte";
+  import Settings from "./settings/Settings.svelte";
+  import Tabs from "./Tabs.svelte";
+  import { currentTab } from "./tabs.js";
+
+  let { server } = $props();
+
+  const id = $derived(server.id);
+  const tab = $derived(currentTab(server, page.tab));
+  const notice = $derived(noticeOf(server));
+  const message = new Message();
+
+  /** Some settings only work after a restart. */
+  const needsRestart = $derived(tab === "settings" && isRunning(server) && !!server.state.stale);
+
+  async function restart(button) {
+    if (!(await askRestart(server, button))) return false;
+    restartServer(id).catch((error) => message.error(error.message));
+    return false; // the button is gone now
+  }
+
+  // Who plays. The lists in Players are also there when the server is off.
+  let playersProblem = $state("");
+  const isFollowingPlayers = $derived(screen.isVisible && (isRunning(server) || tab === "players"));
+  $effect(() => {
+    if (isFollowingPlayers) return followPlayers(id, (problem) => (playersProblem = problem));
+  });
+
+  // Another tab opens.
+  let body = $state();
+  let openedTab = tab;
+  $effect(() => {
+    if (tab === openedTab) return;
+    openedTab = tab;
+    openOneByOne(body.querySelector("[data-tab-body]"));
+  });
+</script>
+
+<div class="fillv" bind:this={body}>
+  <ServerHeader {server} {message} />
+  <MessageLine message={message.current} />
+  <MessageLine message={serverMessage.current} />
+  {#if notice}<p class="note" role="status" data-part="notice" transition:openDown>{notice}</p>{/if}
+  <Tabs {server} {tab} />
+
+  <div class="body" inert={!data.areServersReal}>
+    {#if tab === "console"}<Console {server} />
+    {:else if tab === "players"}<Players {server} problem={playersProblem} />
+    {:else if tab === "plugins"}<Plugins {server} />
+    {:else if tab === "backups"}<Backups {server} />
+    {:else if tab === "files"}
+      <FileBrowser folder={page.folder} root="servers/{id}" linkTo={linkTo.serverFiles} />
+    {:else if tab === "settings"}<Settings {server} />{/if}
+  </div>
+
+  {#if needsRestart}
+    <div class="stale" role="status" transition:openDown>
+      <Icon name="undo" /><span class="g">New settings need a restart</span>
+      <WorkButton class="primary" {message} onclick={restart}>Restart now</WorkButton>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .body {
+    display: contents;
+  }
+  .stale {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 10px 10px 16px;
+    background: var(--side);
+    border: 1px solid var(--warn);
+    border-radius: 14px;
+    box-shadow: 0 -6px 24px var(--shade);
+  }
+  .stale > :global(.i) {
+    color: var(--warn);
+  }
+</style>

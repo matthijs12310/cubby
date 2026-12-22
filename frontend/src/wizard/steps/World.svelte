@@ -1,5 +1,5 @@
 <script>
-  import ErrorLine from "../../components/ErrorLine.svelte";
+  import MessageLine from "../../components/MessageLine.svelte";
   import { fileSize } from "../../lib/text.js";
   import { zipProblem } from "../../lib/upload-world.js";
   import { wizard } from "../wizard.svelte.js";
@@ -31,4 +31,4 @@
   isPicked={form.world === "import"}
   onfile={pickFile}
 />
-<ErrorLine error={form.errorAt("worldFile")} />
+<MessageLine message={form.errorAt("worldFile")} />

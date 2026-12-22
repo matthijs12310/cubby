@@ -1,6 +1,6 @@
 <!-- The bottom of the wizard: the price, and the buttons of this step. -->
 <script>
-  import ErrorLine from "../components/ErrorLine.svelte";
+  import MessageLine from "../components/MessageLine.svelte";
   import Icon from "../components/Icon.svelte";
   import PowerButton from "../components/PowerButton.svelte";
   import { smoothSize } from "../lib/motion.svelte.js";
@@ -117,7 +117,7 @@
     {/if}
   </div>
 {/if}
-<ErrorLine error={form.errorAt("footer")} />
+<MessageLine message={form.errorAt("footer")} />
 
 <style>
   .foot {

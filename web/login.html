@@ -59,7 +59,7 @@
       if (r.ok) {
         ok = true;
         document.querySelector(".solo").classList.add("leave"); // all but the logo fades while the next page loads
-        // The dashboard goes on with the logo from here (app.js).
+        // The dashboard goes on with the logo from here (index.html).
         const at = (el) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.height]; };
         sessionStorage.cubbyIn = JSON.stringify({ t: Date.now(), logo: at(turn), deg: turn.deg || 0 });
         location.href = "/" + location.hash;

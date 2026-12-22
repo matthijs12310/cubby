@@ -2,10 +2,11 @@
 
     A card has: key, name, link, status, color, price, power (for PowerButton), and
     figuresOff and figuresOn: three figures {value, label, part}. `part` (0 to 1) is for the bar under it. */
+import { isOff, serverPower, windowsPower } from "../lib/power.js";
 import { priceText, SERVER_STATUS, statusColor, timeSince, WINDOWS_STATUS } from "../lib/text.js";
+import { versionOf } from "../lib/versions.svelte.js";
 
 const inGB = (megabytes) => megabytes / 1024;
-const isOff = (status) => status === "stopped" || status === "error";
 
 export function serverCard(server, latest) {
   const { state } = server;
@@ -37,32 +38,16 @@ export function serverCard(server, latest) {
 
   const isOn = state.status === "running";
   const step = state.status === "error" ? state.error : isOn || isOff(state.status) ? "" : state.step;
-  const label = SERVER_STATUS[state.status] || state.status;
   return {
     ...card,
-    status: step || label,
+    status: step || SERVER_STATUS[state.status] || state.status,
     color: statusColor(state.status),
     costs: isOff(state.status) ? null : server.cost_hour,
     figuresOn: isOn ? serverFigures(server, maxPlayers) : null,
     address:
       isOn && state.join && !isTestingPlayit(server) ? state.join[server.address] || state.join.modal : "",
-    power: {
-      power: isOff(state.status)
-        ? "off"
-        : isOn
-          ? "on"
-          : state.status === "stopping"
-            ? "stopping"
-            : "starting",
-      label,
-      progress: state.progress,
-    },
+    power: serverPower(state),
   };
-}
-
-function versionOf(server, latest) {
-  const known = [server.state?.version, server.version, latest[server.kind || "paper"]];
-  return known.find((version) => version && version !== "latest") || "Latest";
 }
 
 function serverFigures(server, maxPlayers) {
@@ -109,10 +94,6 @@ export function windowsCard(windows, pickedSize, isStopping) {
       status === "running"
         ? [...machine, { value: windows.ready_at ? timeSince(windows.ready_at) : "-", label: "on for" }]
         : null,
-    power: {
-      power: isOff(status) ? "off" : isStopping ? "stopping" : status === "running" ? "on" : "starting",
-      label: isStopping ? "Stopping" : "Starting",
-      progress: isStopping && status !== "saving" ? 0 : windows.progress,
-    },
+    power: windowsPower(windows, isStopping),
   };
 }

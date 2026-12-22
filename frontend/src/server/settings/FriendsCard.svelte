@@ -1,0 +1,90 @@
+<!-- Friends can start the server: with a link to a page, or by joining. -->
+<script>
+  import CopyButton from "../../components/CopyButton.svelte";
+  import Details from "../../components/Details.svelte";
+  import Icon from "../../components/Icon.svelte";
+  import MessageLine from "../../components/MessageLine.svelte";
+  import Setting from "../../components/Setting.svelte";
+  import Switch from "../../components/Switch.svelte";
+  import { api } from "../../lib/api.js";
+  import { ask } from "../../lib/bubble.svelte.js";
+  import { Message } from "../../lib/message.svelte.js";
+  import { fadeIn, openDown } from "../../lib/motion.svelte.js";
+  import { changeServer } from "../../lib/servers.svelte.js";
+  import FriendsPageLook from "./FriendsPageLook.svelte";
+  import JoinToStart from "./JoinToStart.svelte";
+
+  let { server } = $props();
+
+  const link = $derived(server.wake_token ? `${location.origin}/join/${server.wake_token}` : "");
+  const message = new Message();
+
+  /** `action` is "on", "off" or "new". */
+  async function change(action) {
+    try {
+      const { wake_token } = await api("POST", `/api/mc/servers/${server.id}/wake`, { action });
+      changeServer(server.id, { wake_token });
+    } catch (error) {
+      message.error(error.message);
+    }
+  }
+
+  async function makeNewLink(event) {
+    if (await ask(event.currentTarget, "Make a new link?", "The old link stops working.", "New link"))
+      change("new");
+  }
+</script>
+
+<div class="card col">
+  <h2><Icon name="users" />Friends can start it</h2>
+  <Setting
+    name="Friends link"
+    title="A page where friends press Start and see the address. They can't stop or change anything."
+  >
+    <Switch
+      isOn={!!link}
+      question={{ title: "Turn the friends link off?", text: "The old link stops working." }}
+      onchange={(isOn) => change(isOn ? "on" : "off")}
+    />
+  </Setting>
+  <MessageLine message={message.current} />
+  {#if link}
+    <div class="f link" transition:openDown>
+      {#key link}<span class="g" in:fadeIn><CopyButton text={link} what="Link" /></span>{/key}
+      <a
+        class="btn sq"
+        href={link}
+        target="_blank"
+        rel="noopener"
+        title="Open"
+        aria-label="Open the friends page"
+      >
+        <Icon name="full" size={16} />
+      </a>
+      <button type="button" class="btn sq" title="New link" aria-label="New link" onclick={makeNewLink}>
+        <Icon name="undo" size={16} />
+      </button>
+    </div>
+    <div transition:openDown>
+      <Details title="Look of the page"><FriendsPageLook {server} /></Details>
+    </div>
+  {/if}
+  <JoinToStart {server} />
+</div>
+
+<style>
+  .link {
+    gap: 8px;
+  }
+  .link .g {
+    display: flex;
+  }
+  .link :global(.cp) {
+    flex: 1;
+    min-width: 0;
+  }
+  .link :global(.cp .ro) {
+    flex: 1;
+    text-align: left;
+  }
+</style>

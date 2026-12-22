@@ -1,0 +1,113 @@
+<!-- The plugins that this server has. -->
+<script>
+  import Icon from "../../components/Icon.svelte";
+  import List from "../../components/List.svelte";
+  import MessageLine from "../../components/MessageLine.svelte";
+  import Row from "../../components/Row.svelte";
+  import WorkButton from "../../components/WorkButton.svelte";
+  import { ask } from "../../lib/bubble.svelte.js";
+  import { data } from "../../lib/data.svelte.js";
+  import { kindOf } from "../../lib/minecraft.js";
+  import { fileSize } from "../../lib/text.js";
+  import {
+    adding,
+    checkUpdates,
+    deleteServerFile,
+    deleting,
+    updates,
+    uploadPlugins,
+  } from "./plugins.svelte.js";
+
+  let { server, message, oninstall } = $props();
+
+  const isMods = $derived(kindOf(server).adds === "mods");
+  const files = $derived(data.serverFiles[server.id]?.plugins);
+  const rows = $derived.by(() => {
+    const installed = (files ?? []).map((file) => ({ ...file, key: file.id || file.name }));
+    const isNew = ([key]) => !installed.some((file) => file.key === key);
+    const coming = [...adding].filter(isNew).map(([key, { name }]) => ({ key, name, isComing: true }));
+    return [...installed, ...coming];
+  });
+
+  async function upload(event) {
+    const input = event.currentTarget;
+    const picked = [...input.files];
+    input.value = "";
+    if (!picked.length) return;
+    try {
+      await uploadPlugins(server.id, picked);
+      if (server.state.status !== "stopped") message.show("Works from the next start");
+    } catch (error) {
+      message.error(error.message);
+    }
+  }
+
+  async function lookForUpdates(button, busy) {
+    busy();
+    const problem = await checkUpdates(server.id);
+    if (problem) message.error(problem);
+  }
+
+  async function askDelete({ key, name }, button) {
+    if (await ask(button, "Delete this file?", name, "Delete"))
+      deleteServerFile(server.id, "plugins", name).catch((error) =>
+        message.error(error.message, { at: key }),
+      );
+  }
+</script>
+
+{#snippet plugin(file)}
+  {@const newVersion = updates[server.id]?.[file.name]}
+  <Row
+    fill={adding.get(file.key) ?? null}
+    isDeleting={deleting.has(`${server.id}/plugins/${file.name}`)}
+    message={message.for(file.key)}
+  >
+    <Icon name="plug" />
+    <span class="g">
+      {#if file.title}
+        <a href="https://modrinth.com/project/{file.slug}" target="_blank" rel="noopener">{file.title}</a>
+      {:else}{file.name}{/if}
+    </span>
+    {#if !file.isComing}
+      <span class="dim small">{file.version || fileSize(file.size)}</span>
+      {#if newVersion && !adding.has(file.key)}
+        <button type="button" class="btn sm primary" onclick={() => oninstall(file)}
+          >Update to {newVersion}</button
+        >
+      {/if}
+      <button
+        type="button"
+        class="btn sm sq danger"
+        title="Delete"
+        aria-label="Delete plugin"
+        onclick={(event) => askDelete(file, event.currentTarget)}><Icon name="x" size={16} /></button
+      >
+    {/if}
+  </Row>
+{/snippet}
+
+<div class="card col">
+  <h2 class="wr">
+    <Icon name="plug" /><span class="g">Installed</span>
+    <WorkButton class="sm" {message} onclick={lookForUpdates}>Updates</WorkButton>
+    <label class="btn sm" title="Upload your own .jar">
+      <Icon name="folder" size={16} />.jar<input
+        type="file"
+        accept=".jar"
+        multiple
+        hidden
+        onchange={upload}
+      />
+    </label>
+  </h2>
+  <MessageLine message={message.for("")} />
+  <List items={rows} keyOf={(file) => file.key} item={plugin} empty={files ? "None yet" : ""} />
+  <p class="dim f small">
+    <Icon name="shield" size={16} />
+    <span>
+      {isMods ? "Mods" : "Plugins"} can read all your servers. Only add ones you trust.
+      {#if isMods}Players may need the same mods.{/if}
+    </span>
+  </p>
+</div>

@@ -1,5 +1,5 @@
 <script>
-  import ErrorLine from "../../components/ErrorLine.svelte";
+  import MessageLine from "../../components/MessageLine.svelte";
   import ExperimentalMark from "../../components/ExperimentalMark.svelte";
   import { isExperimental, versionsOf } from "../../lib/versions.svelte.js";
   import { wizard } from "../wizard.svelte.js";
@@ -25,7 +25,7 @@
 </script>
 
 <Title text="Which version?" />
-<ErrorLine error={form.errorAt("version")} />
+<MessageLine message={form.errorAt("version")} />
 <div class="versions">
   <div class="latest">
     <Option

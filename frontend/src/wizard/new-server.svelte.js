@@ -12,7 +12,8 @@ import {
   playersThatFit,
   SIZES,
 } from "../lib/minecraft.js";
-import { oldPage } from "../lib/old-page.js";
+import { Message } from "../lib/message.svelte.js";
+import { loadServers } from "../lib/servers.svelte.js";
 
 const BIGGEST_FIXED_SIZE_MB = 6144;
 const RAILWAY_ADDRESS = /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/i;
@@ -27,8 +28,8 @@ export class NewServer {
   position = $state(0);
   /** You came here from the last step to change one thing: what the choices were then. */
   before = $state.raw(null);
-  /** An error, and where it shows: {at, text}. */
-  error = $state.raw(null);
+  /** For errors in a step. */
+  #message = new Message();
 
   // ---- the choices
   name = $state("");
@@ -110,7 +111,6 @@ export class NewServer {
     return ADDRESSES.find(({ id }) => id === (this.address || "modal")).example.join("");
   });
 
-  #errorTimer;
   #saveTimer;
   /** The last time the draft was saved. */
   #saving = Promise.resolve();
@@ -156,7 +156,7 @@ export class NewServer {
   }
 
   goTo(step, direction) {
-    this.error = null;
+    this.clearErrors();
     this.step = step;
     this.position += direction;
   }
@@ -171,13 +171,15 @@ export class NewServer {
 
   /** `at` is the place: "footer", or the name of a field. An error at a field stays until you type in it. */
   showError(at, text, stays = false) {
-    clearTimeout(this.#errorTimer);
-    this.error = { at, text };
-    if (!stays) this.#errorTimer = setTimeout(() => (this.error = null), 8000);
+    this.#message.error(text, { at, stays });
   }
 
   errorAt(at) {
-    return this.error?.at === at ? this.error : null;
+    return this.#message.for(at);
+  }
+
+  clearErrors() {
+    this.#message.clear();
   }
 
   /** The typed names as a list. Only Minekube needs them. */
@@ -237,7 +239,7 @@ export class NewServer {
     );
     const { server } = await this.#making;
     this.draft ||= server;
-    oldPage.refresh();
+    loadServers();
     return this.draft;
   }
 

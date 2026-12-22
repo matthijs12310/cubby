@@ -1,38 +1,34 @@
-/* The page of the dashboard, in Svelte. It moves here one part at a time.
-   Home and the window for a new server are here. The other parts are still in web/index.html and web/servers.js. */
-import { flushSync, mount } from "svelte";
-import Home from "./home/Home.svelte";
-import { data } from "./lib/data.svelte.js";
-import * as minecraft from "./lib/minecraft.js";
+/** The page of the dashboard starts here. web/index.html has the big cube that you see first, and an empty #app. */
+import { flushSync, mount, tick } from "svelte";
+import App from "./App.svelte";
+import { help } from "./help/help.svelte.js";
+import { wait } from "./lib/api.js";
+import { isOpening, partsAreReady, showPage, startOpening } from "./lib/opening.js";
 import { motion } from "./lib/motion.svelte.js";
-import { oldPage } from "./lib/old-page.js";
-import { uploadWorld, zipProblem } from "./lib/upload-world.js";
-import { isExperimental, loadVersions } from "./lib/versions.svelte.js";
+import { refresh } from "./lib/refresh.js";
+import { recall, rememberWhenClosed } from "./lib/remember.js";
+import { startServiceWorker } from "./lib/service-worker.js";
 import { wizard } from "./wizard/wizard.svelte.js";
-import Wizard from "./wizard/Wizard.svelte";
 
-mount(Home, { target: document.querySelector("#viewHome") });
-mount(Wizard, { target: document.querySelector("#wizard") });
+const app = document.querySelector("#app");
 
-// For web/servers.js, until everything is here.
-window.cubby = {
-  /** Shows new data at once. `still`: nothing moves, for the page as you left it. */
-  show(newData, { still = false } = {}) {
-    motion.still = still;
-    Object.assign(data, newData);
-    flushSync();
-    motion.still = false;
-  },
-  /** What the buttons do. */
-  connect: (actions) => Object.assign(oldPage, actions),
+// After a refresh: the page as you left it, and nothing moves.
+const scrollBack = recall();
+help.recall();
+motion.still = !!scrollBack;
+mount(App, { target: app, props: { version: app.dataset.version } });
+flushSync();
+scrollBack?.();
+motion.still = false;
+rememberWhenClosed(() => !wizard.isOpen);
 
-  openWizard: (draft) => wizard.open(draft),
-  changeAddress: (server) => wizard.openForAddress(server),
-  isWizardOpen: () => wizard.isOpen,
+startServiceWorker();
+startOpening();
+open();
 
-  minecraft,
-  loadVersions,
-  isExperimental,
-  uploadWorld,
-  zipProblem,
-};
+async function open() {
+  await refresh();
+  await tick(); // now the parts of the page are there
+  if (isOpening()) await Promise.all([partsAreReady(), Promise.race([document.fonts.ready, wait(1500)])]);
+  showPage();
+}

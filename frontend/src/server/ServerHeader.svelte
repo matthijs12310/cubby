@@ -1,0 +1,209 @@
+<!-- The top of the page: icon, name, state, Start or Stop, and the address. -->
+<script>
+  import CopyButton from "../components/CopyButton.svelte";
+  import FadingText from "../components/FadingText.svelte";
+  import HelpButton from "../components/HelpButton.svelte";
+  import Icon from "../components/Icon.svelte";
+  import PowerButton from "../components/PowerButton.svelte";
+  import ServerIcon from "../components/ServerIcon.svelte";
+  import { ask } from "../lib/bubble.svelte.js";
+  import { data } from "../lib/data.svelte.js";
+  import { fillTo, openSideways, smoothSize } from "../lib/motion.svelte.js";
+  import { linkTo, open } from "../lib/page.svelte.js";
+  import { isOff, serverPower } from "../lib/power.js";
+  import { isRunning, startServer, stopServer } from "../lib/servers.svelte.js";
+  import { SERVER_STATUS, statusColor } from "../lib/text.js";
+  import { pickIcon } from "./icon.js";
+  import { playitProgress } from "./playit-progress.js";
+
+  let {
+    server,
+    /** A Message, for errors. */
+    message,
+  } = $props();
+
+  const live = $derived(server.state);
+  const color = $derived(statusColor(live.status));
+  const power = $derived(serverPower(live));
+  const statusText = $derived.by(() => {
+    if (data.problem) return "No connection";
+    const isMoving = !isRunning(server) && !isOff(live.status);
+    return (isMoving && live.step) || SERVER_STATUS[live.status] || live.status;
+  });
+
+  const connecting = $derived(playitProgress(server));
+  const address = $derived.by(() => {
+    if (["stopped", "stopping"].includes(live.status) || !live.join) return "";
+    return live.join[server.address] || live.join.modal || "";
+  });
+
+  const run = (work) => work.catch((error) => message.error(error.message));
+
+  /** The small button next to the cube. While it starts it can still stop as usual. */
+  const endNow = $derived.by(() => {
+    if (["on", "off"].includes(power.power)) return null;
+    const isTooEarlyOrLate = ["stopping", "preparing", "restarting"].includes(live.status);
+    if (isTooEarlyOrLate) return { label: "Force stop", press: forceStop };
+    return { label: "Stop", press: () => run(stopServer(server.id)) };
+  });
+
+  async function forceStop(event) {
+    const button = event.currentTarget;
+    if (await ask(button, "Force stop?", "The last minutes are not saved.", "Force stop", "Wait"))
+      run(stopServer(server.id, { force: true }));
+  }
+
+  // The name gets wider with another state, and Start is next to it.
+  let who = $state();
+  smoothSize(
+    () => who,
+    "width",
+    () => statusText,
+  );
+  let buttons = $state();
+  smoothSize(
+    () => buttons,
+    "width",
+    () => [power.power, endNow?.label],
+  );
+</script>
+
+<header class={["head", { address: isRunning(server) && address }]}>
+  <button
+    type="button"
+    class="btn sq back"
+    title="Home"
+    aria-label="Home"
+    onclick={() => open(linkTo.home())}
+  >
+    <i class="chev"></i>
+  </button>
+  <button
+    type="button"
+    class="ki icon {color}"
+    data-part="icon"
+    title="Icon"
+    aria-label="Pick an icon"
+    inert={!data.areServersReal}
+    onclick={(event) => pickIcon(server, event.currentTarget, message)}
+    ><ServerIcon {server} size={22} /></button
+  >
+  <div class="who" data-part="who" bind:this={who}>
+    <h1 class="cut">{server.name}</h1>
+    <i class="dot dot2 {color}"></i>
+    <span class="f dim st"><i class="dot {color}"></i><FadingText class="cut" text={statusText} /></span>
+  </div>
+  <div class="f act" data-part="act" bind:this={buttons} inert={!data.areServersReal}>
+    <PowerButton
+      id={server.id}
+      {...power}
+      onstart={() => run(startServer(server.id))}
+      onstop={() => run(stopServer(server.id))}
+    />
+    {#if endNow}
+      <button
+        type="button"
+        class="btn sq danger"
+        title={endNow.label}
+        aria-label={endNow.label}
+        onclick={endNow.press}><Icon name="x" size={16} /></button
+      >
+    {/if}
+  </div>
+  {#if connecting}
+    <div class="join" data-part="join" transition:openSideways>
+      <button type="button" class="btn fillb" disabled>
+        <i {@attach fillTo(connecting.part)}></i><FadingText text={connecting.text} />
+      </button>
+    </div>
+  {:else if address}
+    <div class="join" data-part="join" transition:openSideways><CopyButton text={address} /></div>
+  {/if}
+  <HelpButton />
+</header>
+
+<style>
+  .back,
+  .dot2 {
+    display: none;
+  }
+  .join .fillb {
+    max-width: 100%;
+  }
+  .join i {
+    transform: scaleX(0);
+    transition-duration: 3s;
+  }
+
+  /* Phones: the name with the address or the state under it, and Start or Stop as a square */
+  @media (max-width: 760px) {
+    .head {
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+      gap: 0 8px;
+    }
+    .icon,
+    .st .dot {
+      display: none;
+    }
+    .back {
+      grid-row: 1 / 3;
+      display: grid;
+      margin-right: 4px;
+    }
+    .back .chev {
+      margin-left: 4px;
+      transform: rotate(135deg);
+    }
+    .who {
+      display: contents;
+    }
+    h1 {
+      grid-area: 1 / 2;
+      font-size: 18px;
+    }
+    .dot2 {
+      grid-area: 1 / 3;
+      display: block;
+    }
+    .act {
+      grid-area: 1 / 4 / 3 / 5;
+    }
+    .head > :global(.qm) {
+      grid-area: 1 / 5 / 3 / 6;
+    }
+    .st,
+    .join {
+      grid-area: 2 / 2 / 3 / 4;
+      height: 22px;
+      font-size: 13.5px;
+      transition: opacity 0.25s;
+    }
+    .join {
+      justify-self: start;
+      max-width: 100%;
+    }
+    .head.address .st,
+    .head:not(.address) .join {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .join :global(.btn) {
+      max-width: 100%;
+      height: 22px;
+      padding: 0;
+      font-weight: 500;
+      background: none;
+      border: 0;
+      border-radius: 6px;
+    }
+    .join :global(.m) {
+      font-size: 12.5px;
+    }
+    .join .fillb {
+      padding: 0 10px;
+      font-size: 12.5px;
+      background: var(--in);
+    }
+  }
+</style>
