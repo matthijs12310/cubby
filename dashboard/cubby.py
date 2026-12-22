@@ -7,6 +7,7 @@ What is saved in the Modal Dict:
   mc_net:<id>         the addresses of that machine (written by servers/mc_host.py)
   mc_plugins:<id>     which plugin file came from which Modrinth project
   mc_pic:<what>:<id>  pictures: "icon", "game" (the icon for Minecraft itself) and "bg" (friends page)
+  has_card            a credit card is linked to Modal, so there is more credit (routes/credits.py)
   mc_claim:<id>, mc_playit_hello:<id>, mc_playit_lock:<id>   connecting to playit.gg
   mc_backup:<id>, mc_backup_at:<id>                          a backup that is being made
   mc_latest:<kind>, mc_exp:<kind>, mc_fast:<version>         see versions.py and server_status.py

@@ -15,6 +15,7 @@
   import { serverMessage } from "../lib/settings.svelte.js";
   import { priceText } from "../lib/text.js";
   import CardList from "./CardList.svelte";
+  import Credit from "./Credit.svelte";
   import { serverCard, windowsCard } from "./cards.js";
 
   const games = $derived(listedServers().map((server) => serverCard(server, data.latest)));
@@ -78,10 +79,12 @@
       <Icon name="users" size={22} /><RollingNumber text={playersOnline} />
     </div>
     <div class="card row" title="Cost now"><RollingNumber text={costNow} /></div>
+    <Credit isOpen={page.name === "home"} />
   {:else}
     <div class="card row"><Icon name="bolt" size={22} /></div>
     <div class="card row"><Icon name="users" size={22} /></div>
     <div class="card row"></div>
+    <div class="card row"><Icon name="wallet" size={22} /></div>
   {/if}
   <HelpButton />
 </div>
@@ -107,9 +110,12 @@
     display: none;
   }
   .stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    display: flex;
     gap: 14px;
+  }
+  .stats > :global(.card) {
+    flex: 1 1 0;
+    min-width: 0;
   }
   .stats :global(.icon) {
     color: var(--dim);
@@ -148,7 +154,8 @@
       font-weight: 700;
     }
     .stats {
-      grid-template-columns: auto auto 1fr;
+      display: grid;
+      grid-template-columns: auto 1fr;
       gap: 8px;
     }
     .stats .card {
