@@ -1,4 +1,4 @@
-"""Minecraft server supervisor. Runs inside the Modal Function or Sandbox of one server.
+"""Supervisor of a Minecraft or Terraria server. Runs inside the Modal Function or Sandbox of one server.
 
 - Downloads the server (MC_KIND: Paper, Fabric, ...) for MC_VERSION, cached on the Volume, and picks a matching Java.
 - Runs the server, keeps the console log, accepts console commands.
@@ -36,6 +36,7 @@ from uuid import UUID as uuid_of
 import minekube_gate
 import pumpkin
 import software
+import terraria
 
 DATA = Path(os.environ.get("MC_DATA", "/data"))
 SID = os.environ["MC_ID"]
@@ -47,6 +48,10 @@ TOKEN = os.environ["MC_TOKEN"]
 KIND = os.environ.get("MC_KIND", "paper")
 VERSION = os.environ.get("MC_VERSION", "latest")
 IS_PUMPKIN = KIND == "pumpkin"
+IS_TERRARIA = KIND in software.TERRARIA_KINDS
+GAME = software.game_of(KIND)
+STOP, SAVE = ("exit", "save") if IS_TERRARIA else ("stop", "save-all flush")  # commands of the server
+GAME_ENV = terraria.ENVIRONMENT if KIND == "tshock" else {}
 RAM_MB = int(os.environ.get("MC_RAM_MB", "2048"))
 IDLE_MIN = float(os.environ.get("MC_IDLE_MIN", "10"))
 PROPS = json.loads(os.environ.get("MC_PROPS", "{}") or "{}")
@@ -152,7 +157,7 @@ def pick_version() -> str:
     if VERSION in ("", "latest"):
         return software.latest(KIND, last or "")
     if last and software.vtuple(VERSION) < software.vtuple(last):
-        raise RuntimeError(f"This world was last opened with Minecraft {last}. "
+        raise RuntimeError(f"This world was last opened with {GAME} {last}. "
                            f"Pick {last} or newer (an older version can't open it).")
     return VERSION
 
@@ -166,6 +171,8 @@ def pick_java(minimum: int) -> str:
 
 
 def write_properties() -> None:
+    if IS_TERRARIA:
+        return terraria.write_settings(KIND, SRV, PROPS, os.environ.get("MC_NAME", "World"))
     if IS_PUMPKIN:
         pumpkin.write_settings(SRV, PROPS)
         return write_icon()
@@ -513,6 +520,45 @@ def bedrock_uuid(name: str) -> str:
         return ""
 
 
+player_list = terraria.PlayerList()
+
+
+def terraria_reader() -> None:
+    """Like reader(), for the log of Terraria."""
+    making = 0  # how many steps of a new world are done
+    for raw in iter(proc.stdout.readline, b""):
+        line = terraria.clean(ANSI_RE.sub("", raw.decode("utf-8", errors="replace")))
+        if m := terraria.PERCENT_RE.match(line):
+            if m[1] and not stop_requested.is_set():
+                set_state(step="Making the world", progress=0.55 + 0.4 * float(m[1]) / 100)
+            continue
+        if line.startswith("Creating world"):
+            making = 1
+        elif making and not ready.is_set() and not stop_requested.is_set():  # TShock has no percent for all of it
+            making += 1
+            with lock:
+                state.update(step="Making the world", progress=max(state["progress"], 0.55 + 0.4 * min(1, making / terraria.WORLD_STEPS)))
+        is_answer, names = player_list.read(line)
+        if names is not None:
+            with lock:
+                state["players"] = names
+                if names:
+                    state["last_player_at"] = time.time()
+        if is_answer or not line:
+            continue
+        log(line)
+        if line == terraria.READY:
+            ready.set()
+            if not stop_requested.is_set():
+                set_state(status="running", step="Running", ready_at=time.time(), last_player_at=time.time(),
+                          max_players=int(PROPS.get("max-players") or 8))
+        elif m := terraria.JOIN_RE.match(line) or terraria.LEFT_RE.match(line):
+            with lock:
+                others = [name for name in state["players"] if name != m[1]]
+                state["players"] = others if m.re is terraria.LEFT_RE else [*others, m[1]]
+                state["last_player_at"] = time.time()
+
+
 def reader() -> None:
     global whitelist_is_on
     assert proc and proc.stdout
@@ -607,7 +653,7 @@ def usage_watch(pid: int) -> None:
             set_state(cpu_used=None)
         if ask_java:
             try:
-                set_state(mem_used=program_mb(pid) if IS_PUMPKIN else java_heap_mb(pid))
+                set_state(mem_used=program_mb(pid) if IS_PUMPKIN or IS_TERRARIA else java_heap_mb(pid))
             except Exception as e:
                 ask_java = False
                 set_state(mem_used=None)
@@ -634,8 +680,11 @@ def idle_watch() -> None:
             request_stop()
             return
         if running:
-            own_list.set()
-            send("list")  # keeps the player list exact
+            if IS_TERRARIA:
+                send(player_list.ask())
+            else:
+                own_list.set()
+                send("list")  # keeps the player list exact
             if players == 0 and IDLE_MIN > 0 and idle_for > IDLE_MIN * 60:
                 log(f"[manager] No players for {IDLE_MIN:g} min. Stopping to save credit.")
                 request_stop()
@@ -670,16 +719,16 @@ def restart(body: dict) -> bool:
     start_playit(str(body.get("secret") or ""))
     ADDRESS = str(body.get("address") or "modal")
     os.environ["CONNECT_ENDPOINT"] = str(body.get("name") or "")  # read by the Minekube plugin
-    log("[manager] Restarting Minecraft with the new settings.")
+    log(f"[manager] Restarting {GAME} with the new settings.")
 
     def work():
         old = proc
-        send("kick @a The server restarts. Join again in a minute.")
+        send(f"{'say' if IS_TERRARIA else 'kick @a'} The server restarts. Join again in a minute.")
         end = time.time() + 90
         next_try = 0.0
         while old.poll() is None and time.time() < end:
             if time.time() >= next_try:
-                send("stop")
+                send(STOP)
                 next_try = time.time() + 5
             time.sleep(0.3)
         if old.poll() is None:
@@ -705,11 +754,11 @@ def interrupt() -> None:
         os._exit(1)
     if ready.is_set():
         where = "the same address" if ADDRESS in ("playit", "minekube") else "the new address from the dashboard"
-        if players:
+        if players and not IS_TERRARIA:
             send('title @a title {"text":"Server is moving","color":"yellow"}')
             send(f"say This server moves to another machine. The world is saved. Join again in 1-2 minutes with {where}.")
-        send("save-all flush")
-        if players:
+        send(SAVE)
+        if players and not IS_TERRARIA:
             time.sleep(6)  # time to read it
             send(f"kick @a Server is moving to another machine. World saved. Join again in 1-2 minutes with {where}.")
     _stop(limit=14)
@@ -726,7 +775,7 @@ def _stop(limit: float = 90) -> None:
         next_try = 0.0
         while proc.poll() is None and time.time() < deadline:
             if time.time() >= next_try:
-                send("stop")
+                send(STOP)
                 next_try = time.time() + 5
             time.sleep(0.5)
     else:
@@ -746,8 +795,9 @@ def backup(label: str = "") -> str:
     set_state(backup=1, backup_error=None)
     try:
         if running:
-            send("save-off")
-            send("save-all flush")
+            if not IS_TERRARIA:
+                send("save-off")
+            send(SAVE)
             time.sleep(4)
         bdir = SRV / "backups"
         bdir.mkdir(parents=True, exist_ok=True)
@@ -768,7 +818,7 @@ def backup(label: str = "") -> str:
         set_state(backup_error=str(e)[:200])
         raise
     finally:
-        if running:
+        if running and not IS_TERRARIA:
             send("save-on")
         commit_volume()
         set_state(backup=None)  # last: the page looks for the new file now
@@ -789,9 +839,9 @@ def players_mark() -> str:
     """Another value when someone joins or leaves, or when one of the lists changes."""
     with lock:
         seen = [state["status"], *state["players"], "", *asking(), str(whitelist_is_on)]
-    for name in ("ops.json", "whitelist.json", "banned-players.json", "server.properties"):
+    for name in ("ops.json", "whitelist.json", "banned-players.json", "server.properties", "banlist.txt"):
         try:
-            seen.append(str((SRV if name == "server.properties" else LISTS).joinpath(name).stat().st_mtime_ns))
+            seen.append(str((SRV if name in ("server.properties", "banlist.txt") else LISTS).joinpath(name).stat().st_mtime_ns))
         except OSError:
             seen.append("")
     return hashlib.sha1("|".join(seen).encode()).hexdigest()[:16]
@@ -799,6 +849,8 @@ def players_mark() -> str:
 
 def player_lists() -> dict:
     """Names in Minecraft's own files (the server writes them right after a command)."""
+    if IS_TERRARIA:
+        return {"ops": [], "whitelist": [], "whitelist_on": False, "banned": terraria.banned(SRV)}
     out = {}
     for key, name in (("ops", "ops.json"), ("whitelist", "whitelist.json"), ("banned", "banned-players.json")):
         try:
@@ -814,6 +866,8 @@ def player_lists() -> dict:
 
 def player_action(action: str, name: str) -> tuple[bool, str]:
     """Runs one command and returns what the server answered."""
+    if IS_TERRARIA:
+        return terraria_player_action(action, name)
     if action not in PLAYER_CMDS and action not in ("allow", "refuse"):
         return False, "Unknown action"
     if "{}" in PLAYER_CMDS.get(action, "{}") and not PLAYER_RE.fullmatch(name):
@@ -849,6 +903,24 @@ def player_action(action: str, name: str) -> tuple[bool, str]:
                 bad = re.search(r"does not exist|No player was found|error occurred", t)
                 return not bad, m.group(1)[:200]
     return True, "Sent. See the console for the answer."
+
+
+def terraria_player_action(action: str, name: str) -> tuple[bool, str]:
+    if not terraria.NAME_RE.fullmatch(name):
+        return False, "This is not a valid player name"
+    if not ready.is_set() or stop_requested.is_set():
+        return False, "The server is not ready"
+    if action == "unban" and KIND == "terraria":
+        terraria.unban(SRV, name)
+        return True, "Unbanned"
+    with lock:
+        if name not in state["players"]:
+            return False, "This player is not online"
+    command = terraria.player_command(KIND, action, name)
+    if not command:
+        return False, "Unknown action"
+    log(f"> {command}")
+    return (True, "Done") if send(command) else (False, "The server is not answering")
 
 
 class Api(BaseHTTPRequestHandler):
@@ -966,13 +1038,14 @@ def srv_target(host: str) -> tuple[str, int]:
 
 
 def answers(host: str, port: int) -> bool:
-    """Asks for the server list entry, the same as Minecraft does."""
+    """Asks for the server list entry, the same as Minecraft does. Terraria: says hello, and any answer is good."""
     name = host.encode()
     hello = b"\x00\xff\xff\xff\xff\x0f" + bytes([len(name)]) + name + port.to_bytes(2, "big") + b"\x01"
+    hello = b"\x0c\x00\x01\x08Terraria" if IS_TERRARIA else bytes([len(hello)]) + hello + b"\x01\x00"
     try:
         with socket.create_connection((host, port), timeout=4) as c:
             c.settimeout(4)
-            c.sendall(bytes([len(hello)]) + hello + b"\x01\x00")
+            c.sendall(hello)
             return bool(c.recv(1))
     except OSError:
         return False
@@ -1284,6 +1357,12 @@ def server_command() -> list[str]:
         set_state(step=f"Downloading {name} {version}", progress=0.3)
         log(f"[manager] Downloading {name} {version} build {build}...")
         download(found["url"], jar, lambda share: set_state(progress=0.3 + 0.12 * share))
+    if IS_TERRARIA:
+        set_state(step="Unpacking", progress=0.45)
+        program = terraria.prepare(KIND, jar, JARS, download)
+        (SRV / ".mcg_version").write_text(version)
+        log(f"[manager] Starting {name} {build}" + ("" if build == version else f" for Terraria {version}"))
+        return terraria.command(KIND, program, SRV)
     if IS_PUMPKIN:
         check_download(jar, found["checksums"])
         (SRV / ".mcg_version").write_text(version)
@@ -1353,15 +1432,15 @@ def main() -> int:
         base = server_command()
         write_properties()
         if stop_requested.is_set():
-            log("[manager] Stopped before Minecraft started.")
+            log(f"[manager] Stopped before {GAME} started.")
             commit_volume()
             set_state(status="stopped", step="Stopped")
             time.sleep(3)  # last state read
             return 0
         cmd, more = minekube(base + refused_plugin())
         if not stop_requested.is_set():
-            set_state(status="starting", step="Starting Minecraft", progress=0.5)
-        proc = subprocess.Popen(cmd, cwd=SRV, env={**os.environ, **more}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            set_state(status="starting", step=f"Starting {GAME}", progress=0.5)
+        proc = subprocess.Popen(cmd, cwd=SRV, env={**os.environ, **GAME_ENV, **more}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if stop_requested.is_set():  # pressed just now, before proc was set
             threading.Thread(target=_stop, daemon=True).start()
     except Exception as e:
@@ -1371,7 +1450,7 @@ def main() -> int:
         return 1
 
     start_playit()
-    threading.Thread(target=reader, daemon=True).start()
+    threading.Thread(target=terraria_reader if IS_TERRARIA else reader, daemon=True).start()
     threading.Thread(target=idle_watch, daemon=True).start()
     threading.Thread(target=usage_watch, args=(proc.pid,), daemon=True).start()
     rc = proc.wait()
@@ -1400,15 +1479,15 @@ def main() -> int:
                 log(f"[manager] {e}")
                 cmd, more = base + refused_plugin(), {}
                 set_state(address_problem="Minekube could not be loaded. Until then, use the address shown here.", minekube="")
-            set_state(step="Starting Minecraft", progress=0.5)
-            proc = subprocess.Popen(cmd, cwd=SRV, env={**os.environ, **more}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            set_state(step=f"Starting {GAME}", progress=0.5)
+            proc = subprocess.Popen(cmd, cwd=SRV, env={**os.environ, **GAME_ENV, **more}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         except Exception as e:
             log(f"[manager] Restart failed: {e}")
             break
         restarting.clear()
         if stop_requested.is_set():
             threading.Thread(target=_stop, daemon=True).start()
-        threading.Thread(target=reader, daemon=True).start()
+        threading.Thread(target=terraria_reader if IS_TERRARIA else reader, daemon=True).start()
         threading.Thread(target=usage_watch, args=(proc.pid,), daemon=True).start()
         rc = proc.wait()
         if tried and ready.is_set():  # so it was the fast start, and not a plugin or the world

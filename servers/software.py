@@ -1,4 +1,4 @@
-"""The kinds of Minecraft server, and where their files come from.
+"""The kinds of Minecraft and Terraria server, and where their files come from.
 
 Used by the dashboard, and by the supervisor (mc_host.supervisor_code() sends this file along). Standard library only.
 """
@@ -14,6 +14,8 @@ MOJANG = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 FABRIC_API = "https://meta.fabricmc.net/v2/versions"
 NEOFORGE = "https://maven.neoforged.net"
 PUMPKIN = "https://github.com/Pumpkin-MC/Pumpkin/releases"
+TERRARIA = "https://terraria.org/api"
+TSHOCK = "https://github.com/Pryaxis/TShock/releases"
 
 # folder: where plugins or mods go. loaders: what Modrinth calls them.
 KINDS = {
@@ -24,8 +26,11 @@ KINDS = {
     "neoforge": {"name": "NeoForge", "folder": "mods", "loaders": ["neoforge"]},
     "vanilla": {"name": "Vanilla", "folder": "", "loaders": []},
     "pumpkin": {"name": "Pumpkin", "folder": "", "loaders": []},  # servers/pumpkin.py
+    "terraria": {"name": "Terraria", "folder": "", "loaders": []},  # servers/terraria.py
+    "tshock": {"name": "TShock", "folder": "", "loaders": []},
 }
-ALONE = {"pumpkin"}  # its worlds and those of the other kinds do not mix
+TERRARIA_KINDS = {"terraria", "tshock"}
+ALONE = {"pumpkin", *TERRARIA_KINDS}  # its worlds and those of the other kinds do not mix
 NOT_PAPER = ("1.17", "1.7.10")  # 1.17 runs only on Java 16 (use 1.17.1), and 1.7.10 has a Log4j that can not be made safe
 MINEKUBE_PLUGIN = ("paper", "purpur")  # what the Minekube plugin works on, from 1.17 (it needs Java 17)
 # Minekube works from this version on. Where the plugin can't, its proxy runs in front of the server (minekube_gate.py).
@@ -43,6 +48,10 @@ def get(url: str):
 
 def vtuple(v: str) -> tuple:
     return tuple(int(x) for x in re.findall(r"\d+", v)[:4])
+
+
+def game_of(kind: str) -> str:
+    return "Terraria" if kind in TERRARIA_KINDS else "Minecraft"
 
 
 def can_use_minekube(kind: str, version: str) -> bool:
@@ -77,8 +86,30 @@ def _pumpkin() -> dict[str, str]:
     return out
 
 
+def _web(url: str) -> str:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=30) as r:
+        return r.read().decode()
+
+
+def _terraria() -> dict[str, str]:
+    """Only the newest version, because friends with the newest game can't join an older server.
+    Version -> the name of its file: "terraria-server-1462.zip" is 1.4.6.2."""
+    file = get(f"{TERRARIA}/get/dedicated-servers-names")[0]
+    a, b, c, d = re.fullmatch(r"terraria-server-(\d)(\d)(\d)(\d+)\.zip", file).groups()
+    return {f"{a}.{b}.{c}.{d}": file}
+
+
+def _tshock() -> dict[str, str]:
+    """Terraria version -> the newest TShock for it."""
+    found = re.findall(r'/releases/tag/v([0-9.]+)"/>\s*<title>TShock [0-9.]+ for Terraria ([0-9.]+)</title>', _web(f"{TSHOCK}.atom"))
+    out: dict[str, str] = {}
+    for own, game in sorted(found, key=lambda f: vtuple(f[0]), reverse=True):
+        out.setdefault(game, own)
+    return out
+
+
 def versions(kind: str) -> list[str]:
-    """All Minecraft versions, newest first."""
+    """All versions of the game, newest first."""
     if kind in ("paper", "folia"):
         found = [v for g in get(f"{FILL_API}/{kind}")["versions"].values() for v in g]
     elif kind == "purpur":
@@ -89,6 +120,10 @@ def versions(kind: str) -> list[str]:
         found = list(_neoforge())
     elif kind == "pumpkin":
         found = list(_pumpkin())
+    elif kind == "terraria":
+        found = list(_terraria())
+    elif kind == "tshock":
+        found = list(_tshock())
     else:
         found = [v["id"] for v in get(MOJANG)["versions"] if v["type"] == "release"]
         found = [v for v in found if vtuple(v) >= OLDEST]
@@ -164,7 +199,7 @@ def _paper_flags(version: str) -> list[str]:
 def find(kind: str, version: str) -> dict:
     """The newest build: {"build", "url", "file", "java", "flags", "stable"}."""
     if version not in versions(kind):
-        raise RuntimeError(f"{KINDS[kind]['name']} has no version for Minecraft {version}.")
+        raise RuntimeError(f"{KINDS[kind]['name']} has no version for {game_of(kind)} {version}.")
     if kind in ("paper", "folia"):
         info = _fill_java(kind, version)
         builds = get(f"{FILL_API}/{kind}/versions/{version}/builds")
@@ -192,6 +227,17 @@ def find(kind: str, version: str) -> dict:
         url = f"{PUMPKIN}/download/{release.replace('+', '%2B')}"
         return {"build": release.split("+")[0], "url": f"{url}/pumpkin-X64-Linux", "file": f"pumpkin-{release}", "java": 0,
                 "flags": [], "stable": True, "checksums": f"{url}/checksums.sha256"}
+    if kind == "terraria":
+        file = _terraria()[version]
+        return {"build": version, "url": f"{TERRARIA}/download/pc-dedicated-server/{file}", "file": file, "java": 0, "flags": [],
+                "stable": True}
+    if kind == "tshock":
+        own = _tshock()[version]
+        path = re.search(r'href="([^"]+-linux-x64-[^"]+\.zip)"', _web(f"{TSHOCK}/expanded_assets/v{own}"))
+        if not path:
+            raise RuntimeError(f"TShock {own} has no version for Linux.")
+        return {"build": own, "url": f"https://github.com{path[1]}", "file": f"tshock-{own}-{version}.zip", "java": 0, "flags": [],
+                "stable": True}
     d = get(next(x["url"] for x in get(MOJANG)["versions"] if x["id"] == version))
     if "server" not in d.get("downloads", {}):
         raise RuntimeError(f"Mojang has no server for Minecraft {version}.")

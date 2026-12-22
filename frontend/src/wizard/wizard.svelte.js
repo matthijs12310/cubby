@@ -4,7 +4,7 @@ import { ask } from "../lib/bubble.svelte.js";
 import { findServer } from "../lib/data.svelte.js";
 import { loadDesktops } from "../lib/desktops.svelte.js";
 import { listedServers } from "../lib/listed-servers.svelte.js";
-import { kindOf } from "../lib/minecraft.js";
+import { gameOf, kindOf } from "../lib/minecraft.js";
 import { lessMotion } from "../lib/motion.svelte.js";
 import { linkTo, open } from "../lib/page.svelte.js";
 import {
@@ -45,7 +45,7 @@ class Wizard {
     const isSame = draft ? form.draft?.id === draft.id : !form.draft || form.isBusy;
     if (!isSame) this.form = new NewServer(draft);
     if (this.form.isDesktop) return this.#show();
-    if (!this.form.draft) this.form.automaticName = freeName(); // the last one may be taken now
+    if (!this.form.draft) this.form.automaticName = freeName(gameOf(this.form)); // the last one may be taken now
     this.loadVersions();
     this.#show();
   }
@@ -101,6 +101,17 @@ class Wizard {
   /** The first step: a desktop has other steps than a Minecraft server. */
   makeDesktop(isLinux) {
     this.form = new NewDesktop(isLinux, this.form.position);
+  }
+
+  /** The first step: a server for a game. `kind` is the first one of that game. */
+  makeServer(kind) {
+    const { form } = this;
+    if (gameOf(form) !== gameOf({ kind })) {
+      this.form = new NewServer(null, kind);
+      this.form.position = form.position;
+    }
+    this.loadVersions();
+    this.next();
   }
 
   #backToService() {

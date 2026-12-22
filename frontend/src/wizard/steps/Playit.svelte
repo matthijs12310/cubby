@@ -76,7 +76,8 @@
         {@render problemText()}
         {#if step === "problem"}
           <p class="dim small">
-            Or add a Minecraft Java tunnel with local port 25565 to this agent on playit.gg.
+            Or add a {form.isTerraria ? "Terraria" : "Minecraft Java"} tunnel with local port 25565 to this agent
+            on playit.gg.
           </p>
         {/if}
         <div class="row">

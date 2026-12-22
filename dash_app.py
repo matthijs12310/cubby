@@ -1,4 +1,4 @@
-"""Cubby: a password-protected dashboard for Minecraft servers and desktops (Windows and Linux) on your own Modal account.
+"""Cubby: a password-protected dashboard for Minecraft and Terraria servers, and desktops (Windows and Linux) on your own Modal account.
 
 This file only makes the parts on Modal: the functions, their machines, and the storage.
 `cubby` is the web app (small, CPU, stops when idle). Its code is in dashboard/, and its pages are in web/.

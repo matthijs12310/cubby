@@ -5,6 +5,8 @@
   import FriendsCard from "./FriendsCard.svelte";
   import GameCard from "./GameCard.svelte";
   import GeneralCard from "./GeneralCard.svelte";
+  import TerrariaCard from "./TerrariaCard.svelte";
+  import { isTerraria } from "../../lib/minecraft.js";
   import SizeCard from "./SizeCard.svelte";
 
   let { server } = $props();
@@ -12,7 +14,9 @@
 
 <div class="cols" data-tab-body>
   <div class="scol"><GeneralCard {server} /><SizeCard {server} /></div>
-  <div class="scol"><GameCard {server} /></div>
+  <div class="scol">
+    {#if isTerraria(server)}<TerrariaCard {server} />{:else}<GameCard {server} />{/if}
+  </div>
   <div class="scol"><AddressCard {server} /><FriendsCard {server} /><DeleteCard {server} /></div>
 </div>
 

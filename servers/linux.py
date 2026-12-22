@@ -32,6 +32,7 @@ LOOKS = {
         "name": "MATE",
         "start": "mate-session",
         "apt": "mate-desktop-environment-core mate-terminal mate-control-center pluma engrampa eom mate-themes",
+        "ubuntu": "mate-indicator-applet mate-applet-brisk-menu mate-applets mate-media",
         "dnf": "mate-session-manager mate-panel marco caja mate-terminal mate-control-center mate-settings-daemon"
                " mate-media mate-desktop mate-backgrounds mate-themes mate-menus pluma engrampa eom",
     },
@@ -39,7 +40,8 @@ LOOKS = {
     "cinnamon": {
         "name": "Cinnamon",
         "start": "cinnamon-session",
-        "dnf": "cinnamon nemo nemo-fileroller gnome-terminal xed eom mint-themes mint-y-icons",
+        "dnf": "cinnamon cinnamon-session cinnamon-settings-daemon cinnamon-control-center nemo nemo-fileroller gnome-terminal xed eom"
+               " mint-themes mint-y-icons mesa-dri-drivers",
     },
 }
 USER = "cubby"
@@ -47,6 +49,7 @@ USER = "cubby"
 
 def looks_of(distro: str) -> dict:
     return {name: look for name, look in LOOKS.items() if ("dnf" if distro == "fedora" else "apt") in look}
+
 
 APT_ALWAYS = ("tigervnc-standalone-server tigervnc-tools xrdp dbus-x11 x11-xserver-utils sudo curl wget nano git unzip htop"
               " ca-certificates procps iproute2 locales fonts-dejavu fonts-noto-color-emoji adwaita-icon-theme")

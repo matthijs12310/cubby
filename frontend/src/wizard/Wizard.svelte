@@ -21,6 +21,8 @@
   import Starter from "./steps/Starter.svelte";
   import Summary from "./steps/Summary.svelte";
   import Version from "./steps/Version.svelte";
+  import WorldMode from "./steps/WorldMode.svelte";
+  import WorldSize from "./steps/WorldSize.svelte";
   import World from "./steps/World.svelte";
   import { wizard } from "./wizard.svelte.js";
 
@@ -31,6 +33,8 @@
     size: Size,
     customSize: CustomSize,
     world: World,
+    worldSize: WorldSize,
+    worldMode: WorldMode,
     address: Address,
     playit: Playit,
     minekube: Minekube,
@@ -50,7 +54,7 @@
   const stepNumber = $derived(form.steps.indexOf(form.step));
   const canGoBack = $derived.by(() => {
     if (form.isForSettings) return form.step !== "address";
-    return !!form.before || stepNumber > (form.draft ? 1 : 0); // a draft is a Minecraft server already
+    return !!form.before || stepNumber > (form.draft ? 1 : 0); // a draft is a server already
   });
 
   // What changes the height of a step while you are in it.

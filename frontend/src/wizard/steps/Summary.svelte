@@ -2,7 +2,7 @@
 <script>
   import IconButton from "../../components/IconButton.svelte";
   import MessageLine from "../../components/MessageLine.svelte";
-  import { kindOf, SIZES } from "../../lib/minecraft.js";
+  import { kindOf, sizesOf, WORLD_MODES, WORLD_SIZES } from "../../lib/minecraft.js";
   import { isExperimental, versionsOf } from "../../lib/versions.svelte.js";
   import { chooseIcon } from "../../server/icon.js";
   import { STARTERS } from "../starters.js";
@@ -30,40 +30,64 @@
     }
   }
 
-  const rows = $derived([
-    { step: "kind", icon: kind.icon, label: "Kind", value: kind.name, experimental: kind.experimental },
-    {
-      step: "version",
-      icon: "clock",
-      label: "Version",
-      value: isLatest ? "Latest" : form.version,
-      note: isLatest ? versionsOf(form.kind)?.latest : "",
-      experimental: isExperimental(form.kind, form.version),
-    },
-    {
-      step: "size",
-      icon: "users",
-      label: "Size",
-      value: SIZES.find((size) => size.id === form.size).name,
-      note: form.size === "huge" ? `${form.memoryGB} GB, ${form.cpu} CPU` : "",
-    },
-    { step: "world", icon: "cube", label: "World", value: form.world === "import" ? "Imported" : "New" },
-    {
-      step: "address",
-      icon: "link",
-      label: "Friends join at",
-      value: form.joinAddress,
-      note: addressNote,
-      isAddress: true,
-    },
-    {
-      step: "starter",
-      icon: "play",
-      label: "Friends can start it",
-      value: STARTERS.find((starter) => starter.id === form.starter).short,
-      note: form.starter === "railway" && !form.isRailwayConnected ? "Not connected yet" : "",
-    },
-  ]);
+  const nameIn = (list, picked) => list.find(({ id }) => id === picked).name;
+  const worldRows = $derived(
+    form.isTerraria
+      ? [
+          { step: "worldSize", icon: "cube", label: "World", value: nameIn(WORLD_SIZES, form.worldSize) },
+          {
+            step: "worldMode",
+            icon: "bolt",
+            label: "Difficulty",
+            value: nameIn(WORLD_MODES, form.worldMode),
+          },
+        ]
+      : [
+          {
+            step: "world",
+            icon: "cube",
+            label: "World",
+            value: form.world === "import" ? "Imported" : "New",
+          },
+        ],
+  );
+
+  const rows = $derived(
+    [
+      { step: "kind", icon: kind.icon, label: "Kind", value: kind.name, experimental: kind.experimental },
+      !form.isTerraria && {
+        step: "version",
+        icon: "clock",
+        label: "Version",
+        value: isLatest ? "Latest" : form.version,
+        note: isLatest ? versionsOf(form.kind)?.latest : "",
+        experimental: isExperimental(form.kind, form.version),
+      },
+      {
+        step: "size",
+        icon: "users",
+        label: "Size",
+        value: sizesOf(form).find((size) => size.id === form.size).name,
+        note: form.size === "huge" ? `${form.memoryGB} GB, ${form.cpu} CPU` : "",
+      },
+      ...worldRows,
+      {
+        step: "address",
+        icon: "link",
+        label: "Friends join at",
+        value: form.joinAddress,
+        note: addressNote,
+        isAddress: true,
+      },
+      {
+        step: "starter",
+        icon: "play",
+        label: "Friends can start it",
+        value: STARTERS.find((starter) => starter.id === form.starter).short,
+        note: form.starter === "railway" && !form.isRailwayConnected ? "Not connected yet" : "",
+      },
+    ].filter(Boolean),
+  );
 </script>
 
 <Title text="Give it a name" />

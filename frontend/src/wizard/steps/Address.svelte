@@ -1,7 +1,7 @@
 <!-- playit.gg, Minekube or Modal, next to each other. -->
 <script>
   import Icon from "../../components/Icon.svelte";
-  import { ADDRESSES } from "../../lib/minecraft.js";
+  import { ADDRESSES, gameOf } from "../../lib/minecraft.js";
   import { wizard } from "../wizard.svelte.js";
   import Title from "./Title.svelte";
 
@@ -9,15 +9,15 @@
 
   const picked = $derived(form.address || "playit");
   const addresses = $derived(
-    ADDRESSES.map((address) => {
+    ADDRESSES.filter(({ id }) => id !== "minekube" || !form.isTerraria).map((address) => {
       const problem = address.id === "minekube" && form.minekubeProblem;
       return problem ? { ...address, isOff: true, good: [], bad: [problem] } : address;
     }),
   );
 </script>
 
-<Title text="How do friends join?" about="They type an address like this in Minecraft" />
-<div class="addresses">
+<Title text="How do friends join?" about="They type an address like this in {gameOf(form)}" />
+<div class={["addresses", { two: addresses.length === 2 }]}>
   {#each addresses as { id, name, title, example, good, bad, isOff }}
     <button
       type="button"
@@ -39,6 +39,9 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
+  }
+  .two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   button {
     display: flex;
@@ -109,7 +112,8 @@
   }
 
   @media (max-width: 560px) {
-    .addresses {
+    .addresses,
+    .two {
       grid-template-columns: minmax(0, 1fr);
     }
     button {

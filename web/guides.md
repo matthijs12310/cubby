@@ -10,6 +10,17 @@
 
 > **Paper** is good for most servers. **Fabric** and **NeoForge** are for mods.
 
+## Terraria
+<!-- home tree -->
+1. Press **New**, then **Terraria**.
+2. Pick the kind, the number of players and the world.
+3. Press **Start**. Friends pick **Multiplayer**, then **Join via IP**.
+4. They type the part before the `:` as the address, and the number after it as the port.
+
+- Set a password in **Settings**.
+- For your own world, stop the server and put it at `world/world.wld` in **Files**.
+- **TShock** plugins go in the folder `plugins`.
+
 ## What it costs
 <!-- home bolt -->
 - You pay while something runs. An off server costs nothing, only a little for its files.

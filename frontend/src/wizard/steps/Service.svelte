@@ -3,19 +3,26 @@
   import Icon from "../../components/Icon.svelte";
   import { data } from "../../lib/data.svelte.js";
   import { systemOf } from "../../lib/desktops.svelte.js";
-  import { costPerHour, SIZES } from "../../lib/minecraft.js";
+  import { costPerHour, sizesOf } from "../../lib/minecraft.js";
   import { dollars } from "../../lib/text.js";
   import { wizard } from "../wizard.svelte.js";
 
   const from = (price) => (price == null ? "" : `from ${dollars(price)}/h`);
+  const game = (kind) => from(costPerHour(sizesOf({ kind })[0], "flex", data.pricing)?.low);
   const cheapest = (system) => systemOf(system)?.sizes[0].cost_hour.low;
 
   const services = $derived([
     {
       icon: "cube",
       name: "Minecraft",
-      about: from(costPerHour(SIZES[0], "flex", data.pricing)?.low),
-      press: () => wizard.next(),
+      about: game("paper"),
+      press: () => wizard.makeServer("paper"),
+    },
+    {
+      icon: "tree",
+      name: "Terraria",
+      about: game("terraria"),
+      press: () => wizard.makeServer("terraria"),
     },
     {
       icon: "monitor",
@@ -44,7 +51,7 @@
 <style>
   .services {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
   }
   .service {
@@ -84,10 +91,13 @@
   }
 
   @media (max-width: 560px) {
+    .services {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
     .service {
       gap: 12px;
-      height: 290px;
-      margin: 5px 0;
+      height: 170px;
+      margin: 0;
     }
     b {
       font-size: 15px;

@@ -1,4 +1,4 @@
-"""The settings ("config") of a Minecraft server. Everything the page sends goes through clean_config()."""
+"""The settings ("config") of a Minecraft or Terraria server. Everything the page sends goes through clean_config()."""
 
 import re
 import secrets
@@ -9,7 +9,7 @@ EXTRA_MEMORY_MB = 1024  # what Java itself and our supervisor need, on top of th
 PLAYER_NAME = re.compile(r"^[A-Za-z0-9_]{1,16}$")
 HIDDEN_KEY = "********"  # the page shows this instead of a saved playit key
 
-# The settings in server.properties that the page may change, with their type.
+# The settings of the game that the page may change, with their type. The names are those of server.properties.
 PROPERTY_TYPES = {
     "motd": "text",
     "difficulty": ("peaceful", "easy", "normal", "hard"),
@@ -24,11 +24,17 @@ PROPERTY_TYPES = {
     "hardcore": "switch",
     "allow-flight": "switch",
     "level-seed": "text",
+    # Only Terraria
+    "password": "text",
+    "world-size": ("small", "medium", "large"),
+    "world-mode": ("classic", "expert", "master", "journey"),
 }
 DEFAULT_PROPERTIES = {
     "motd": "A Cubby server", "difficulty": "normal", "gamemode": "survival", "max-players": 10,
     "view-distance": 10, "pvp": True, "online-mode": True, "white-list": False,
 }
+TERRARIA_PROPERTIES = {"motd": "", "max-players": 8, "password": "", "world-size": "medium", "world-mode": "classic"}
+FOR_A_NEW_WORLD = ("level-seed", "world-size", "world-mode")
 ICONS = {"", "sword", "pick", "tree", "castle", "gem", "flame", "crown", "heart", "star", "ghost", "peak", "rocket", "flag"}
 FRIENDS_PAGE_THEMES = {"", "cubby", "ocean", "ember", "berry", "light", "sky"}  # "": the theme of this Cubby
 
@@ -36,6 +42,10 @@ FRIENDS_PAGE_THEMES = {"", "cubby", "ocean", "ember", "berry", "light", "sky"}  
 def kind_of(config: dict) -> str:
     """Paper, Fabric and so on. Servers made before there was a choice are Paper."""
     return config.get("kind") or "paper"
+
+
+def default_properties(config: dict) -> dict:
+    return TERRARIA_PROPERTIES if kind_of(config) in software.TERRARIA_KINDS else DEFAULT_PROPERTIES
 
 
 def with_defaults(config: dict) -> dict:
@@ -93,7 +103,7 @@ def clean_config(sent: dict, old: dict | None = None) -> dict:
         config["max_hours"] = _between(1, int(sent.get("max_hours") or 8), 23)
     _set_address(config, sent, changes)
     if changes("props"):
-        properties = dict(DEFAULT_PROPERTIES if is_new else config.get("props") or {})
+        properties = dict(default_properties(config) if is_new else config.get("props") or {})
         properties.update(_clean_properties(sent.get("props")))
         config["props"] = properties
     if sent.get("icon") in ICONS:

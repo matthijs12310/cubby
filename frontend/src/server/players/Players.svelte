@@ -5,6 +5,7 @@
   import Switch from "../../components/Switch.svelte";
   import WorkButton from "../../components/WorkButton.svelte";
   import { ask } from "../../lib/bubble.svelte.js";
+  import { isTerraria } from "../../lib/minecraft.js";
   import { data } from "../../lib/data.svelte.js";
   import { Message } from "../../lib/message.svelte.js";
   import { growIn, openDown, placesIn } from "../../lib/motion.svelte.js";
@@ -13,6 +14,10 @@
   import PlayerCard from "./PlayerCard.svelte";
 
   let { server, problem } = $props();
+
+  /** Terraria has no whitelist and no operators. TShock has its own commands for bans. */
+  const terraria = $derived(isTerraria(server));
+  const isTShock = $derived(server.kind === "tshock");
 
   const answer = $derived(data.players[server.id]);
   /** Only a running server can change its lists. */
@@ -29,6 +34,19 @@
   const cards = $derived.by(() => {
     if (!answer) return [];
     const { asked = [], online, whitelist, ops, banned } = answer;
+    const KICK = { action: "kick", label: "Kick", icon: "out" };
+    const bannedCard = {
+      id: "banned",
+      icon: "ban",
+      title: "Banned",
+      names: banned,
+      buttons: () => [{ action: "unban", label: "Unban", icon: "undo" }],
+    };
+    if (terraria) {
+      const buttons = () => (isTShock ? [KICK] : [KICK, BAN]);
+      const onlineCard = { id: "online", icon: "users", title: "Online", names: online, buttons };
+      return isTShock ? [onlineCard] : [onlineCard, bannedCard];
+    }
     return [
       asked.length && {
         id: "ask", // refused by the whitelist
@@ -45,7 +63,7 @@
         icon: "users",
         title: "Online",
         names: online,
-        buttons: (name) => [operator(name), { action: "kick", label: "Kick", icon: "out" }, BAN],
+        buttons: (name) => [operator(name), KICK, BAN],
       },
       {
         id: "whitelist",
@@ -55,19 +73,13 @@
         buttons: (name) => [operator(name), BAN, { action: "whitelist-remove", label: "Remove", icon: "x" }],
       },
       { id: "ops", icon: "star", title: "Operators", names: ops, buttons: (name) => [operator(name), BAN] },
-      {
-        id: "banned",
-        icon: "ban",
-        title: "Banned",
-        names: banned,
-        buttons: () => [{ action: "unban", label: "Unban", icon: "undo" }],
-      },
+      bannedCard,
     ].filter(Boolean);
   });
 
   /** `at` is the row where a message shows, or "" for the field. */
   async function change(action, name, button, { at = "", busy = () => {} } = {}) {
-    if (!/^[A-Za-z0-9_.]{1,20}$/.test(name)) {
+    if (!terraria && !/^[A-Za-z0-9_.]{1,20}$/.test(name)) {
       message.error("Type a player name", { at, stays: true });
       return false;
     }
@@ -107,30 +119,33 @@
 {/snippet}
 
 <div data-tab-body>
-  <form class="row add-player" autocomplete="off" onsubmit={(event) => event.preventDefault()}>
-    <input
-      type="text"
-      class={["field grow", { wrong: message.for("")?.isError }]}
-      maxlength="20"
-      placeholder="Player name"
-      aria-label="Player name"
-      spellcheck="false"
-      disabled={!canChange}
-      bind:value={typedName}
-      oninput={() => message.clear()}
-    />
-    <WorkButton
-      type="submit"
-      icon="plus"
-      {message}
-      disabled={!canChange}
-      onclick={changeTyped("whitelist-add")}>Whitelist</WorkButton
-    >
-    <WorkButton icon="star" {message} disabled={!canChange} onclick={changeTyped("op")}>Operator</WorkButton>
-    <WorkButton class="danger" icon="ban" {message} disabled={!canChange} onclick={changeTyped("ban")}
-      >Ban</WorkButton
-    >
-  </form>
+  {#if !terraria}
+    <form class="row add-player" autocomplete="off" onsubmit={(event) => event.preventDefault()}>
+      <input
+        type="text"
+        class={["field grow", { wrong: message.for("")?.isError }]}
+        maxlength="20"
+        placeholder="Player name"
+        aria-label="Player name"
+        spellcheck="false"
+        disabled={!canChange}
+        bind:value={typedName}
+        oninput={() => message.clear()}
+      />
+      <WorkButton
+        type="submit"
+        icon="plus"
+        {message}
+        disabled={!canChange}
+        onclick={changeTyped("whitelist-add")}>Whitelist</WorkButton
+      >
+      <WorkButton icon="star" {message} disabled={!canChange} onclick={changeTyped("op")}>Operator</WorkButton
+      >
+      <WorkButton class="danger" icon="ban" {message} disabled={!canChange} onclick={changeTyped("ban")}
+        >Ban</WorkButton
+      >
+    </form>
+  {/if}
   <div class="under"><MessageLine message={message.for("")} /></div>
   {#if answer && !canChange}
     <p class="dim row under" transition:openDown>

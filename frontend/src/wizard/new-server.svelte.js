@@ -6,11 +6,13 @@ import {
   ADDRESSES,
   costPerHour,
   customSize,
+  gameOf,
+  isTerraria,
   kindOf,
   MINEKUBE_ENDING,
   minekubeProblem,
   playersThatFit,
-  SIZES,
+  sizesOf,
 } from "../lib/minecraft.js";
 import { Message } from "../lib/message.svelte.js";
 import { loadServers } from "../lib/servers.svelte.js";
@@ -19,7 +21,19 @@ const BIGGEST_FIXED_SIZE_MB = 6144;
 const RAILWAY_ADDRESS = /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/i;
 
 /** The choices that you can change from the last step. Back there undoes them. */
-const EDITABLE = ["kind", "version", "size", "memoryGB", "cpu", "world", "worldFile", "address", "starter"];
+const EDITABLE = [
+  "kind",
+  "version",
+  "size",
+  "memoryGB",
+  "cpu",
+  "world",
+  "worldFile",
+  "worldSize",
+  "worldMode",
+  "address",
+  "starter",
+];
 
 export class NewServer {
   // ---- where you are
@@ -34,7 +48,7 @@ export class NewServer {
   // ---- the choices
   name = $state("");
   /** The name it gets when you type nothing. */
-  automaticName = $state(freeName());
+  automaticName = $state("");
   icon = $state("");
   /** Your own picture: {image, game}. It is sent when the server is made. */
   picture = $state.raw(null);
@@ -47,6 +61,9 @@ export class NewServer {
   mode = "flex";
   world = $state("new");
   worldFile = $state.raw(null);
+  /** Only for Terraria. */
+  worldSize = $state("medium");
+  worldMode = $state("classic");
   /** "" is not chosen yet. */
   address = $state("");
   minekubeName = $state("");
@@ -79,7 +96,9 @@ export class NewServer {
   isBusy = $derived(!!this.progress);
   /** For memory and CPU. */
   machine = $derived(
-    this.size === "huge" ? customSize(this.memoryGB, this.cpu) : SIZES.find((size) => size.id === this.size),
+    this.size === "huge"
+      ? customSize(this.memoryGB, this.cpu)
+      : sizesOf(this).find((size) => size.id === this.size),
   );
   cost = $derived(costPerHour(this.machine, this.mode, data.pricing));
   players = $derived(playersThatFit(this.machine));
@@ -93,13 +112,14 @@ export class NewServer {
   );
 
   /** All steps for these choices. A choice that needs more gets its own step right after it. */
+  isTerraria = $derived(isTerraria(this));
   steps = $derived([
     "service",
     "kind",
-    "version",
+    ...(this.isTerraria ? [] : ["version"]),
     "size",
     ...(this.size === "huge" ? ["customSize"] : []),
-    "world",
+    ...(this.isTerraria ? ["worldSize", "worldMode"] : ["world"]),
     "address",
     ...(this.address === "playit" || this.address === "minekube" ? [this.address] : []),
     "starter",
@@ -120,7 +140,10 @@ export class NewServer {
   #making = null;
 
   /** `draft`: a server that is not finished, to go on with. */
-  constructor(draft = null) {
+  constructor(draft = null, kind = "paper") {
+    this.kind = kind;
+    this.automaticName = freeName(gameOf(this));
+    if (this.isTerraria) this.icon = "tree";
     if (draft) this.#fillIn(draft);
   }
 
@@ -141,11 +164,15 @@ export class NewServer {
     this.kind = kindOf(draft).id;
     this.version = draft.version || "latest";
     this.mode = draft.mode;
-    this.size = isCustom ? "huge" : SIZES.find((size) => size.ram_mb === draft.ram_mb)?.id || "small";
+    this.size = isCustom
+      ? "huge"
+      : sizesOf(draft).find((size) => size.ram_mb === draft.ram_mb)?.id || "small";
     if (isCustom) {
       this.memoryGB = draft.ram_mb / 1024;
       this.cpu = draft.cpu;
     }
+    this.worldSize = draft.props?.["world-size"] || "medium";
+    this.worldMode = draft.props?.["world-mode"] || "classic";
     this.address = needsPlayit ? "playit" : draft.address;
     this.minekubeName = draft.minekube_name || "";
     this.whitelist = draft.address !== "minekube" || !!draft.props["white-list"];
@@ -217,7 +244,7 @@ export class NewServer {
     const isMinekube = this.address === "minekube";
     const { ram_mb, cpu, cpu_min } = this.machine;
     return {
-      name: this.name.trim() || this.automaticName || freeName(),
+      name: this.name.trim() || this.automaticName,
       icon: this.icon,
       kind: this.kind,
       version: this.version,
@@ -228,10 +255,16 @@ export class NewServer {
       address: this.address || "modal",
       minekube_name: isMinekube ? this.minekubeName : "",
       allow: this.allowedPlayers,
-      props: {
-        "white-list": isMinekube && this.whitelist,
-        "max-players": { large: 25, huge: this.players }[this.size] || 10,
-      },
+      props: this.isTerraria
+        ? {
+            "max-players": { small: 4, large: 20 }[this.size] || 8,
+            "world-size": this.worldSize,
+            "world-mode": this.worldMode,
+          }
+        : {
+            "white-list": isMinekube && this.whitelist,
+            "max-players": { large: 25, huge: this.players }[this.size] || 10,
+          },
       draft: isDraft && (this.address === "playit" ? "playit" : "yes"),
     };
   }
@@ -270,9 +303,9 @@ export class NewServer {
 }
 
 /** "Minecraft server 1", or the first number that is still free. */
-export function freeName() {
+export function freeName(game) {
   const used = new Set(data.servers.map((server) => server.name.toLowerCase()));
   let number = 1;
-  while (used.has(`minecraft server ${number}`)) number += 1;
-  return `Minecraft server ${number}`;
+  while (used.has(`${game} server ${number}`.toLowerCase())) number += 1;
+  return `${game} server ${number}`;
 }

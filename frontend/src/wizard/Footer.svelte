@@ -53,7 +53,7 @@
         {#if isUploading}<span class="dim">Keep this page open</span>{/if}
       {:else if step === "summary"}
         {@render price()}
-        {#if !form.isDesktop}
+        {#if !form.isDesktop && !form.isTerraria}
           <br />
           <a class="dim small" href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener"
             >You accept the Minecraft EULA</a

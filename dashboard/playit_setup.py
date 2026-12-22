@@ -9,7 +9,7 @@ import time
 
 from servers import playit
 
-from .server_settings import forget_playit
+from .server_settings import forget_playit, kind_of
 
 PENDING = {"step": "pending", "problem": ""}
 CLAIM_SECONDS = 300
@@ -64,7 +64,7 @@ class PlayitSetup:
         if not key:
             return {"step": "off"}
         try:
-            tunnel = await playit.find_tunnel(key)
+            tunnel = await playit.find_tunnel(key, kind_of(config))
         except playit.PlayitError as error:
             if error.bad_key:
                 return {"step": "bad_key", "problem": "playit.gg does not accept this key any more. Disconnect and connect again."}
@@ -112,7 +112,7 @@ class PlayitSetup:
                 await self.cubby.state.pop(lock)  # left behind by a machine that stopped
             return ""
         try:
-            tunnel_id = await playit.create_tunnel(config["playit_secret"], config["name"])
+            tunnel_id = await playit.create_tunnel(config["playit_secret"], config["name"], kind_of(config))
             await self._save(server_id, playit_tunnel=tunnel_id, playit_problem="")
             await self.cubby.state.pop(f"mc_playit_hello:{server_id}")  # the short run can stop
             return ""

@@ -7,24 +7,25 @@
   import Setting from "../../components/Setting.svelte";
   import Switch from "../../components/Switch.svelte";
   import { data } from "../../lib/data.svelte.js";
-  import { costPerHour, SIZES } from "../../lib/minecraft.js";
+  import { costPerHour, sizesOf } from "../../lib/minecraft.js";
   import { changeSettings } from "../../lib/settings.svelte.js";
   import { dollars } from "../../lib/text.js";
 
   let { server } = $props();
 
-  const MEMORY = [2, 3, 4, 6, 8, 12, 16, 20, 24, 28, 32].map((gb) => [gb * 1024, `${gb} GB`]);
-  const CPU_MIN = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 8].map((cpu) => [cpu, cpu === 0.5 ? "Half" : `${cpu}`]);
+  const MEMORY = [1, 2, 3, 4, 6, 8, 12, 16, 20, 24, 28, 32].map((gb) => [gb * 1024, `${gb} GB`]);
+  const PARTS = { 0.25: "A quarter", 0.5: "Half" };
+  const CPU_MIN = [0.25, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 8].map((cpu) => [cpu, PARTS[cpu] ?? `${cpu}`]);
   const CPU_MAX = [1, 2, 4, 6, 8, 10, 12, 14, 16].map((cpu) => [cpu, `${cpu}`]);
 
   const picked = $derived(
-    SIZES.find(
+    sizesOf(server).find(
       ({ ram_mb, cpu, cpu_min }) =>
         ram_mb === server.ram_mb && cpu === server.cpu && cpu_min === server.cpu_min,
     ),
   );
   const sizes = $derived(
-    SIZES.map((size) => {
+    sizesOf(server).map((size) => {
       const cost = costPerHour(size, server.mode, data.pricing);
       return {
         ...size,

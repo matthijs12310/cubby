@@ -1,4 +1,4 @@
-/** What there is to choose for a Minecraft server: kinds, sizes and join addresses. */
+/** What there is to choose for a Minecraft or Terraria server: kinds, sizes and join addresses. */
 
 /** `adds`: what the kind can have more of: "plugins", "mods" or "" for nothing.
     `isAlone`: no other kind can use its worlds, and it can't use theirs. */
@@ -25,8 +25,28 @@ export const KINDS = [
     adds: "",
     isAlone: true,
   },
+  {
+    id: "terraria",
+    name: "Terraria",
+    icon: "tree",
+    about: "The normal game",
+    adds: "",
+    isAlone: true,
+    isTerraria: true,
+  },
+  {
+    id: "tshock",
+    name: "TShock",
+    icon: "shield",
+    about: "Plugins, but often late with game updates",
+    adds: "",
+    isAlone: true,
+    isTerraria: true,
+  },
 ];
 export const kindOf = (server) => KINDS.find((kind) => kind.id === server?.kind) || KINDS[0];
+export const isTerraria = (server) => !!kindOf(server).isTerraria;
+export const gameOf = (server) => (isTerraria(server) ? "Terraria" : "Minecraft");
 
 /** `cpu_min` is always paid while the server is on, and it can use up to `cpu`. */
 export const SIZES = [
@@ -35,6 +55,26 @@ export const SIZES = [
   { id: "large", name: "Large", players: "10-25", ram_mb: 6144, cpu_min: 1, cpu: 4 },
   { id: "huge", name: "Huge", players: "25-40", ram_mb: 12288, cpu_min: 2, cpu: 8 }, // you choose how big
 ];
+const TERRARIA_SIZES = [
+  { id: "small", name: "Small", players: "1-4", ram_mb: 1024, cpu_min: 0.25, cpu: 1 },
+  { id: "normal", name: "Normal", players: "4-8", ram_mb: 2048, cpu_min: 0.5, cpu: 2 },
+  { id: "large", name: "Large", players: "8-20", ram_mb: 4096, cpu_min: 1, cpu: 4 },
+];
+export const sizesOf = (server) => (isTerraria(server) ? TERRARIA_SIZES : SIZES);
+
+/** For a new Terraria world. */
+export const WORLD_SIZES = [
+  { id: "small", name: "Small", about: "1-3 players" },
+  { id: "medium", name: "Medium", about: "Good for most groups" },
+  { id: "large", name: "Large", about: "Takes longer to make" },
+];
+export const WORLD_MODES = [
+  { id: "classic", name: "Classic", icon: "star" },
+  { id: "expert", name: "Expert", icon: "flask" },
+  { id: "master", name: "Master", icon: "bolt" },
+  { id: "journey", name: "Journey", icon: "paint", about: "Only for Journey characters" },
+];
+
 export const customSize = (memoryGB, cpu) => ({
   ram_mb: memoryGB * 1024,
   cpu,

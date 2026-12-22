@@ -10,7 +10,7 @@
   import TextField from "../../components/TextField.svelte";
   import { data } from "../../lib/data.svelte.js";
   import { Message } from "../../lib/message.svelte.js";
-  import { KINDS, kindOf } from "../../lib/minecraft.js";
+  import { isTerraria, KINDS, kindOf } from "../../lib/minecraft.js";
   import { changeSettings } from "../../lib/settings.svelte.js";
   import { isExperimental, loadVersions, versionsOf } from "../../lib/versions.svelte.js";
   import { pickIcon } from "../icon.js";
@@ -100,14 +100,16 @@
     />
   </Setting>
   <MessageLine message={kindMessage.current} />
-  <Setting icon="clock" name="Version" mark={versionMark}>
-    <Select
-      value={server.version}
-      options={versions}
-      onfocus={askVersions}
-      onpick={(version) => changeSettings(server, { version })}
-    />
-  </Setting>
+  {#if !isTerraria(server)}
+    <Setting icon="clock" name="Version" mark={versionMark}>
+      <Select
+        value={server.version}
+        options={versions}
+        onfocus={askVersions}
+        onpick={(version) => changeSettings(server, { version })}
+      />
+    </Setting>
+  {/if}
   <Setting icon="moon" name="Stop when empty">
     <Select
       value={server.idle_min}

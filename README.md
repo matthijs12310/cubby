@@ -1,6 +1,6 @@
 # Cubby
 
-Minecraft servers and desktops (Windows and Linux) on your own [Modal](https://modal.com) account, in one dashboard. Start a server when you want to play; it stops by itself when it is empty.
+Minecraft and Terraria servers and desktops (Windows and Linux) on your own [Modal](https://modal.com) account, in one dashboard. Start a server when you want to play; it stops by itself when it is empty.
 
 ### What is Modal?
 
@@ -40,7 +40,7 @@ While it deploys you can pick a color theme. You can change it later in Cubby.
 Everything runs in **your own Modal account**:
 
 - **Dashboard** (`dashboard/`, `frontend/`, `web/`): a small web app that stops when nobody uses it. The home page shows what is on and how much it costs.
-- **Minecraft servers** run in Modal Functions (or Sandboxes, your choice). Their files live on the `cubby-servers` Volume.
+- **Minecraft and Terraria servers** run in Modal Functions (or Sandboxes, your choice). Their files live on the `cubby-servers` Volume.
 - **Desktops** run in a Modal Sandbox. The disk is saved as a Modal filesystem snapshot.
 
 The code of the servers is in `servers/`. Some names still say "cloud-gaming": this project started as a cloud gaming setup, which was removed (it is still in the Git history).
@@ -77,6 +77,16 @@ Press **New** and pick **Minecraft**. It asks for the kind of server, the Minecr
 - "Latest" picks the newest version with a stable build, and never moves a world to an older version.
 
 By starting a server you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA). Bedrock players can join through Minekube. Pure Bedrock servers are not supported (they need UDP, Modal tunnels are TCP only).
+
+## Terraria servers
+
+Press **New** and pick **Terraria**. It is the same as a Minecraft server: it stops when it is empty, and has a console, players, backups, files, a friends link and playit.gg or a Modal address.
+
+- **Terraria:** the normal server, always the newest version, because friends with the newest game can't join an older one.
+- **TShock:** for plugins and permissions. Put the `.dll` files of plugins in the `plugins` folder (**Files**). It is often some weeks behind the game, and until then friends with a newer game can't join.
+- **Settings:** password, number of players and a message. The size, difficulty and seed are for a new world.
+- **Your own world:** stop the server, and put the `.wld` file at `world/world.wld` in **Files**.
+- **Cost:** a small server is about $0.03/h when quiet.
 
 ## Files
 

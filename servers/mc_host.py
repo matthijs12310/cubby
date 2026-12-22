@@ -19,7 +19,7 @@ import zlib
 from pathlib import Path
 
 SUPERVISOR = Path(__file__).parent / "mc_supervisor.py"
-HELPERS = ("software", "pumpkin", "minekube_gate")
+HELPERS = ("software", "pumpkin", "terraria", "minekube_gate")
 HANDOVER_WAIT_S = 45  # the interrupted copy must be done with the world before a new one opens it
 
 
@@ -42,7 +42,7 @@ def build_env(sid: str, run: dict) -> dict:
     """Environment of the supervisor (used for Functions and Sandboxes)."""
     cfg = run["cfg"]
     env = {
-        "MC_ID": sid, "MC_TOKEN": run["token"], "MC_KIND": cfg.get("kind") or "paper", "MC_WAS": cfg.get("was") or "",
+        "MC_ID": sid, "MC_NAME": cfg.get("name") or "World", "MC_TOKEN": run["token"], "MC_KIND": cfg.get("kind") or "paper", "MC_WAS": cfg.get("was") or "",
         "MC_VERSION": cfg["version"], "MC_RAM_MB": str(cfg["ram_mb"]),
         "MC_IDLE_MIN": str(cfg["idle_min"]),
         # accepts-transfers: the Railway listener may send players on to this server.

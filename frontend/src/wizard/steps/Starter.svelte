@@ -5,11 +5,12 @@
   import Title from "./Title.svelte";
 
   let { form } = $props();
+  const starters = $derived(STARTERS.filter(({ id }) => id !== "railway" || !form.isTerraria));
 </script>
 
 <Title text="Can friends start the server?" />
-<div class="starters">
-  {#each STARTERS as { id, title, about }}
+<div class={["starters", { two: starters.length === 2 }]}>
+  {#each starters as { id, title, about }}
     <button type="button" aria-pressed={form.starter === id} onclick={() => wizard.pick("starter", id)}>
       {#if id === "link"}
         <span class="picture"><b>Survival</b><span class="start">Start</span></span>
@@ -30,6 +31,9 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
+  }
+  .two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   button {
     display: flex;
@@ -103,7 +107,8 @@
   }
 
   @media (max-width: 560px) {
-    .starters {
+    .starters,
+    .two {
       grid-template-columns: minmax(0, 1fr);
     }
     button {

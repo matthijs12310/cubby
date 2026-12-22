@@ -1,6 +1,6 @@
 <script>
   import { data } from "../../lib/data.svelte.js";
-  import { costPerHour, SIZES } from "../../lib/minecraft.js";
+  import { costPerHour, sizesOf } from "../../lib/minecraft.js";
   import { dollars } from "../../lib/text.js";
   import { wizard } from "../wizard.svelte.js";
   import Option from "./Option.svelte";
@@ -16,7 +16,7 @@
 </script>
 
 <Title text="How many players?" />
-{#each SIZES as size}
+{#each sizesOf(form) as size}
   <Option
     icon={size.id === "huge" ? "gear" : "users"}
     name={size.name}

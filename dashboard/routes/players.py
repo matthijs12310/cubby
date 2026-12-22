@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Request
 
-from servers import pumpkin
+from servers import pumpkin, software
 
 from ..cubby import Cubby
 from ..errors import ApiError
@@ -24,6 +24,15 @@ async def saved_names(cubby: Cubby, server_id: str, file: str) -> list[str]:
         return [str(entry["name"]) for entry in entries if entry.get("name")]
     except Exception:
         return []
+
+
+async def terraria_banned(cubby: Cubby, server_id: str) -> list[str]:
+    """The lines "//name" in banlist.txt."""
+    try:
+        text = (await cubby.read_file(f"/servers/{server_id}/banlist.txt")).decode(errors="replace")
+    except Exception:
+        return []
+    return list(dict.fromkeys(line[2:].strip() for line in text.splitlines() if line.startswith("//")))
 
 
 def make_router(cubby: Cubby) -> APIRouter:
@@ -48,6 +57,9 @@ def make_router(cubby: Cubby) -> APIRouter:
                 if live is None:
                     raise ApiError("Restart the server once to manage players here.", 409)
                 return {**live, "live": True}
+        if kind_of(config) in software.TERRARIA_KINDS:
+            return {"ok": True, "live": False, "online": [], "ops": [], "whitelist": [], "whitelist_on": False,
+                    "banned": await terraria_banned(cubby, server_id)}
         operators, whitelist, banned = await asyncio.gather(
             saved_names(cubby, server_id, "ops.json"),
             saved_names(cubby, server_id, "whitelist.json"),

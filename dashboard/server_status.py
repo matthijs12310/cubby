@@ -4,7 +4,7 @@ import time
 
 from servers import software
 
-from .server_settings import DEFAULT_PROPERTIES, kind_of, with_defaults
+from .server_settings import FOR_A_NEW_WORLD, default_properties, kind_of, with_defaults
 
 STOPPED = {"status": "stopped", "step": "Stopped", "players": [], "join": None}
 ALMOST_STOPPED = {"status": "stopping", "step": "Almost done", "progress": 0.95}
@@ -146,6 +146,6 @@ def needs_restart(run: dict, config: dict, status: dict) -> str:
 
 def _game_settings(config: dict) -> dict:
     """What counts as a change. The whitelist changes at once, and the seed is only for a new world."""
-    properties = {**DEFAULT_PROPERTIES, **(config.get("props") or {})}
+    properties = {**default_properties(config), **(config.get("props") or {})}
     return {key: value for key, value in properties.items()
-            if key not in ("white-list", "level-seed") and value not in (False, "", None)}
+            if key not in ("white-list", *FOR_A_NEW_WORLD) and value not in (False, "", None)}

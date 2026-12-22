@@ -1,10 +1,12 @@
-"""Small client for the playit.gg API: connect an account, make a Minecraft tunnel, read its address.
+"""Small client for the playit.gg API: connect an account, make a tunnel, read its address.
 
 Every Minecraft server gets its own playit agent (its own secret key), because two running servers
 must not use the same agent. The calls are the ones playit's own open source agent uses.
 """
 
 import secrets
+
+from . import software
 
 API = "https://api.playit.gg"
 AGENT_URL = "https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-linux-amd64"
@@ -61,12 +63,16 @@ async def claim_key(code: str) -> str:
     return (await _call("/claim/exchange", {"code": code}))["secret_key"]
 
 
-async def find_tunnel(key: str) -> dict:
-    """{"address", "id", "pending", "problem"} of the Minecraft tunnel of this agent."""
+def tunnel_type(kind: str) -> str:
+    return "terraria" if kind in software.TERRARIA_KINDS else "minecraft-java"
+
+
+async def find_tunnel(key: str, kind: str) -> dict:
+    """{"address", "id", "pending", "problem"} of the tunnel of this agent."""
     d = await _call("/v1/agents/rundata", {}, key)
     out = {"address": "", "id": None, "pending": "", "problem": ""}
-    mine = [t for t in d.get("tunnels") or [] if t.get("tunnel_type") == "minecraft-java"]
-    waiting = [t for t in d.get("pending") or [] if t.get("tunnel_type") == "minecraft-java"]
+    mine = [t for t in d.get("tunnels") or [] if t.get("tunnel_type") == tunnel_type(kind)]
+    waiting = [t for t in d.get("pending") or [] if t.get("tunnel_type") == tunnel_type(kind)]
     if mine:
         out.update(id=mine[0]["id"], address=str(mine[0].get("display_address") or "")[:120])
         if mine[0].get("disabled_reason"):
@@ -76,13 +82,13 @@ async def find_tunnel(key: str) -> dict:
     return out
 
 
-async def create_tunnel(key: str, name: str) -> str:
-    name = "".join(ch for ch in name if ch.isascii() and (ch.isalnum() or ch in " -_")).strip()[:30] or "minecraft"
+async def create_tunnel(key: str, name: str, kind: str) -> str:
+    name = "".join(ch for ch in name if ch.isascii() and (ch.isalnum() or ch in " -_")).strip()[:30] or "cubby"
     agent_id = (await _call("/v1/agents/rundata", {}, key))["agent_id"]
     try:
         # The older form: playit's live API refuses the v1 form with "failed to parse body".
         d = await _call("/tunnels/create", {
-            "name": name, "tunnel_type": "minecraft-java", "port_type": "tcp", "port_count": 1,
+            "name": name, "tunnel_type": tunnel_type(kind), "port_type": "tcp", "port_count": 1,
             "origin": {"type": "agent", "data": {"agent_id": agent_id, "local_ip": "127.0.0.1", "local_port": LOCAL_PORT}},
             "enabled": True, "alloc": None, "firewall_id": None, "proxy_protocol": None,
         }, key)
@@ -91,7 +97,7 @@ async def create_tunnel(key: str, name: str) -> str:
             raise
         config = {"fields": [{"name": "local_ip", "value": "127.0.0.1"}, {"name": "local_port", "value": str(LOCAL_PORT)}]}
         d = await _call("/v1/tunnels/create", {
-            "ports": {"type": "tunnel-type", "details": "minecraft-java"},
+            "ports": {"type": "tunnel-type", "details": tunnel_type(kind)},
             "origin": {"type": "agent", "data": {"agent_id": agent_id, "config": config}},
             "enabled": True, "alloc": None, "name": name, "firewall_id": None,
         }, key)
