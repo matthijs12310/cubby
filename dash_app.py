@@ -461,6 +461,8 @@ def cubby():
             "app.js": "text/javascript; charset=utf-8",
             "servers.js": "text/javascript; charset=utf-8",
             "eggs.js": "text/javascript; charset=utf-8",
+            "guides.js": "text/javascript; charset=utf-8",
+            "guides.md": "text/plain; charset=utf-8",
             **{f"mob-{m}.png": "image/png" for m in ("pig", "cow", "chicken", "sheep", "wool")},
         }
         if name in public_assets:

@@ -25,6 +25,7 @@ for (const f of ["400 14px Onest", "500 14px Onest", "600 14px Onest", "700 14px
 <script src="/static/eggs.js" defer blocking="render"></script>
 <script src="/static/app.js" defer blocking="render"></script>
 <script src="/static/servers.js" defer blocking="render"></script>
+<script src="/static/guides.js" defer blocking="render"></script>
 </head>
 <body>
 <svg hidden><defs><symbol id="i-paint" viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18c1.500 0 2-1 1.600-2.200-.5-1.500.4-2.800 2-2.800H18a3 3 0 003-3c0-5.500-4-10-9-10"/><path d="M7.500 12v.01M10 7.800v.01M15 7.800v.01"/></symbol><symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/></symbol><symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2.5l8.5 4.8v9.4L12 21.5l-8.5-4.8V7.300zM3.500 7.300L12 12l8.500-4.700M12 12v9.500"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8M12 16v4"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.500v13l10.500-6.500z"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M9 11a3.500 3.500 0 100-7 3.500 3.500 0 000 7M2.500 20c0-8 13-8 13 0M16 4.300a3.500 3.500 0 010 6.500M18 14.500c2.300.7 3.500 2.700 3.500 5.500"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol><symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></symbol>
@@ -59,11 +60,12 @@ for (const f of ["400 14px Onest", "500 14px Onest", "600 14px Onest", "700 14px
   <main class="main">
     <section class="view" id="viewHome" data-view="home">
       <h1 class="sr">Home</h1>
-      <div class="hb"><svg class="i" width="24" height="24" aria-hidden="true"><use href="#i-cube"/></svg><strong class="g">Cubby</strong><button type="button" class="btn sq" data-act="theme" title="Theme" aria-label="Theme"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-paint"/></svg></button><button type="button" class="btn sq" data-act="logout" title="Log out" aria-label="Log out"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-out"/></svg></button></div>
+      <div class="hb"><svg class="i" width="24" height="24" aria-hidden="true"><use href="#i-cube"/></svg><strong class="g">Cubby</strong><button type="button" class="btn sq qm" data-help aria-expanded="false" aria-controls="help" title="Help" aria-label="Help">?</button><button type="button" class="btn sq" data-act="theme" title="Theme" aria-label="Theme"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-paint"/></svg></button><button type="button" class="btn sq" data-act="logout" title="Log out" aria-label="Log out"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-out"/></svg></button></div>
       <div class="stats">
         <div class="card f" title="On"><svg class="i" width="22" height="22" aria-hidden="true"><use href="#i-bolt"/></svg><span class="big" id="statOn"></span></div>
         <div class="card f" title="Players online"><svg class="i" width="22" height="22" aria-hidden="true"><use href="#i-users"/></svg><span class="big" id="statPlayers"></span></div>
         <div class="card f" title="Cost now"><span class="big" id="statCost"></span></div>
+        <button type="button" class="btn sq qm" data-help aria-expanded="false" aria-controls="help" title="Help" aria-label="Help">?</button>
       </div>
       <div class="kinds" id="homeList" data-list></div>
     </section>
@@ -76,6 +78,7 @@ for (const f of ["400 14px Onest", "500 14px Onest", "600 14px Onest", "700 14px
           <div class="who"><h1 class="cut" id="mcName">Server</h1><i class="dot dot2" id="mcDot2"></i><span class="f dim st"><i class="dot" id="mcDot"></i><span id="mcState" class="cut"></span></span></div>
           <div class="f" id="mcAct" data-wide="mc"></div>
           <div id="mcJoin" data-grow="join" data-wide="join"></div>
+          <button type="button" class="btn sq qm" data-help aria-expanded="false" aria-controls="help" title="Help" aria-label="Help">?</button>
         </header>
         <p class="note" id="mcNotice" role="status" hidden></p>
         <div class="tabs" role="tablist" id="mcTabs"><u aria-hidden="true"></u>
@@ -176,6 +179,7 @@ for (const f of ["400 14px Onest", "500 14px Onest", "600 14px Onest", "700 14px
         <header class="head">
           <nav class="crumbs g" id="filesPath" aria-label="Folder"></nav>
           <label class="btn primary" id="filesAdd"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-plus"/></svg>Upload<input type="file" id="filesInput" multiple hidden></label>
+          <button type="button" class="btn sq qm" data-help aria-expanded="false" aria-controls="help" title="Help" aria-label="Help">?</button>
         </header>
         <div class="card files" id="filesBox"><div id="filesList"></div></div>
       </div>
@@ -188,6 +192,7 @@ for (const f of ["400 14px Onest", "500 14px Onest", "600 14px Onest", "700 14px
           <div class="who"><h1>Windows</h1><span class="f dim st"><i class="dot" id="winDot"></i><span class="cut" id="winState"></span></span></div>
           <div class="f" id="winAct" data-wide="win"></div>
           <button type="button" class="btn sq" id="winPopout" title="Open in a new tab" aria-label="Open in a new tab" hidden><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-full"/></svg></button>
+          <button type="button" class="btn sq qm" data-help aria-expanded="false" aria-controls="help" title="Help" aria-label="Help">?</button>
         </header>
         <div class="split">
           <div class="scr">
@@ -211,6 +216,9 @@ for (const f of ["400 14px Onest", "500 14px Onest", "600 14px Onest", "700 14px
       </div>
     </section>
   </main>
+
+  <div class="hv" id="helpVeil"></div>
+  <aside class="help" id="help" aria-label="Help" data-src="/static/guides.md" inert><div id="helpIn"></div></aside>
 
   <nav class="bn" aria-label="Phone menu"><u aria-hidden="true"></u>
     <div>

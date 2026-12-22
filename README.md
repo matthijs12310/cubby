@@ -52,7 +52,7 @@ The friends page of each server can have its own colors, background picture and 
 
 ## Minecraft servers
 
-Short guides for every part: [docs/guides.md](docs/guides.md).
+Short guides for every part: press **?** in Cubby, or read [web/guides.md](web/guides.md).
 
 Press **New** and pick **Minecraft**. It asks for the kind of server, the size, the world (new or a `.zip`), the join address, who can start it and a name. Each server runs in its own Modal container. The kinds: Paper, Purpur and Folia (plugins), Fabric and NeoForge (mods), and Vanilla.
 
