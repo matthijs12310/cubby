@@ -154,9 +154,7 @@ def _set_address(config: dict, sent: dict, changes) -> None:
 
 
 def _can_use_minekube(config: dict) -> bool:
-    """Minekube is a plugin, so it does not work on every kind and version."""
-    new_enough = config["version"] == "latest" or software.vtuple(config["version"]) >= software.MINEKUBE_FROM
-    return kind_of(config) in software.MINEKUBE and new_enough
+    return software.can_use_minekube(kind_of(config), config["version"])
 
 
 def _minekube_name(text: str) -> str:

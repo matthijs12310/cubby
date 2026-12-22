@@ -24,8 +24,9 @@ KINDS = {
     "vanilla": {"name": "Vanilla", "folder": "", "loaders": []},
 }
 NOT_PAPER = ("1.17", "1.7.10")  # 1.17 runs only on Java 16 (use 1.17.1), and 1.7.10 has a Log4j that can not be made safe
-MINEKUBE_FROM = (1, 17)  # its plugin needs Java 17
-MINEKUBE = ("paper", "purpur")  # what the Minekube plugin works on
+MINEKUBE_PLUGIN = ("paper", "purpur")  # what the Minekube plugin works on, from 1.17 (it needs Java 17)
+# Minekube works from this version on. Where the plugin can't, its proxy runs in front of the server (minekube_gate.py).
+MINEKUBE_FROM = {"paper": (1, 17), "purpur": (1, 17), "folia": (1, 19, 4), "fabric": (1, 19, 4)}
 OLDEST = (1, 17)  # older Vanilla and Fabric have the "Log4Shell" hole, and no simple way to close it
 NO_LOOKUPS = ["-Dlog4j2.formatMsgNoLookups=true"]  # closes it for 1.17 to 1.18
 RELEASE = re.compile(r"[0-9]+(\.[0-9]+)+")
@@ -39,6 +40,10 @@ def get(url: str):
 
 def vtuple(v: str) -> tuple:
     return tuple(int(x) for x in re.findall(r"\d+", v)[:4])
+
+
+def can_use_minekube(kind: str, version: str) -> bool:
+    return kind in MINEKUBE_FROM and (version == "latest" or vtuple(version) >= MINEKUBE_FROM[kind])
 
 
 def neoforge_mc(build: str) -> str:

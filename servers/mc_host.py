@@ -19,14 +19,17 @@ import zlib
 from pathlib import Path
 
 SUPERVISOR = Path(__file__).parent / "mc_supervisor.py"
+HELPERS = ("software", "minekube_gate")
 HANDOVER_WAIT_S = 45  # the interrupted copy must be done with the world before a new one opens it
 
 
 def supervisor_code() -> str:
-    """The supervisor with software.py inside: one program, so the server's machine needs none of our other files."""
-    software = SUPERVISOR.with_name("software.py").read_text(encoding="utf-8")
-    return (f"import sys, types\nsoftware = sys.modules['software'] = types.ModuleType('software')\nexec({software!r}, software.__dict__)\n"
-            + SUPERVISOR.read_text(encoding="utf-8"))
+    """The supervisor with its helpers inside: one program, so the server's machine needs none of our other files."""
+    helpers = ""
+    for name in HELPERS:
+        code = SUPERVISOR.with_name(f"{name}.py").read_text(encoding="utf-8")
+        helpers += f"{name} = sys.modules[{name!r}] = types.ModuleType({name!r})\nexec({code!r}, {name}.__dict__)\n"
+    return "import sys, types\n" + helpers + SUPERVISOR.read_text(encoding="utf-8")
 
 
 def supervisor_packed() -> str:

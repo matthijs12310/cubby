@@ -6,7 +6,7 @@
 - Stops itself after MC_IDLE_MIN minutes with no players, then commits the Volume.
 - SIGUSR1 = Modal interrupts this machine: warns players, saves and stops within ~20 s.
 - Optional playit.gg agent (PLAYIT_SECRET) for a fixed join address.
-- MC_ADDRESS=minekube: loads the Minekube Connect plugin, a fixed address without an account.
+- MC_ADDRESS=minekube: a fixed address without an account, with the Minekube Connect plugin or its proxy (minekube_gate.py).
 
 - Started with MC_MAKE=1 it runs no server, but makes the "fast start" files of one version (see fast_command).
 
@@ -33,6 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from uuid import UUID as uuid_of
 
+import minekube_gate
 import software
 
 DATA = Path(os.environ.get("MC_DATA", "/data"))
@@ -163,6 +164,7 @@ def pick_java(minimum: int) -> str:
 
 
 def write_properties() -> None:
+    minekube_gate.undo(SRV)
     path = SRV / "server.properties"
     lines: list[str] = []
     seen = set()
@@ -252,13 +254,9 @@ MINEKUBE_NOT = {"0.16.0": (26, 4)}  # plugin version -> the first Minecraft vers
 MINEKUBE_BAD = JARS / "minekube-not.txt"  # the same, found out by a server that tried: "jar version" on each line
 
 
-def minekube_off() -> None:
-    set_state(address_problem=f"Minekube does not work on Minecraft {state['version']} yet. Until then, use the address shown here.")
-
-
 def minekube_failed() -> None:
-    """The plugin could not start. The next start leaves it out, until there is a newer one."""
-    minekube_off()
+    """The plugin could not start. The next start uses the proxy, until there is a newer plugin."""
+    set_state(address_problem="Minekube does not work yet. Restart the server once. Until then, use the address shown here.")
     try:
         jar = max(JARS.glob("minekube-*.jar"), key=lambda p: software.vtuple(p.stem))
         with MINEKUBE_BAD.open("a") as f:
@@ -267,20 +265,45 @@ def minekube_failed() -> None:
         log(f"[manager] {e}")
 
 
-def minekube_args() -> list[str]:
-    if ADDRESS != "minekube" or KIND not in software.MINEKUBE:
-        set_state(minekube="")
-        return []
-    set_state(minekube=os.environ.get("CONNECT_ENDPOINT", ""))
-    jar = minekube_plugin()
+gate = minekube_gate.Gate(BIN, log, download, http_json)
+
+
+def minekube(command: list[str]) -> tuple[list[str], dict]:
+    """The command that starts the server, with what Minekube needs, and environment variables for it."""
+    gate.stop()
     version = str(state["version"])
+    if ADDRESS != "minekube" or not software.can_use_minekube(KIND, version):
+        set_state(minekube="")
+        return command, {}
+    name = os.environ.get("CONNECT_ENDPOINT", "")
+    set_state(minekube=name)
+    if jar := plugin_that_works(version):
+        return command + add_plugin(jar), {}
+    gate.on_refused = lambda: minekube_name_problem("belongs to someone else")
+    try:
+        BIN.mkdir(parents=True, exist_ok=True)
+        options, more = gate.start(SRV, KIND, version, name, PROPS)
+        return [command[0], *options, *command[1:]], more
+    except Exception as e:
+        log(f"[manager] The server starts without Minekube: {e}")
+        why = str(e) if isinstance(e, minekube_gate.NotPossible) else "Minekube could not be started."
+        set_state(address_problem=f"{why} Until then, use the address shown here.", minekube="")
+        return command, {}
+
+
+def minekube_name_problem(why: str) -> None:
+    set_state(address_problem=f"This Minekube name {why}. Pick another name in the settings, "
+                              "then restart the server. Until then, use the address shown here.")
+
+
+def plugin_that_works(version: str) -> Path | None:
+    if KIND not in software.MINEKUBE_PLUGIN:
+        return None
+    jar = minekube_plugin()
     limit = MINEKUBE_NOT.get(jar.stem.removeprefix("minekube-").removeprefix("v"))
     bad = MINEKUBE_BAD.read_text().splitlines() if MINEKUBE_BAD.exists() else []
-    if software.vtuple(version) < software.MINEKUBE_FROM or f"{jar.name} {version}" in bad or (limit and software.vtuple(version) >= limit):
-        log(f"[manager] Minekube does not work on Minecraft {version}. The server starts without it.")
-        minekube_off()
-        return []
-    return add_plugin(jar)
+    is_bad = f"{jar.name} {version}" in bad or (limit and software.vtuple(version) >= limit)
+    return None if is_bad else jar
 
 
 def commit_volume() -> None:
@@ -501,8 +524,7 @@ def reader() -> None:
                 set_state(status="running", step="Running", ready_at=time.time(), last_player_at=time.time())
         elif "[connect]" in line and (m := re.search("rejected the endpoint token|invalid endpoint name", line)):
             why = "is not allowed" if "invalid" in m[0] else "belongs to someone else"
-            set_state(address_problem=f"This Minekube name {why}. Pick another name in the settings, "
-                                      "then restart the server. Until then, use the address shown here.")
+            minekube_name_problem(why)
         elif "[connect] Failed to inject the packet listener" in line:
             minekube_failed()
         elif m := LOGIN_RE.search(line) or JOIN_RE.search(line):
@@ -1296,10 +1318,10 @@ def main() -> int:
             set_state(status="stopped", step="Stopped")
             time.sleep(3)  # last state read
             return 0
-        cmd = base + refused_plugin() + minekube_args()
+        cmd, more = minekube(base + refused_plugin())
         if not stop_requested.is_set():
             set_state(status="starting", step="Starting Minecraft", progress=0.5)
-        proc = subprocess.Popen(cmd, cwd=SRV, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(cmd, cwd=SRV, env={**os.environ, **more}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if stop_requested.is_set():  # pressed just now, before proc was set
             threading.Thread(target=_stop, daemon=True).start()
     except Exception as e:
@@ -1333,13 +1355,13 @@ def main() -> int:
                 set_state(address_problem=str(e)[:300])
             write_properties()
             try:
-                cmd = base + refused_plugin() + minekube_args()
+                cmd, more = minekube(base + refused_plugin())
             except Exception as e:  # the server must come back, also without Minekube
                 log(f"[manager] {e}")
-                cmd = base + refused_plugin()
+                cmd, more = base + refused_plugin(), {}
                 set_state(address_problem="Minekube could not be loaded. Until then, use the address shown here.", minekube="")
             set_state(step="Starting Minecraft", progress=0.5)
-            proc = subprocess.Popen(cmd, cwd=SRV, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            proc = subprocess.Popen(cmd, cwd=SRV, env={**os.environ, **more}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         except Exception as e:
             log(f"[manager] Restart failed: {e}")
             break
@@ -1351,6 +1373,7 @@ def main() -> int:
         rc = proc.wait()
         if tried and ready.is_set():  # so it was the fast start, and not a plugin or the world
             tried.with_suffix(".no").write_text("it did not start with it")
+    gate.stop()
     log(f"[manager] Server exited with code {rc}.")
     set_state(status="stopping", step="Saving to volume", progress=0.8)
     commit_volume()

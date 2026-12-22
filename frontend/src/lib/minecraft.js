@@ -77,12 +77,14 @@ export const ADDRESSES = [
 ];
 export const MINEKUBE_ENDING = ".play.minekube.net";
 
-const hasPaperPlugins = (kind) => kind === "paper" || kind === "purpur";
+/** Kind -> the first version that Minekube works on. The same as in servers/software.py. */
+const MINEKUBE_FROM = { paper: "1.17", purpur: "1.17", folia: "1.19.4", fabric: "1.19.4" };
 
-/** Why this server can not use Minekube, or "". It is a Paper plugin, and it needs Java 17. */
+/** Why this server can not use Minekube, or "". */
 export function minekubeProblem(kind, version = "latest") {
-  if (!hasPaperPlugins(kind)) return "Only for Paper and Purpur";
-  if (version !== "latest" && isOlder(version, [1, 17])) return "Needs 1.17 or newer";
+  const from = MINEKUBE_FROM[kind];
+  if (!from) return "Not for this kind of server";
+  if (version !== "latest" && isOlder(version, from.split(".").map(Number))) return `Needs ${from} or newer`;
   return "";
 }
 
