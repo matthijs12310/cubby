@@ -41,7 +41,7 @@ While it deploys you can pick a color theme. You can change it later in Cubby.
 
 Everything runs in **your own Modal account**:
 
-- **Dashboard** (`dashboard/`, `web/`): a small web app that stops when nobody uses it. The home page shows what is on and how much it costs.
+- **Dashboard** (`dashboard/`, `frontend/`, `web/`): a small web app that stops when nobody uses it. The home page shows what is on and how much it costs.
 - **Minecraft servers** run in Modal Functions (or Sandboxes, your choice). Their files live on the `cubby-servers` Volume.
 - **Windows VPS** runs in a Modal Sandbox. Its disk is saved as a Modal filesystem snapshot.
 

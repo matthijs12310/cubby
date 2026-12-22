@@ -27,6 +27,7 @@ REGION = _setting("MODAL_REGION", "eu")
 # Minecraft worlds, plugins and backups (one folder per server).
 SERVERS_VOLUME_NAME = _setting("MODAL_SERVERS_VOLUME", "cubby-servers")
 NOVNC_VERSION = "v1.7.0"
+NODE_VERSION = "v24.24.0"  # makes the page, see frontend/
 # Settings chosen at deploy time, baked into the images so the containers use the same values.
 DEPLOY_ENV = {
     f"MCG_{k}": v
@@ -79,7 +80,17 @@ dash_image = (
     # Pictures of animals for an easter egg, from Mojang's own Minecraft client. Not in this repo.
     .add_local_file(str(ROOT / "servers" / "mob_textures.py"), "/opt/mob_textures.py", copy=True)
     .run_commands("python /opt/mob_textures.py /opt/web")
+    # The page: frontend/ is made into one file, dashboard.js. This is in the image, so nobody needs Node on their computer.
+    .run_commands(f"curl -fsSL https://nodejs.org/dist/{NODE_VERSION}/node-{NODE_VERSION}-linux-x64.tar.gz"
+                  " | tar xz -C /usr/local --strip-components=1")
+    .add_local_file(str(ROOT / "frontend" / "package.json"), "/opt/frontend/package.json", copy=True)
+    .add_local_file(str(ROOT / "frontend" / "package-lock.json"), "/opt/frontend/package-lock.json", copy=True)
+    .run_commands("cd /opt/frontend && npm ci --no-audit --no-fund")
+    .add_local_file(str(ROOT / "frontend" / "vite.config.js"), "/opt/frontend/vite.config.js", copy=True)
+    .add_local_dir(str(ROOT / "frontend" / "src"), "/opt/frontend/src", copy=True)
+    .run_commands("cd /opt/frontend && npm run build")
     .add_local_dir(str(ROOT / "web"), "/opt/web", copy=True)
+    .run_commands("cp /opt/frontend/dist/dashboard.js /opt/web/")
     .add_local_python_source("dashboard", "servers", copy=True)
 )
 

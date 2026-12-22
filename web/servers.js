@@ -189,8 +189,6 @@
   /* What moves by itself when a part of the page is drawn again:
      data-slide  the green block goes to the picked choice
      data-pane   the content of that choice comes in from the side (data-n is its place in the order)
-     data-flip   the figures on a Home card roll over when it goes on or off (data-on)
-     data-open   a part that comes in or goes away sideways (data-on)
      data-word   other words (or another data-v) fade in
      data-grow   it grows or shrinks to its new height, and what is below moves along
      data-wide   the same for the width
@@ -399,7 +397,7 @@
     for (const [key, o] of old) {
       if (now.has(key)) continue;
       const ghost = o.el; // the old one, only to look at while it fades away
-      for (const x of [ghost, ...$$("*", ghost)]) for (const a of ["data-item", "data-flip", "data-key", "data-id", "id"]) x.removeAttribute(a);
+      for (const x of [ghost, ...$$("*", ghost)]) for (const a of ["data-item", "data-key", "data-id", "id"]) x.removeAttribute(a);
       ghost.setAttribute("aria-hidden", "true");
       ghost.inert = true;
       ghost.classList.add("ghost");
@@ -426,11 +424,7 @@
     }
     slideBlocks(root, true);
     if (still) for (const g of $$("[data-grow], [data-wide]", root).concat(root)) g._grown = true;
-    if (still) for (const f of [...parts(root, "data-flip"), ...parts(root, "data-open"), ...parts(root, "data-word")]) {
-      const d = f.dataset;
-      const [key, v] = d.flip ? [`flip:${d.flip}`, d.on] : d.open ? [`open:${d.open}`, d.on] : [`word:${d.word}`, d.v ?? f.textContent.replace(/\d+/g, "0")];
-      sinces[key] = { v, t: -1e6 };
-    }
+    if (still) for (const el of parts(root, "data-word")) sinces[`word:${el.dataset.word}`] = { v: el.dataset.v ?? el.textContent.replace(/\d+/g, "0"), t: -1e6 };
     if (still || calm.matches) return;
     for (const [l, old] of lists) listMoves(l, old);
     for (const p of parts(root, "data-pane")) {
@@ -449,26 +443,6 @@
         g._tween?.cancel();
         tween(g, css, from, g[side]);
       }
-    }
-    for (const f of parts(root, "data-flip")) {
-      const t = since(`flip:${f.dataset.flip}`, f.dataset.on);
-      if (t >= 420) continue;
-      const on = f.dataset.on === "1";
-      const go = (el, away) => {
-        const steps = [{ transform: `translateY(${away})`, opacity: 0 }, { transform: "none", opacity: 1 }];
-        el.animate(on === el.matches(".on1") ? steps : steps.reverse(), { ...EASE, duration: 420 }).currentTime = t;
-      };
-      go($(".on1", f), "105%");
-      go($(".off1", f), "-105%");
-    }
-    for (const el of parts(root, "data-open")) {
-      const t = since(`open:${el.dataset.open}`, el.dataset.on);
-      if (t >= 300) continue;
-      el.style.display = "flex";
-      const steps = [{ width: 0, opacity: 0, marginLeft: `-${getComputedStyle(el.parentElement).columnGap}` }, { width: `${el.offsetWidth}px`, opacity: 1, marginLeft: 0 }];
-      const a = el.animate(el.dataset.on === "1" ? steps : steps.reverse(), EASE);
-      a.currentTime = t;
-      a.onfinish = () => (el.style.display = "");
     }
     for (const el of parts(root, "data-word")) {
       const t = since(`word:${el.dataset.word}`, el.dataset.v ?? el.textContent.replace(/\d+/g, "0"));
@@ -770,7 +744,7 @@
       seenReal();
     } catch (e) {
       if (!mcReal) words($("#mcState"), "No connection");
-      if (!mcLoaded || !mcReal) $("#homeList").innerHTML = $("#homeList")._html = `<p class="note">Could not load the servers: ${esc(e.message)}</p>`;
+      if (!mcLoaded || !mcReal) return homeRender(e.message);
     }
     homeRender();
   }
@@ -954,7 +928,7 @@
   const mcBusy = (st) => ["stopping", "preparing", "restarting"].includes(st);
 
   // Start and Stop as one button. "side" also gives a small button to end it earlier.
-  function mcActBtn(s, side = false) {
+  function mcActBtn(s) {
     const st = s.state.status;
     const id = esc(s.id);
     if (st === "stopped" || st === "error" || st === "running") fillDone(s.id);
@@ -963,7 +937,7 @@
     const down = st === "stopping";
     const end = mcBusy(st) ? "Force stop" : "Stop";
     return cubeBtn(s.id, down, MC_LABEL[st] || st, s.state.progress)
-      + (side ? `<button type="button" class="btn sq danger" data-act-mc="${mcBusy(st) ? "force" : "stop"}" data-id="${id}" title="${end}" aria-label="${end}">${ic("x", 16)}</button>` : "");
+      + `<button type="button" class="btn sq danger" data-act-mc="${mcBusy(st) ? "force" : "stop"}" data-id="${id}" title="${end}" aria-label="${end}">${ic("x", 16)}</button>`;
   }
 
   async function mcAct(act, id, btn) {
@@ -1021,7 +995,7 @@
     $("#mcDot").className = `dot ${mcDot(st)}`;
     $("#mcDot2").className = `dot dot2 ${mcDot(st)}`;
     words($("#mcState"), (!on && st !== "stopped" && st !== "error" && s.state.step) || MC_LABEL[st] || st);
-    put($("#mcAct"), mcActBtn(s, true));
+    put($("#mcAct"), mcActBtn(s));
     const j = st !== "stopped" && st !== "stopping" ? s.state.join : null;
     const addr = j && (j[s.address] || j.modal);
     const sw = mcSwitching(s);
@@ -2575,11 +2549,10 @@
   }
 
   async function mcAction(fn, at) {
-    const row = at?.closest("[data-row]")?.dataset.row; // the button itself is drawn again
     try {
       await fn();
     } catch (e) {
-      say(at?.isConnected ? at : $$("#homeList [data-row]").find((x) => x.dataset.row === row), e.message, true);
+      say(at, e.message, true);
     }
     await mcLoad();
     mcSchedule();
@@ -2757,15 +2730,19 @@
   }
 
   // Stop shows up as "Force stop" only when saving takes too long.
-  function winActBtn(side = false) {
+  function winIsStopping() {
+    if (!win || win.status === "stopped" || win.status === "error") winStopAt = 0;
+    else if (win.status === "saving" && !winStopAt) winStopAt = Date.now();
+    return !!winStopAt;
+  }
+
+  function winActBtn() {
     const st = win.status;
-    if (st === "stopped" || st === "error") winStopAt = 0;
-    else if (st === "saving" && !winStopAt) winStopAt = Date.now();
-    const down = !!winStopAt;
+    const down = winIsStopping();
     if (st !== "starting" && !down) fillDone("win");
     if (st === "stopped" || st === "error") return `<button type="button" class="btn primary" data-win="start">${ic("play", 16)}Start</button>`;
     if (st === "running" && !down) return `<button type="button" class="btn danger" data-win="stop">${ic("stop", 16)}Stop</button>`;
-    const x = (act, label) => (side ? `<button type="button" class="btn sq danger" data-win="${act}" title="${label}" aria-label="${label}">${ic("x", 16)}</button>` : "");
+    const x = (act, label) => `<button type="button" class="btn sq danger" data-win="${act}" title="${label}" aria-label="${label}">${ic("x", 16)}</button>`;
     return cubeBtn("win", down, down ? "Stopping" : "Starting", down && st !== "saving" ? 0 : win.progress)
       + (!down ? x("stop", "Stop") : Date.now() - winStopAt > WIN_FORCE_AFTER ? x("force", "Force stop") : "");
   }
@@ -2777,7 +2754,7 @@
     const dot = { stopped: "", error: "bad", running: "on" }[st] ?? "busy";
     $("#winDot").className = $("#navWinDot").className = `dot ${dot}`;
     $("#winIcon").className = `ki ${dot}`;
-    put($("#winAct"), winActBtn(true));
+    put($("#winAct"), winActBtn());
 
     const sizes = win.sizes || {};
     putPicks($("#winSizes"), Object.entries(sizes).map(([k, v]) => `<button type="button" class="op" data-size="${k}" aria-pressed="${k === winSize}" ${off ? "" : "disabled"}><b>${esc(v.label)}</b><span class="dim">${mcPriceText(v.cost_hour)}</span></button>`).join(""));
@@ -3144,87 +3121,21 @@
   /* =================================================================== Home */
   let homePollT = null;
 
-  const homeOn = {}; // the last figures of a card, to look at while they roll away
-  const homeAddr = {};
-  function homeRender() {
-    if (view !== "home" || !mcLoaded || (wizOpen && $("#homeList")._html)) return;
-    // off and on: three figures each. They roll over when it goes on or off.
-    const tile = (key) => ([v, label, share], n) => `<div><b class="cut" ${share == null ? "" : `data-val="${key}${n}"`}>${esc(v)}</b><span class="dim small">${label}</span>${share == null ? "" : `<div class="bar"><i data-key="use:${key}${n}" data-to="${Math.min(1, share)}"></i></div>`}</div>`;
-    const card = (o) => `<article class="card ${o.gone ? "deleting" : ""}" data-item="${esc(o.key)}" ${o.gone ? "inert" : ""}>
-        <a class="top" ${o.open}><span class="ki ${o.dot}">${o.pic || ic(o.icon, 22)}</span><span class="g"><b class="cut">${esc(o.name)}</b><span class="dim f st"><i class="dot ${o.dot}" data-word="dot:${esc(o.key)}" data-v="${o.dot}"></i><span class="cut" data-word="st:${esc(o.key)}" title="${esc(o.status)}">${esc(o.status)}</span></span></span><span class="dim">${esc(o.price)}</span></a>
-        <a class="flip" data-flip="${esc(o.key)}" data-on="${o.on ? 1 : 0}" ${o.open} tabindex="-1"><span class="tl off1">${o.off.map(tile(esc(o.key))).join("")}</span><span class="tl on1">${((homeOn[o.key] = o.on || homeOn[o.key]) || o.off).map(tile(esc(o.key))).join("")}</span></a>
-        <div class="f act" data-row="act:${esc(o.key)}">${o.act}</div>${o.gone ? '<u class="sweep"></u>' : ""}</article>`;
-    let on = 0;
-    let players = 0;
-    let low = 0;
-    let high = 0;
-
-    const cards = mcServers.map((s) => {
-      const st = s.state.status;
-      const open = `href="#minecraft/${esc(s.id)}"`;
-      const max = s.state.max_players || s.props?.["max-players"] || 20;
-      const off = [[max, "slots"], [`${s.ram_mb / 1024} GB`, "memory"], [mcVer(s), "version"]];
-      if (mcDeleting.has(s.id)) {
-        return card({ key: s.id, off, gone: true, name: s.name, pic: srvIc(s, 22), dot: "bad", status: "Deleting", price: s.draft ? "" : mcPriceText(s.cost_hour), open: "",
-          act: `<button type="button" class="btn primary" disabled>${s.draft ? `${ic("gear", 16)}Continue` : `${ic("play", 16)}Start`}</button>` });
-      }
-      if (s.draft) {
-        return card({ key: s.id, off, name: s.name, pic: srvIc(s, 22), dot: "", status: "Not finished", price: "", open: `href="#" data-home="draft" data-id="${esc(s.id)}"`,
-          act: `<button type="button" class="btn primary" data-home="draft" data-id="${esc(s.id)}">${ic("gear", 16)}Continue</button>` });
-      }
-      const names = s.state.players || [];
-      if (st !== "stopped" && st !== "error") {
-        on += 1;
-        players += names.length;
-        low += s.cost_hour.low;
-        high += s.cost_hour.high;
-      }
-      const j = s.state.join;
-      const addr = st === "running" && j && !mcSwitching(s) ? j[s.address] || j.modal : "";
-      const step = st === "error" ? s.state.error : st !== "running" && st !== "stopped" ? s.state.step : "";
-      const { cpu_used: cpu, mem_used: mem } = s.state;
-      return card({
-        key: s.id, name: s.name, pic: srvIc(s, 22), dot: mcDot(st), status: step || MC_LABEL[st] || st, price: mcPriceText(s.cost_hour), open, off,
-        on: st === "running" && [[`${names.length}/${max}`, "players", names.length / max],
-          [cpu == null ? "-" : `${Math.min(100, Math.round((cpu / s.cpu) * 100))}%`, "CPU", cpu == null ? 0 : cpu / s.cpu],
-          [mem == null ? "-" : (mem / 1024).toFixed(1), `of ${s.ram_mb / 1024} GB`, mem == null ? 0 : mem / s.ram_mb]],
-        act: `${mcActBtn(s)}<span class="cpw" data-open="cp:${esc(s.id)}" data-on="${addr ? 1 : 0}"><button type="button" class="btn sq cpi" data-copy="${esc((homeAddr[s.id] = addr || homeAddr[s.id] || ""))}" title="${esc(homeAddr[s.id])}" aria-label="Copy the address"><span class="ro"><span>${ic("copy")}</span><span>${ic("check")}</span></span></button></span><a class="btn sq" href="#minecraft/${esc(s.id)}/settings" title="Settings" aria-label="Settings">${ic("gear")}</a>`,
-      });
-    });
-
-    // One part per kind of service. A new kind is one more line here.
-    const kinds = [
-      { id: "games", icon: "cube", name: "Games", cards, add: true },
-      { id: "desktops", icon: "monitor", name: "Desktops", cards: [] },
-    ];
-
-    if (win) {
-      const st = win.status;
-      const off = st === "stopped" || st === "error";
-      const size = win.sizes?.[off ? winSize : win.size || winSize];
-      if (!off) {
-        on += 1;
-        low += size?.cost_hour.low || 0;
-        high += size?.cost_hour.high || 0;
-      }
-      const step = st === "error" ? win.error : st === "starting" ? win.step : "";
-      const spec = [[size?.cpu ?? "-", "CPU"], [size ? `${size.memory / 1024} GB` : "-", "memory"]];
-      kinds[1].cards.push(card({
-        key: "win", name: "Windows", icon: "monitor", dot: { stopped: "", error: "bad", running: "on" }[st] ?? "busy", status: step || WIN_LABEL[st] || st,
-        price: size ? mcPriceText(size.cost_hour) : "", open: 'href="#windows"',
-        off: [...spec, [win.disk ? "Yes" : "No", "saved files"]], on: st === "running" && [...spec, [win.ready_at ? ago(win.ready_at) : "-", "on for"]],
-        act: `${winActBtn()}<a class="btn sq" href="#windows" title="Open" aria-label="Open">${ic("full")}</a>`,
-      }));
-    }
-
-    roll($("#statOn"), `${on}/${mcServers.filter((s) => !s.draft).length + (win ? 1 : 0)}`);
-    roll($("#statPlayers"), players);
-    roll($("#statCost"), on ? mcPriceText({ low, high }) : "$0.00/h");
-    const list = $("#homeList");
-    const first = !list._html;
-    const add = `<button type="button" class="addc" data-item="+" data-home="new" aria-label="New server">${ic("plus", 32)}</button>`;
-    put(list, kinds.filter((k) => k.cards.length || k.add).map((k) => `<section data-item="kind:${k.id}"><h2>${ic(k.icon)}${k.name}</h2><div class="cards">${k.cards.join("")}${k.add ? add : ""}</div></section>`).join(""));
-    if (first && !document.documentElement.classList.contains("look")) enter($("#viewHome"));
+  // Home itself is in frontend/src/home. This gives it what it shows.
+  let homeShown = false;
+  function homeRender(problem = "") {
+    if (view !== "home" || (!mcLoaded && !problem) || (wizOpen && homeShown)) return;
+    window.cubby.show({
+      loaded: mcLoaded,
+      problem,
+      servers: mcServers.map((s) => ({ ...s, deleting: mcDeleting.has(s.id), newPlayit: mcSwitch.has(s.id) })),
+      latest: mcLatest,
+      windows: win,
+      windowsSize: winSize,
+      windowsStopping: winIsStopping(),
+    }, { still: still || !homeShown });
+    if (!homeShown && !document.documentElement.classList.contains("look")) enter($("#viewHome"));
+    homeShown = true;
   }
 
   // Home: every server that runs tells at once who joins or leaves.
@@ -3265,10 +3176,14 @@
 
   function initHome() {
     document.addEventListener("click", (e) => {
-      const t = e.target.closest("[data-home]");
-      if (!t) return;
-      e.preventDefault();
-      wizShow(t.dataset.home === "draft" ? mcServers.find((s) => s.id === t.dataset.id) : null);
+      if (e.target.closest("[data-home=new]")) wizShow(null);
+    });
+    window.cubby.connect({
+      openWizard: (draft) => wizShow(draft ? mcServers.find((s) => s.id === draft.id) : null),
+      serverAction: mcAct, // (action, id, row)
+      windowsAction: (action, button) => (action === "start" ? winStart() : winStop(false, button)),
+      copy: (text, button) => copy(text, "Address", button),
+      openThemes: themePick,
     });
   }
 

@@ -172,7 +172,7 @@ details[open] summary::before{transform:rotate(45deg)}details.closing summary::b
 .enter .card:nth-child(3),.enter.one>:nth-child(3){animation-delay:.1s}
 .enter .card:nth-child(4),.enter.one>:nth-child(4){animation-delay:.15s}
 .enter .card:nth-child(5),.enter.one>:nth-child(5){animation-delay:.2s}
-.enter .card:nth-child(n+6),.enter .addc,.enter.one>:nth-child(n+6){animation-delay:.25s}
+.enter .card:nth-child(n+6),.enter.one>:nth-child(n+6){animation-delay:.25s}
 
 /* Shell */
 .shell{display:flex;height:100dvh;overflow:hidden}
@@ -195,21 +195,6 @@ details[open] summary::before{transform:rotate(45deg)}details.closing summary::b
 .head{display:flex;align-items:center;gap:12px}.who{margin-right:14px}#mcAct .btn:not(.sq),#winAct .btn:not(.sq){flex:1 0 auto}#mcJoin .btn:not(.fillb),#winPopout{animation:up .3s var(--ease)}.st{gap:7px}
 
 /* Home */
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:14px}
-.stats .i{color:var(--dim)}
-.kinds{display:flex;flex-direction:column;gap:18px}.kinds section{position:relative}.kinds h2{margin-bottom:8px}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));grid-auto-rows:1fr;gap:14px}
-.cards .card{display:flex;flex-direction:column;justify-content:space-between;gap:14px}
-.cards .top{display:flex;align-items:center;gap:13px;width:100%}.cards .top b{display:block;font-size:17px}
-.flip{position:relative;display:block;height:92px;overflow:hidden}
-.tl{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.tl>div{background:var(--in);border-radius:10px;padding:10px 12px}.tl b{display:block;font-size:19px}.tl .bar{margin-top:7px;background:var(--line)}
-.flip[data-on="0"] .on1{transform:translateY(105%);opacity:0}.flip[data-on="1"] .off1{transform:translateY(-105%);opacity:0}
-.cpw{overflow:hidden;flex:none}.cpw[data-on="0"]{display:none}
-.cpi .ro>span{display:grid;place-items:center}
-.cards .act .btn{flex:1}.cards .act .sq{flex:none}
-.addc{min-height:110px;border:2px dashed var(--line);border-radius:14px;display:grid;place-items:center;color:var(--dim);transition:color .15s,border-color .15s,transform .14s}
-.addc:hover{border-color:var(--ac);color:var(--ac)}.addc:active{transform:scale(.98)}
 
 /* Server page */
 .tabs{position:relative;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:none}
@@ -237,7 +222,7 @@ details[open] summary::before{transform:rotate(45deg)}details.closing summary::b
 .bye{pointer-events:none}
 /* A server that is being deleted */
 .deleting{position:relative;overflow:hidden}.deleting>*{position:relative}.it.deleting,.deleting .st{color:var(--stop)}
-.card.deleting{border-color:color-mix(in srgb,var(--stop) 55%,var(--line))}.deleting .flip,.deleting .act{opacity:.45}
+.card.deleting{border-color:color-mix(in srgb,var(--stop) 55%,var(--line))}
 .deleting>.sweep{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--stop) 30%,transparent),transparent);transform:translateX(-100%);animation:sweep 1.2s ease-in-out infinite}
 @keyframes sweep{to{transform:translateX(100%)}}
 [data-list]{position:relative}.ghost{position:absolute!important;margin:0;pointer-events:none;animation:none!important}
@@ -266,7 +251,7 @@ details[open] summary::before{transform:rotate(45deg)}details.closing summary::b
 
 /* Help: a panel at the side, on a phone from below */
 .qm{font-size:17px;font-weight:650;color:var(--dim);margin-left:auto;transition:transform .14s,border-color .2s,background-color .2s,color .2s}.qm:hover{color:var(--ink)}.qm[aria-expanded=true]{background:var(--soft);border-color:var(--ac);color:var(--ac)}
-.stats .qm{height:auto;min-height:40px;width:52px;border-radius:14px;margin:0}.hb .qm{margin:0}
+.hb .qm{margin:0}
 .help{--w:340px;flex:none;width:0;overflow:hidden auto;visibility:hidden;background:var(--side);transition:width .34s var(--ease),visibility 0s .34s}
 .helping .help{width:var(--w);visibility:visible;transition-delay:0s}
 #helpIn{position:relative;width:var(--w);min-height:100%;padding:18px;border-left:1px solid var(--line);overflow:clip}#helpIn>.ghost{left:18px;right:18px}
@@ -345,7 +330,6 @@ details[open] summary::before{transform:rotate(45deg)}details.closing summary::b
   .bn{position:fixed;inset:auto 0 0 0;z-index:5;display:block;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--side);border-top:1px solid var(--line)}
   .bn button{flex:1;height:52px;display:grid;place-items:center;align-content:center;gap:3px;border-radius:12px;color:var(--dim);font-size:12px;position:relative;transition:transform .14s,color .28s}
   .bn u{position:absolute;left:0;top:6px;width:0;height:52px;border-radius:12px;background:var(--soft);transition:transform .32s var(--ease),width .32s var(--ease)}
-  .stats .qm{display:none}
   .hv{position:fixed;inset:0;z-index:6;background:var(--veil);opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s}.helping .hv{opacity:1;visibility:visible;transition-delay:0s}
   .help{--w:100%;position:fixed;inset:auto 0 0 0;z-index:7;width:auto!important;height:78dvh;transform:translateY(102%);border-top:1px solid var(--line);border-radius:20px 20px 0 0;overscroll-behavior:contain;transition:transform .36s var(--ease),visibility 0s .36s}.helping .help{transform:none}
   #helpIn{border:0;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
@@ -355,9 +339,7 @@ details[open] summary::before{transform:rotate(45deg)}details.closing summary::b
   h1{font-size:20px}.big{font-size:19px}
   .btn{height:44px}.btn.sq{width:44px}.btn.sm{height:40px}.btn.sm.sq{width:40px}
   .in,select,.num,.con input{font-size:16px}
-  .stats{gap:8px;grid-template-columns:auto auto 1fr}.stats .card{padding:12px}
   .solo .adr{flex-direction:column;align-items:stretch;padding:14px;text-align:center}.solo .adr code{font-size:15px}
-  .cards{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}.addc{min-height:64px}
   /* One line: the name with the address or the state under it, and Start or Stop as a square */
   .who{flex:1;margin:0}#mcAct,#winAct{display:grid;flex:none}#mcAct>*,#winAct>*{grid-area:1/1}
   #mcAct .btn,#winAct .btn{width:44px;min-width:0;padding:0;gap:0;font-size:0}#mcAct:has(.draw),#winAct:has(.draw){display:flex;gap:6px}

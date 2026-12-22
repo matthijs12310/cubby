@@ -37,7 +37,7 @@ FILE_TYPES = {
 }
 # The login and friends pages use these, so they need no login.
 PUBLIC_FILES = {"style.css", "themes.css", "app.webmanifest", "cubby.svg", "cube.js", "icons.js", "icon-192.png", "icon-512.png"}
-PRIVATE_FILES = {"app.js", "servers.js", "eggs.js", "guides.js", "guides.md",
+PRIVATE_FILES = {"dashboard.js", "app.js", "servers.js", "eggs.js", "guides.js", "guides.md",
                  "mob-pig.png", "mob-cow.png", "mob-chicken.png", "mob-sheep.png", "mob-wool.png"}
 FOR_EVER = "private, max-age=31536000, immutable"
 NOT_IN_SEARCH = {"X-Robots-Tag": "noindex, nofollow"}
