@@ -1,20 +1,20 @@
 # Cubby
 
-Minecraft servers and a Windows VPS on your own [Modal](https://modal.com) account, in one password-protected dashboard. Start a server when you want to play; it stops by itself when it is empty.
+Minecraft servers and a Windows VPS on your own [Modal](https://modal.com) account, in one dashboard. Start a server when you want to play; it stops by itself when it is empty.
 
 ### What is Modal?
 
-[Modal](https://modal.com) is a serverless cloud platform. You pay per second, only while something runs. The free **Starter plan** includes **$30 of compute credit every month**. See [Modal pricing](https://modal.com/pricing).
+[Modal](https://modal.com) is a serverless cloud platform. You pay per second, only while something runs. The free **Starter plan** includes **$30 of compute credit every month**. See [Modal pricing](https://modal.com/pricing). (You only get $30 if you have linked a credit card, without one you get $1 which is enough to test it out)
 
 ## Quick Start
 
 [<img src="docs/deploy.svg" alt="Deploy Cubby" height="48">](https://codespaces.new/matthijs12310/modal-cloud-gaming?quickstart=1)
 
-1. Press the button and then **Create codespace**. This is a small free computer from GitHub, only for the setup.
-2. The setup page opens after a minute. Log in with Modal, choose a passphrase and press **Deploy**. The first time takes a few minutes.
+1. Press the button and then **Create codespace**.
+2. The setup page opens after a minute. Log in with Modal, choose a passphrase and press **Deploy**. The first time may take a few minutes.
 3. Open your dashboard. You can delete the codespace now.
 
-Do the same to update. Your Modal login stays between you, GitHub and Modal, and ends after 12 hours.
+Do the same to update.
 
 ### Or from your own computer
 
@@ -26,15 +26,13 @@ cd modal-cloud-gaming
 python setup.py
 ```
 
-The same page opens in your browser. Run `git pull` and `python setup.py` again to update.
-
-In Chrome you can install the dashboard as an app.
+Run `git pull` and `python setup.py` again to update.
 
 ## How It Works
 
 Everything runs in **your own Modal account**:
 
-- **Dashboard** (`dash_app.py`, `web/`): a small web app that stops when nobody uses it. The home page shows what is on and what it costs.
+- **Dashboard** (`dash_app.py`, `web/`): a small web app that stops when nobody uses it. The home page shows what is on and how much it costs.
 - **Minecraft servers** run in Modal Functions (or Sandboxes, your choice). Their files live on the `cloud-gaming-servers` Volume.
 - **Windows VPS** runs in a Modal Sandbox. Its disk is saved as a Modal filesystem snapshot.
 
