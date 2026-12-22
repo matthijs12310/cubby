@@ -17,6 +17,7 @@ PUMPKIN = "https://github.com/Pumpkin-MC/Pumpkin/releases"
 TERRARIA = "https://terraria.org/api"
 TSHOCK = "https://github.com/Pryaxis/TShock/releases"
 TMODLOADER = "https://github.com/tModLoader/tModLoader/releases"
+BEDROCK = "https://net-secondary.web.minecraft-services.net/api/v1.0/download/links"
 
 # folder: where plugins or mods go. loaders: what Modrinth calls them.
 KINDS = {
@@ -27,16 +28,19 @@ KINDS = {
     "neoforge": {"name": "NeoForge", "folder": "mods", "loaders": ["neoforge"]},
     "vanilla": {"name": "Vanilla", "folder": "", "loaders": []},
     "pumpkin": {"name": "Pumpkin", "folder": "", "loaders": []},  # servers/pumpkin.py
+    "bedrock": {"name": "Bedrock", "folder": "", "loaders": []},  # servers/bedrock.py
     "terraria": {"name": "Terraria", "folder": "", "loaders": []},  # servers/terraria.py
     "tshock": {"name": "TShock", "folder": "", "loaders": []},
     "tmodloader": {"name": "tModLoader", "folder": "mods", "loaders": []},  # servers/tmodloader.py
 }
 TERRARIA_KINDS = {"terraria", "tshock", "tmodloader"}
-ALONE = {"pumpkin", *TERRARIA_KINDS}  # its worlds and those of the other kinds do not mix
+ALONE = {"pumpkin", "bedrock", *TERRARIA_KINDS}  # its worlds and those of the other kinds do not mix
 NOT_PAPER = ("1.17", "1.7.10")  # 1.17 runs only on Java 16 (use 1.17.1), and 1.7.10 has a Log4j that can not be made safe
 MINEKUBE_PLUGIN = ("paper", "purpur")  # what the Minekube plugin works on, from 1.17 (it needs Java 17)
 # Minekube works from this version on. Where the plugin can't, its proxy runs in front of the server (minekube_gate.py).
 MINEKUBE_FROM = {"paper": (1, 17), "purpur": (1, 17), "folia": (1, 19, 4), "fabric": (1, 19, 4), "pumpkin": (26, 4)}
+# Geyser lets Bedrock players in on these, from this version on.
+GEYSER_FROM = {"paper": (1, 20, 5), "purpur": (1, 20, 5), "folia": (1, 20, 5)}
 OLDEST = (1, 17)  # older Vanilla and Fabric have the "Log4Shell" hole, and no simple way to close it
 NO_LOOKUPS = ["-Dlog4j2.formatMsgNoLookups=true"]  # closes it for 1.17 to 1.18
 RELEASE = re.compile(r"[0-9]+(\.[0-9]+)+")
@@ -58,6 +62,10 @@ def game_of(kind: str) -> str:
 
 def can_use_minekube(kind: str, version: str) -> bool:
     return kind in MINEKUBE_FROM and (version == "latest" or vtuple(version) >= MINEKUBE_FROM[kind])
+
+
+def can_use_geyser(kind: str, version: str) -> bool:
+    return kind in GEYSER_FROM and (version == "latest" or vtuple(version) >= GEYSER_FROM[kind])
 
 
 def neoforge_mc(build: str) -> str:
@@ -117,6 +125,13 @@ def _tmodloader() -> str:
         return r.url.rsplit("/v", 1)[1]
 
 
+def _bedrock() -> dict[str, str]:
+    """Only the newest version, because the game on a phone or console updates by itself. Version -> its address."""
+    links = get(BEDROCK)["result"]["links"]
+    url = next(link["downloadUrl"] for link in links if link["downloadType"] == "serverBedrockLinux")
+    return {re.search(r"bedrock-server-([0-9.]+)\.zip", url)[1]: url}
+
+
 def versions(kind: str) -> list[str]:
     """All versions of the game, newest first."""
     if kind in ("paper", "folia"):
@@ -129,6 +144,8 @@ def versions(kind: str) -> list[str]:
         found = list(_neoforge())
     elif kind == "pumpkin":
         found = list(_pumpkin())
+    elif kind == "bedrock":
+        found = list(_bedrock())
     elif kind == "terraria":
         found = list(_terraria())
     elif kind == "tshock":
@@ -238,6 +255,9 @@ def find(kind: str, version: str) -> dict:
         url = f"{PUMPKIN}/download/{release.replace('+', '%2B')}"
         return {"build": release.split("+")[0], "url": f"{url}/pumpkin-X64-Linux", "file": f"pumpkin-{release}", "java": 0,
                 "flags": [], "stable": True, "checksums": f"{url}/checksums.sha256"}
+    if kind == "bedrock":
+        return {"build": version, "url": _bedrock()[version], "file": f"bedrock-server-{version}.zip", "java": 0, "flags": [],
+                "stable": True}
     if kind == "terraria":
         file = _terraria()[version]
         return {"build": version, "url": f"{TERRARIA}/download/pc-dedicated-server/{file}", "file": file, "java": 0, "flags": [],

@@ -21,7 +21,9 @@
     return state?.status === "running" && state.minekube !== form.minekubeName;
   });
 
-  const canPickAnother = $derived((step === "playit" && !form.isPlayitConnected) || step === "railway");
+  const canPickAnother = $derived(
+    (step === "playit" && !form.isPlayitConnected && !form.isBedrock) || step === "railway",
+  );
   const hasNext = $derived(
     step === "minekube" ||
       step === "extras" ||
@@ -33,7 +35,9 @@
   const hasSkip = $derived(
     canSkip && !["service", "summary", "customSize"].includes(step) && !canPickAnother,
   );
-  const isEmpty = $derived(!canPickAnother && !hasNext && !hasSkip && step !== "summary");
+  const isEmpty = $derived(
+    step !== "playit" && !canPickAnother && !hasNext && !hasSkip && step !== "summary",
+  );
 
   let progressBox = $state();
   smoothSize(

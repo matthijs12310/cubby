@@ -7,6 +7,7 @@ import {
   costPerHour,
   customSize,
   gameOf,
+  isBedrock,
   isTerraria,
   kindOf,
   MINEKUBE_ENDING,
@@ -65,6 +66,8 @@ export class NewServer {
   worldMode = $state("classic");
   /** "" is not chosen yet. */
   address = $state("");
+  /** Bedrock players can join a Java server too, through playit.gg. */
+  bedrock = $state(false);
   minekubeName = $state("");
   whitelist = $state(true);
   /** The names of the players who can join, as you typed them. */
@@ -109,14 +112,15 @@ export class NewServer {
 
   /** All steps for these choices. A choice that needs more gets its own step right after it. */
   isTerraria = $derived(isTerraria(this));
+  isBedrock = $derived(isBedrock(this));
   steps = $derived([
     "service",
     "kind",
-    ...(this.isTerraria ? [] : ["version"]),
+    ...(this.isTerraria || this.isBedrock ? [] : ["version"]),
     "size",
     ...(this.size === "huge" ? ["customSize"] : []),
-    ...(this.isTerraria ? ["worldSize", "worldMode"] : ["world"]),
-    "address",
+    ...(this.isTerraria ? ["worldSize", "worldMode"] : this.isBedrock ? [] : ["world"]),
+    ...(this.isBedrock ? [] : ["address"]), // only playit.gg
     ...(this.address === "playit" || this.address === "minekube" ? [this.address] : []),
     "starter",
     ...(this.starter === "railway" ? ["railway"] : []),
@@ -147,7 +151,7 @@ export class NewServer {
     const form = new NewServer(server);
     form.isForSettings = true;
     form.addressBefore = server.address || "modal";
-    form.step = "address";
+    form.step = form.isBedrock ? "playit" : "address";
     return form;
   }
 
@@ -169,7 +173,8 @@ export class NewServer {
     }
     this.worldSize = draft.props?.["world-size"] || "medium";
     this.worldMode = draft.props?.["world-mode"] || "classic";
-    this.address = needsPlayit ? "playit" : draft.address;
+    this.bedrock = !!draft.bedrock;
+    this.address = needsPlayit || this.isBedrock ? "playit" : draft.address;
     this.minekubeName = draft.minekube_name || "";
     this.whitelist = draft.address !== "minekube" || !!draft.props["white-list"];
     this.allowed = (draft.allow || []).join(", ");
@@ -247,6 +252,7 @@ export class NewServer {
       cpu_min,
       mode: this.mode,
       address: this.address || "modal",
+      bedrock: this.bedrock,
       minekube_name: isMinekube ? this.minekubeName : "",
       allow: this.allowedPlayers,
       props: this.isTerraria

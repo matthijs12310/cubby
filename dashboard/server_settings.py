@@ -4,6 +4,7 @@ import re
 import secrets
 
 from servers import pricing, software
+from servers.mc_host import uses_bedrock
 
 EXTRA_MEMORY_MB = 1024  # what Java itself and our supervisor need, on top of the memory for Minecraft
 PLAYER_NAME = re.compile(r"^[A-Za-z0-9_]{1,16}$")
@@ -34,6 +35,10 @@ DEFAULT_PROPERTIES = {
     "view-distance": 10, "pvp": True, "online-mode": True, "white-list": False,
 }
 TERRARIA_PROPERTIES = {"motd": "", "max-players": 8, "password": "", "world-size": "medium", "world-mode": "classic"}
+BEDROCK_PROPERTIES = {
+    "motd": "A Cubby server", "difficulty": "normal", "gamemode": "survival", "max-players": 10, "view-distance": 10,
+    "white-list": False,
+}
 FOR_A_NEW_WORLD = ("level-seed", "world-size", "world-mode")
 ICONS = {"", "sword", "pick", "tree", "castle", "gem", "flame", "crown", "heart", "star", "ghost", "peak", "rocket", "flag"}
 FRIENDS_PAGE_THEMES = {"", "cubby", "ocean", "ember", "berry", "light", "sky"}  # "": the theme of this Cubby
@@ -45,6 +50,8 @@ def kind_of(config: dict) -> str:
 
 
 def default_properties(config: dict) -> dict:
+    if kind_of(config) == "bedrock":
+        return BEDROCK_PROPERTIES
     return TERRARIA_PROPERTIES if kind_of(config) in software.TERRARIA_KINDS else DEFAULT_PROPERTIES
 
 
@@ -71,12 +78,14 @@ def public_config(config: dict, region: str | None) -> dict:
     public = {key: value for key, value in config.items() if key != "playit_secret"}
     public["playit_secret_set"] = bool(config.get("playit_secret"))
     public["kind"] = kind_of(config)
+    public["bedrock"] = uses_bedrock(config)
     public["cost_hour"] = cost_per_hour(config, region)
     return public
 
 
 def forget_playit(config: dict) -> None:
-    for key in ("playit_secret", "playit_address", "playit_tunnel", "playit_problem"):
+    for key in ("playit_secret", "playit_address", "playit_tunnel", "playit_problem",
+                "playit_bedrock_address", "playit_bedrock_tunnel", "playit_bedrock_problem"):
         config.pop(key, None)
 
 
@@ -102,6 +111,8 @@ def clean_config(sent: dict, old: dict | None = None) -> dict:
     if changes("max_hours"):
         config["max_hours"] = _between(1, int(sent.get("max_hours") or 8), 23)
     _set_address(config, sent, changes)
+    if "bedrock" in sent:  # a Java server that also lets Bedrock players in, see servers/bedrock.py
+        config["bedrock"] = bool(sent["bedrock"])
     if changes("props"):
         properties = dict(default_properties(config) if is_new else config.get("props") or {})
         properties.update(_clean_properties(sent.get("props")))

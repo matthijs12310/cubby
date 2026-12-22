@@ -5,7 +5,7 @@
   import Switch from "../../components/Switch.svelte";
   import WorkButton from "../../components/WorkButton.svelte";
   import { ask } from "../../lib/bubble.svelte.js";
-  import { isTerraria } from "../../lib/minecraft.js";
+  import { isBedrock, isTerraria } from "../../lib/minecraft.js";
   import { data } from "../../lib/data.svelte.js";
   import { Message } from "../../lib/message.svelte.js";
   import { growIn, openDown, placesIn } from "../../lib/motion.svelte.js";
@@ -17,6 +17,8 @@
 
   /** Terraria has no whitelist and no operators. TShock has its own commands for bans. */
   const terraria = $derived(isTerraria(server));
+  /** Bedrock has no bans. */
+  const bedrock = $derived(isBedrock(server));
   const isTShock = $derived(server.kind === "tshock");
 
   const answer = $derived(data.players[server.id]);
@@ -47,6 +49,7 @@
       const onlineCard = { id: "online", icon: "users", title: "Online", names: online, buttons };
       return isTShock ? [onlineCard] : [onlineCard, bannedCard];
     }
+    const bans = bedrock ? [] : [BAN];
     return [
       asked.length && {
         id: "ask", // refused by the whitelist
@@ -63,23 +66,35 @@
         icon: "users",
         title: "Online",
         names: online,
-        buttons: (name) => [operator(name), KICK, BAN],
+        buttons: (name) => [operator(name), KICK, ...bans],
       },
       {
         id: "whitelist",
         icon: "lock",
         title: "Whitelist",
         names: whitelist,
-        buttons: (name) => [operator(name), BAN, { action: "whitelist-remove", label: "Remove", icon: "x" }],
+        buttons: (name) => [
+          operator(name),
+          ...bans,
+          { action: "whitelist-remove", label: "Remove", icon: "x" },
+        ],
       },
-      { id: "ops", icon: "star", title: "Operators", names: ops, buttons: (name) => [operator(name), BAN] },
-      bannedCard,
+      {
+        id: "ops",
+        icon: "star",
+        title: "Operators",
+        names: ops,
+        buttons: (name) => [operator(name), ...bans],
+      },
+      !bedrock && bannedCard,
     ].filter(Boolean);
   });
 
   /** `at` is the row where a message shows, or "" for the field. */
   async function change(action, name, button, { at = "", busy = () => {} } = {}) {
-    if (!terraria && !/^[A-Za-z0-9_.]{1,20}$/.test(name)) {
+    // An Xbox name can have spaces.
+    const right = bedrock ? /^[^"\\,]{1,20}$/ : /^[A-Za-z0-9_.]{1,20}$/;
+    if (!terraria && !right.test(name)) {
       message.error("Type a player name", { at, stays: true });
       return false;
     }
@@ -141,9 +156,11 @@
       >
       <WorkButton icon="star" {message} disabled={!canChange} onclick={changeTyped("op")}>Operator</WorkButton
       >
-      <WorkButton class="danger" icon="ban" {message} disabled={!canChange} onclick={changeTyped("ban")}
-        >Ban</WorkButton
-      >
+      {#if !bedrock}
+        <WorkButton class="danger" icon="ban" {message} disabled={!canChange} onclick={changeTyped("ban")}
+          >Ban</WorkButton
+        >
+      {/if}
     </form>
   {/if}
   <div class="under"><MessageLine message={message.for("")} /></div>

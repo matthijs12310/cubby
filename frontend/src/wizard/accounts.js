@@ -8,7 +8,8 @@ import { ask } from "../lib/bubble.svelte.js";
 const FINISHED = ["off", "ready", "bad_key"];
 const HAS_KEY = ["pending", "ready", "problem", "bad_key"];
 
-export const isPlayitFinished = (form) => FINISHED.includes(form.playit.step);
+export const isPlayitFinished = ({ playit }) =>
+  FINISHED.includes(playit.step) && playit.bedrock_step !== "pending";
 
 /** `action` is "connect", "check", "cancel" or "disconnect". */
 async function askPlayit(form, action) {
@@ -19,6 +20,7 @@ async function askPlayit(form, action) {
     ...form.draft,
     playit_secret_set: HAS_KEY.includes(answer.step),
     playit_address: answer.address || "",
+    ...(answer.bedrock_step && { playit_bedrock_address: answer.bedrock_address || "" }),
   };
 }
 
@@ -39,6 +41,19 @@ export async function connectPlayit(form) {
     tab.opener = null;
     tab.location = form.playit.url;
   } else tab?.close();
+}
+
+/** The switch "Bedrock players too": they get an address of their own. */
+export async function switchBedrock(form, isOn) {
+  form.bedrock = isOn;
+  form.playit = { ...form.playit, bedrock_step: isOn ? "pending" : "off", bedrock_problem: "" };
+  try {
+    const { server } = await api("PATCH", `/api/mc/servers/${form.draft.id}`, { bedrock: isOn });
+    form.draft = { ...form.draft, bedrock: server.bedrock };
+    await askPlayit(form, isOn ? "connect" : "check");
+  } catch (error) {
+    form.showError("footer", error.message);
+  }
 }
 
 export async function disconnectPlayit(form, button) {

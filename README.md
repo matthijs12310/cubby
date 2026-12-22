@@ -60,11 +60,11 @@ The friends page of each server can have its own colors, background picture and 
 
 Short guides for every part: press **?** in Cubby, or read [web/guides.md](web/guides.md).
 
-Press **New** and pick **Minecraft**. It asks for the kind of server, the Minecraft version, the size, the world (new or a `.zip`), the join address, who can start it and a name. Each server runs in its own Modal container. The kinds: Paper, Purpur and Folia (plugins), Fabric and NeoForge (mods), Vanilla, and [Pumpkin](https://pumpkinmc.org) (experimental: starts in a second, but it is not complete and has no Paper plugins).
+Press **New** and pick **Minecraft**. It asks for the kind of server, the Minecraft version, the size, the world (new or a `.zip`), the join address, who can start it and a name. Each server runs in its own Modal container. The kinds: Paper, Purpur and Folia (plugins), Fabric and NeoForge (mods), Vanilla, [Pumpkin](https://pumpkinmc.org) (experimental: starts in a second, but it is not complete and has no Paper plugins), and Bedrock (Microsoft's own server, for phones, consoles and Windows).
 
 - **Many servers**, each with its own world, version, RAM (2–32 GB), CPU, and `server.properties` settings (MOTD, difficulty, game mode, PvP, whitelist, seed, …).
 - **Join address**, best first:
-  1. **[playit.gg](https://playit.gg):** a fixed address with the best ping. Needs a free account: make one and approve Cubby when you set up the server. You can change the address later in the server settings.
+  1. **[playit.gg](https://playit.gg):** a fixed address with the best ping. Needs a free account: make one and approve Cubby when you set up the server. You can change the address later in the server settings. The switch **Bedrock players too** (Paper, Purpur, Folia from 1.20.5) gives a second address for Bedrock: Cubby loads [Geyser](https://geysermc.org) and Floodgate, so they need no Java account.
   2. **[Minekube Connect](https://connect.minekube.com):** a fixed address without an account, for Paper, Purpur, Folia, Fabric and Pumpkin. It has a public server list, so keep the whitelist on for a private server. Players who are not on it get no message and end up in the Minekube lobby. The in-game player list shows an ad for Minekube.
   3. **Modal tunnel:** nothing to set up, but a new `host:port` on every start and a higher ping.
 - **Live console** with a command box (`op`, `whitelist add`, `say`, …) and the player list.
@@ -82,7 +82,7 @@ Press **New** and pick **Minecraft**. It asks for the kind of server, the Minecr
 - **Cost:** a 3 GB server in the EU is about $0.06/h when quiet and up to $0.15/h when very busy (*Never interrupted*: $0.19–0.44/h). You pay for the reserved CPU (default half a core) plus the extra CPU the server really uses. Nothing while stopped (only Volume storage).
 - "Latest" picks the newest version with a stable build, and never moves a world to an older version.
 
-By starting a server you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA). Bedrock players can join through Minekube. Pure Bedrock servers are not supported (they need UDP, Modal tunnels are TCP only).
+By starting a server you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA). Bedrock players can join a Java server through playit.gg or Minekube. A server only for Bedrock joins through playit.gg: Bedrock needs UDP, and Modal tunnels are TCP only.
 
 ## Terraria servers
 

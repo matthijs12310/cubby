@@ -11,7 +11,7 @@
   import { Message } from "../../lib/message.svelte.js";
   import { fadeIn, openDown } from "../../lib/motion.svelte.js";
   import { changeServer } from "../../lib/servers.svelte.js";
-  import { isTerraria } from "../../lib/minecraft.js";
+  import { isBedrock, isTerraria } from "../../lib/minecraft.js";
   import FriendsPageLook from "./FriendsPageLook.svelte";
   import JoinToStart from "./JoinToStart.svelte";
 
@@ -70,7 +70,7 @@
       <Details title="Look of the page"><FriendsPageLook {server} /></Details>
     </div>
   {/if}
-  {#if !isTerraria(server)}<JoinToStart {server} />{/if}
+  {#if !isTerraria(server) && !isBedrock(server)}<JoinToStart {server} />{/if}
 </div>
 
 <style>

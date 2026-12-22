@@ -422,9 +422,10 @@
           show(
             "on",
             "Running",
-            (s.address
-              ? `<div class="row address"><code class="mono grow" id="address">${esc(s.address)}</code><button type="button" class="btn primary" data-act="copy">${COPY}<span class="rolling"><span>Copy</span><span>Copied</span></span></button></div>`
-              : "") +
+            (s.address && s.address !== s.bedrock ? addressRow(s.address) : "") +
+              (s.bedrock
+                ? `<p class="dim small bedrock">Bedrock, port 19132</p>${addressRow(s.bedrock)}`
+                : "") +
               (pals ? `<div class="player-list">${pals}<span class="more" hidden></span></div>` : "") +
               mods(s.mods) +
               (s.off_in != null ? `<p class="row dim">${MOON}<span id="off"></span></p>` : ""),
@@ -433,6 +434,9 @@
         } else show("bad", "Problem", note("", "Ask the owner of the server to look at it"));
         return state;
       }
+
+      const addressRow = (text) =>
+        `<div class="row address"><code class="mono grow">${esc(text)}</code><button type="button" class="btn primary" data-act="copy">${COPY}<span class="rolling"><span>Copy</span><span>Copied</span></span></button></div>`;
 
       async function call(method) {
         clearTimeout(timer);
@@ -466,11 +470,12 @@
           if (last) render({ ...last, status: "wait", step: "Starting", progress: 0, stopping: false });
           return call("POST");
         }
+        const text = btn.parentElement.querySelector("code");
         try {
-          await navigator.clipboard.writeText($("address").textContent);
+          await navigator.clipboard.writeText(text.textContent);
           btn.classList.add("done");
         } catch (e) {
-          getSelection().selectAllChildren($("address"));
+          getSelection().selectAllChildren(text);
         }
         setTimeout(() => btn.classList.remove("done"), 1400);
       });

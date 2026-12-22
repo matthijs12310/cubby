@@ -4,7 +4,7 @@ import { ask } from "../lib/bubble.svelte.js";
 import { findServer } from "../lib/data.svelte.js";
 import { loadDesktops } from "../lib/desktops.svelte.js";
 import { listedServers } from "../lib/listed-servers.svelte.js";
-import { gameOf, kindOf } from "../lib/minecraft.js";
+import { gameOf, isBedrock, kindOf, sizesOf } from "../lib/minecraft.js";
 import { lessMotion } from "../lib/motion.svelte.js";
 import { linkTo, open } from "../lib/page.svelte.js";
 import {
@@ -143,6 +143,7 @@ class Wizard {
     const { form } = this;
     clearTimeout(this.#nextStepTimer);
     if (form.isForSettings) return form.goTo("address", -1);
+    if (form.isBedrock && form.step === "playit" && form.before) return this.#backToSummary(-1);
     if (form.isDesktop && form.steps.indexOf(form.step) === 1 && !form.before) return this.#backToService();
     if (!form.before) return form.goTo(form.steps[form.steps.indexOf(form.step) - 1], -1);
 
@@ -181,7 +182,8 @@ class Wizard {
     const { form } = this;
     clearTimeout(this.#nextStepTimer);
     if (form.isDesktop) return form.goTo("summary", 1);
-    if (!form.address || (form.address === "playit" && !form.isPlayitConnected)) form.address = "modal";
+    if (!form.isBedrock && (!form.address || (form.address === "playit" && !form.isPlayitConnected)))
+      form.address = "modal";
     if (form.starter === "railway" && !form.isRailwayConnected) form.starter = "link";
     form.save();
     form.goTo("summary", 1);
@@ -194,6 +196,11 @@ class Wizard {
     const { form } = this;
     if (choice === "kind" && form.kind !== value) form.version = "latest"; // the other kind may not have that one
     form[choice] = value;
+    if (choice === "kind") {
+      if (isBedrock(form)) form.address = "playit";
+      if (isBedrock(form) && form.starter === "railway") form.starter = "link";
+      if (!sizesOf(form).some(({ id }) => id === form.size)) form.size = "large";
+    }
     if (choice === "kind" && kindOf(form).isAlone) {
       form.world = "new";
       form.worldFile = null;

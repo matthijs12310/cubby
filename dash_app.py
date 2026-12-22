@@ -11,7 +11,11 @@ from pathlib import Path
 import modal
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.16.0"  # shown under the name in the dashboard; keep pyproject.toml the same
+# How Modal builds the machines. Without this it depends on the age of your account, and an older Modal program
+# refuses the newest one. So: the newest one that this program knows.
+NEW_BUILDER = Path(modal.__file__).parent / "builder" / "2026.10.txt"
+os.environ.setdefault("MODAL_IMAGE_BUILDER_VERSION", "2026.10" if NEW_BUILDER.exists() else "2025.06")
+VERSION = "0.17.0"  # shown under the name in the dashboard; keep pyproject.toml the same
 
 
 def _setting(name: str, default: str) -> str:
@@ -113,7 +117,10 @@ dash_image = base_image.dockerfile_commands(
 # No local files here, so the dashboard can start sandboxes from the image built at deploy time.
 JAVA = "https://api.adoptium.net/v3/binary/latest/{}/ga/linux/x64/jre/hotspot/normal/eclipse"
 mc_image = base_image.dockerfile_commands(
-    _at_the_same_time(*[
+    _at_the_same_time(
+        # Microsoft's Bedrock server needs this one.
+        "apt-get -qq update && apt-get -qq install -y --no-install-recommends libcurl4t64 > /dev/null && rm -rf /var/lib/apt/lists/*",
+        *[
         f"{_unpack(JAVA.format(version), f'/opt/java/{version}')} && /opt/java/{version}/bin/java -version"
         for version in (8, 11, 17, 21, 25)
     ]),

@@ -46,7 +46,41 @@
 2. Change **Join address**.
 3. Restart the server.
 
-> Friends on Bedrock (phone, console) can join through Minekube.
+## Java and Bedrock together
+<!-- settings phone -->
+For friends on phones and on Windows, with plugins and the best ping. Works on Paper, Purpur and Folia from 1.20.5.
+
+1. Open the server, then **Settings**, then **Join address**.
+2. Pick **playit.gg** and connect it. The account is free.
+3. Turn on **Bedrock players too**. You get a second address.
+4. Restart the server.
+5. On Bedrock: **Servers**, then **Add server**. Type that address, with port `19132`.
+
+> There is nothing to install or set up: Cubby loads Geyser and Floodgate for you. Your friends do not need a Java account.
+
+Their names start with a dot, like `.Steve`. Whitelist on? They show up under **Players**, **Wants to join**.
+
+After a big Minecraft update, Geyser can need some days before Bedrock players can join again.
+
+## Java and Bedrock, no account
+<!-- settings link -->
+1. Open the server, then **Settings**, then **Join address**.
+2. Pick **Minekube** and a name.
+3. Restart the server.
+4. Java and Bedrock players use the same address. On Bedrock the port is `19132`.
+
+> It is slower than playit.gg, and strangers can find your server. Keep the whitelist on.
+
+## A server only for Bedrock
+<!-- home phone -->
+Microsoft's own server: it feels the most like Bedrock, but Java players cannot join, and there are no plugins.
+
+1. Press **New**, then **Minecraft**, then **Bedrock**.
+2. Connect playit.gg. The account is free, and it is the only way in.
+3. Press **Create**, then **Start**.
+4. In Minecraft: **Servers**, then **Add server**. Type the address, with port `19132`.
+
+> A console has no place to type an address. It needs a helper app on a phone.
 
 ## The friends page
 <!-- settings users -->

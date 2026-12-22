@@ -7,6 +7,7 @@
   import Setting from "../../components/Setting.svelte";
   import Switch from "../../components/Switch.svelte";
   import TextField from "../../components/TextField.svelte";
+  import { isBedrock } from "../../lib/minecraft.js";
   import { Message } from "../../lib/message.svelte.js";
   import { setWhitelist } from "../../lib/players.svelte.js";
   import { isRunning } from "../../lib/servers.svelte.js";
@@ -19,6 +20,8 @@
   const DIFFICULTIES = named(["Peaceful", "Easy", "Normal", "Hard"]);
   const MODES = named(["Survival", "Creative", "Adventure", "Spectator"]);
 
+  const isJava = $derived(!isBedrock(server));
+  const modes = $derived(isJava ? MODES : MODES.filter(([id]) => id !== "spectator"));
   const rules = $derived(server.props ?? {});
   const message = new Message();
 
@@ -47,7 +50,7 @@
     <Select value={rules.difficulty} options={DIFFICULTIES} onpick={change("difficulty")} />
   </Setting>
   <Setting icon="cube" name="Game mode">
-    <Select value={rules.gamemode} options={MODES} onpick={change("gamemode")} />
+    <Select value={rules.gamemode} options={modes} onpick={change("gamemode")} />
   </Setting>
   <Setting icon="users" name="Max players">
     <TextField
@@ -59,7 +62,7 @@
       onchange={type("max-players")}
     />
   </Setting>
-  <Setting icon="bolt" name="PvP">{@render onOff("pvp")}</Setting>
+  {#if isJava}<Setting icon="bolt" name="PvP">{@render onOff("pvp")}</Setting>{/if}
   <Setting icon="lock" name="Whitelist"
     ><Switch isOn={!!rules["white-list"]} onchange={switchWhitelist} /></Setting
   >
@@ -83,10 +86,12 @@
         onchange={type("level-seed")}
       />
     </Setting>
-    <Setting icon="shield" name="Mojang login check" title="Off lets players in without a bought game">
-      {@render onOff("online-mode")}
-    </Setting>
-    <Setting icon="moon" name="Hardcore">{@render onOff("hardcore")}</Setting>
-    <Setting icon="send" name="Allow flight">{@render onOff("allow-flight")}</Setting>
+    {#if isJava}
+      <Setting icon="shield" name="Mojang login check" title="Off lets players in without a bought game">
+        {@render onOff("online-mode")}
+      </Setting>
+      <Setting icon="moon" name="Hardcore">{@render onOff("hardcore")}</Setting>
+      <Setting icon="send" name="Allow flight">{@render onOff("allow-flight")}</Setting>
+    {/if}
   </Details>
 </div>

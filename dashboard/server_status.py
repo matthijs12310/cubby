@@ -3,6 +3,7 @@
 import time
 
 from servers import software
+from servers.mc_host import bedrock_address
 
 from .server_settings import FOR_A_NEW_WORLD, default_properties, kind_of, with_defaults
 
@@ -67,6 +68,8 @@ class ServerStatus:
             loaded = status["minekube"]
             is_right = loaded and loaded == config.get("minekube_name")
             status["join"]["minekube"] = f"{loaded}.play.minekube.net" if is_right else None
+        if status.get("bedrock") and status["bedrock"] == bedrock_address(config):
+            status["join"]["bedrock"] = status["bedrock"].split(":")[0]
         status["stale"] = needs_restart(run, config, status)
         if status.get("address_problem"):
             status["join"]["minekube"] = None
@@ -111,7 +114,7 @@ def _moved(run: dict) -> dict | None:
 def join_addresses(run: dict, config: dict) -> dict:
     """The addresses that work now. playit and Minekube only work if they were on at the start of this run."""
     started_with = run.get("cfg") or {}
-    join = {"modal": None, "playit": None, "minekube": None}
+    join = {"modal": None, "playit": None, "minekube": None, "bedrock": None}
     if run.get("join_host"):
         join["modal"] = f"{run['join_host']}:{run['join_port']}"
     if started_with.get("address") == "playit" and started_with.get("playit_secret") == config.get("playit_secret"):
@@ -133,15 +136,18 @@ def needs_restart(run: dict, config: dict, status: dict) -> str:
 
     if kind_of(started_with) != kind_of(config) or changed("ram_mb", "cpu", "cpu_min", "mode", "max_hours"):
         return "all"
+    bedrock_changed = bedrock_address(started_with) != bedrock_address(config)
     minecraft_changed = (
         changed("version", "idle_min")
+        or bedrock_changed
         or _game_settings(started_with) != _game_settings(config)
         or bool(started_with.get("gate_token")) != bool(config.get("gate_token"))
         or (config.get("address") == "minekube" and not status["join"]["minekube"])
     )
     if not minecraft_changed:
         return ""
-    return "minecraft" if "minekube" in status else "all"  # older supervisors can only stop and start
+    # Older supervisors can only stop and start. With Bedrock that is quicker, see ServerPower.restart().
+    return "minecraft" if status.get("bedrock") == "" else "all"
 
 
 def _game_settings(config: dict) -> dict:

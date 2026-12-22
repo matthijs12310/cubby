@@ -1,15 +1,18 @@
 <!-- The address where players join. A press opens the same choices as for a new server. -->
 <script>
+  import CopyButton from "../../components/CopyButton.svelte";
   import FadingText from "../../components/FadingText.svelte";
   import Fill from "../../components/Fill.svelte";
   import Icon from "../../components/Icon.svelte";
-  import { ADDRESSES, MINEKUBE_ENDING } from "../../lib/minecraft.js";
+  import { ADDRESSES, bedrockAddress, isBedrock, MINEKUBE_ENDING } from "../../lib/minecraft.js";
   import { wizard } from "../../wizard/wizard.svelte.js";
   import { playitProgress } from "../playit-progress.js";
 
   let { server } = $props();
 
-  const kind = $derived(ADDRESSES.find(({ id }) => id === (server.address || "modal")));
+  const kind = $derived(
+    ADDRESSES.find(({ id }) => id === (isBedrock(server) ? "playit" : server.address || "modal")),
+  );
   const connecting = $derived(playitProgress(server));
   const address = $derived(
     {
@@ -18,6 +21,7 @@
       modal: "New address each start",
     }[kind.id],
   );
+  const bedrock = $derived(isBedrock(server) ? "" : bedrockAddress(server));
   const isAddress = $derived(!connecting && kind.id !== "modal");
 </script>
 
@@ -32,6 +36,11 @@
     </span>
     <i class="arrow"></i>
   </button>
+  {#if bedrock}
+    <div class="row for-bedrock" title="For Bedrock players. Port 19132">
+      <Icon name="phone" /><span class="grow"><CopyButton text={bedrock} /></span>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -56,6 +65,10 @@
   }
   .address:active {
     transform: scale(0.98);
+  }
+  .for-bedrock {
+    gap: 13px;
+    padding-left: 13px;
   }
   .address > :global(*) {
     position: relative;

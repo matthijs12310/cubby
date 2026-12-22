@@ -57,12 +57,18 @@
   const Step = $derived((form.isDesktop ? DESKTOP_STEPS : STEPS)[form.step]);
   const stepNumber = $derived(form.steps.indexOf(form.step));
   const canGoBack = $derived.by(() => {
-    if (form.isForSettings) return form.step !== "address";
+    if (form.isForSettings) return form.step !== "address" && !form.isBedrock;
     return !!form.before || stepNumber > (form.draft ? 1 : 0); // a draft is a server already
   });
 
   // What changes the height of a step while you are in it.
-  const height = $derived([form.isDesktop || versionsOf(form.kind), form.playit, form.draft, form.worldFile]);
+  const height = $derived([
+    form.isDesktop || versionsOf(form.kind),
+    form.playit,
+    form.draft,
+    form.worldFile,
+    form.bedrock,
+  ]);
 
   const isWaitingForPlayit = $derived(
     wizard.isOpen &&

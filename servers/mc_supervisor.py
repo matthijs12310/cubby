@@ -6,6 +6,7 @@
 - Stops itself after MC_IDLE_MIN minutes with no players, then commits the Volume.
 - SIGUSR1 = Modal interrupts this machine: warns players, saves and stops within ~20 s.
 - Optional playit.gg agent (PLAYIT_SECRET) for a fixed join address.
+- MC_BEDROCK: the playit.gg address for Bedrock players (bedrock.py).
 - MC_ADDRESS=minekube: a fixed address without an account, with the Minekube Connect plugin or its proxy (minekube_gate.py).
 
 - Started with MC_MAKE=1 it runs no server, but makes the "fast start" files of one version (see fast_command).
@@ -33,6 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from uuid import UUID as uuid_of
 
+import bedrock
 import minekube_gate
 import pumpkin
 import software
@@ -51,6 +53,8 @@ KIND = os.environ.get("MC_KIND", "paper")
 VERSION = os.environ.get("MC_VERSION", "latest")
 IS_PUMPKIN = KIND == "pumpkin"
 IS_TERRARIA = KIND in software.TERRARIA_KINDS
+IS_BEDROCK = KIND == "bedrock"  # Microsoft's own server
+IS_JAVA = not IS_TERRARIA and not IS_BEDROCK  # knows the commands of Minecraft Java
 GAME = software.game_of(KIND)
 STOP, SAVE = ("exit", "save") if IS_TERRARIA else ("stop", "save-all flush")  # commands of the server
 RAM_MB = int(os.environ.get("MC_RAM_MB", "2048"))
@@ -62,6 +66,7 @@ ALLOW = [n for n in os.environ.get("MC_ALLOW", "").split(",") if n]  # goes on t
 PLAYIT_SECRET = os.environ.get("PLAYIT_SECRET", "").strip()
 DEADLINE = float(os.environ.get("MC_DEADLINE", "0") or 0)  # end of "max run time" (epoch), 0 = none
 ADDRESS = os.environ.get("MC_ADDRESS", "modal")
+BEDROCK = os.environ.get("MC_BEDROCK", "")  # where Bedrock players join
 MODS = [mod for mod in os.environ.get("MC_MODS", "").split(",") if mod]  # only for tModLoader
 WAS = os.environ.get("MC_WAS", "")  # the kind it was, when it was changed in the settings
 RESUMED = os.environ.get("MC_RESUMED", "")  # "saved"/"unsaved" when Modal started this server again
@@ -99,6 +104,7 @@ state = {
     "address_problem": None,
     "fast_need": None,  # the dashboard makes the fast start files for this one: {"kind", "version", "key"}
     "minekube": "",  # the Minekube name that is loaded now
+    "bedrock": "",  # the address for Bedrock players that is loaded now
     "playit_step": "",  # "start" or "test", while playit is being connected to a running server
     "cpu_used": None,  # cores
     "mem_used": None,  # MB that Java really uses (it takes all of its memory at the start)
@@ -139,7 +145,8 @@ def http_json(url: str):
 
 def download(url: str, dest: Path, on_part=None) -> None:
     tmp = dest.with_suffix(dest.suffix + ".part")
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    agent = f"Mozilla/5.0 {UA}" if "minecraft.net/" in url else UA  # that site only answers browsers
+    req = urllib.request.Request(url, headers={"User-Agent": agent})
     with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
         total = int(r.headers.get("Content-Length") or 0)
         while part := r.read(1 << 20):
@@ -176,6 +183,8 @@ def pick_java(minimum: int) -> str:
 def write_properties() -> None:
     if IS_TERRARIA:
         return terraria.write_settings(KIND, SRV, PROPS, os.environ.get("MC_NAME", "World"))
+    if IS_BEDROCK:
+        return bedrock.write_settings(SRV, PROPS, BEDROCK)
     if IS_PUMPKIN:
         pumpkin.write_settings(SRV, PROPS)
         return write_icon()
@@ -319,6 +328,36 @@ def plugin_that_works(version: str) -> Path | None:
     bad = MINEKUBE_BAD.read_text().splitlines() if MINEKUBE_BAD.exists() else []
     is_bad = f"{jar.name} {version}" in bad or (limit and software.vtuple(version) >= limit)
     return None if is_bad else jar
+
+
+def full_command(base: list[str], again: bool = False) -> tuple[list[str], dict]:
+    """The command that starts the server with everything Cubby adds to it, and environment variables for it.
+    `again`: it ran before, so it must come back, also when something can't be added."""
+    base = base + refused_plugin()
+    try:
+        command, more = minekube(base)
+    except Exception as e:
+        if not again:
+            raise
+        log(f"[manager] {e}")
+        command, more = base, {}
+        set_state(address_problem="Minekube could not be loaded. Until then, use the address shown here.", minekube="")
+    set_state(bedrock="")
+    if not BEDROCK:
+        return command, more
+    if not IS_BEDROCK:
+        try:
+            set_state(step="Loading Bedrock support")
+            for jar in bedrock.plugins(str(state["version"]), SRV / "plugins", JARS, download, http_json):
+                command = command + add_plugin(jar)
+            more = {**more, **bedrock.geyser_settings(BEDROCK)}
+        except Exception as e:  # Java players can still join
+            log(f"[manager] The server starts without Bedrock support: {e}")
+            set_state(address_problem="Bedrock players can't join now. Restart the server to try again.")
+            return command, more
+    bedrock.wait_for_port(stop_requested.is_set, log)
+    set_state(bedrock=BEDROCK)
+    return command, more
 
 
 def commit_volume() -> None:
@@ -566,6 +605,54 @@ def terraria_reader() -> None:
                 state["last_player_at"] = time.time()
 
 
+bedrock_copy: dict[str, int] = {}  # what a backup may copy now, see bedrock.files_to_copy()
+bedrock_can_copy = threading.Event()
+
+
+def bedrock_reader() -> None:
+    """Like reader(), for the log of Microsoft's server."""
+    global whitelist_is_on, bedrock_copy
+    files_next = False
+    for raw in iter(proc.stdout.readline, b""):
+        line = re.sub("§.", "", ANSI_RE.sub("", raw.decode("utf-8", errors="replace"))).rstrip()
+        if files_next:  # only for Cubby
+            files_next = False
+            bedrock_copy = bedrock.files_to_copy(line)
+            bedrock_can_copy.set()
+            continue
+        files_next = bedrock.COPY_NOW in line
+        if files_next or not line:
+            continue
+        log(line)
+        if bedrock.READY_RE.match(line):
+            ready.set()
+            if not stop_requested.is_set():
+                set_state(status="running", step="Running", ready_at=time.time(), last_player_at=time.time(),
+                          max_players=int(PROPS.get("max-players") or 10))
+        elif m := bedrock.ALLOWLIST_RE.match(line):
+            whitelist_is_on = m[1] == "on"
+        elif m := bedrock.JOIN_RE.match(line) or bedrock.LEFT_RE.match(line):
+            with lock:
+                others = [name for name in state["players"] if name != m[1]]
+                state["players"] = others if m.re is bedrock.LEFT_RE else [*others, m[1]]
+                state["last_player_at"] = time.time()
+            try:
+                bedrock.remember(SRV, m[1], m[2])
+            except OSError as e:
+                log(f"[manager] {e}")
+
+
+def hold_bedrock_world() -> dict[str, int]:
+    """Its world is a database, so for a backup the server tells which part of each file is complete."""
+    send("save hold")
+    for _ in range(20):
+        bedrock_can_copy.clear()
+        send("save query")
+        if bedrock_can_copy.wait(1.5):
+            return bedrock_copy
+    raise RuntimeError("The server does not answer.")
+
+
 def reader() -> None:
     global whitelist_is_on
     assert proc and proc.stdout
@@ -660,7 +747,7 @@ def usage_watch(pid: int) -> None:
             set_state(cpu_used=None)
         if ask_java:
             try:
-                set_state(mem_used=program_mb(pid) if IS_PUMPKIN or IS_TERRARIA else java_heap_mb(pid))
+                set_state(mem_used=program_mb(pid) if IS_PUMPKIN or not IS_JAVA else java_heap_mb(pid))
             except Exception as e:
                 ask_java = False
                 set_state(mem_used=None)
@@ -689,7 +776,7 @@ def idle_watch() -> None:
         if running:
             if IS_TERRARIA:
                 send(player_list.ask())
-            else:
+            elif IS_JAVA:
                 own_list.set()
                 send("list")  # keeps the player list exact
             if players == 0 and IDLE_MIN > 0 and idle_for > IDLE_MIN * 60:
@@ -708,7 +795,7 @@ def request_stop() -> None:
 
 def restart(body: dict) -> bool:
     """Only Minecraft starts again, in the same container: much faster than stop and start. main() starts it."""
-    global PROPS, ADDRESS, VERSION, MODS, IDLE_MIN, ICON, ICON_IS_OWN, whitelist_is_on
+    global BEDROCK, PROPS, ADDRESS, VERSION, MODS, IDLE_MIN, ICON, ICON_IS_OWN, whitelist_is_on
     with lock:
         if stop_requested.is_set() or restarting.is_set() or not ready.is_set() or state["backup"]:
             return False
@@ -726,12 +813,13 @@ def restart(body: dict) -> bool:
     set_state(idle_min=IDLE_MIN)
     start_playit(str(body.get("secret") or ""))
     ADDRESS = str(body.get("address") or "modal")
+    BEDROCK = str(body.get("bedrock") or "")
     os.environ["CONNECT_ENDPOINT"] = str(body.get("name") or "")  # read by the Minekube plugin
     log(f"[manager] Restarting {GAME} with the new settings.")
 
     def work():
         old = proc
-        send(f"{'say' if IS_TERRARIA else 'kick @a'} The server restarts. Join again in a minute.")
+        send(f"{'kick @a' if IS_JAVA else 'say'} The server restarts. Join again in a minute.")
         end = time.time() + 90
         next_try = 0.0
         while old.poll() is None and time.time() < end:
@@ -763,10 +851,12 @@ def interrupt() -> None:
     if ready.is_set():
         where = "the same address" if ADDRESS in ("playit", "minekube") else "the new address from the dashboard"
         if players and not IS_TERRARIA:
-            send('title @a title {"text":"Server is moving","color":"yellow"}')
+            if IS_JAVA:
+                send('title @a title {"text":"Server is moving","color":"yellow"}')
             send(f"say This server moves to another machine. The world is saved. Join again in 1-2 minutes with {where}.")
-        send(SAVE)
-        if players and not IS_TERRARIA:
+        if not IS_BEDROCK:  # that one saves when it stops
+            send(SAVE)
+        if players and IS_JAVA:
             time.sleep(6)  # time to read it
             send(f"kick @a Server is moving to another machine. World saved. Join again in 1-2 minutes with {where}.")
     _stop(limit=14)
@@ -802,8 +892,11 @@ def backup(label: str = "") -> str:
     running = proc is not None and proc.poll() is None and state["status"] == "running"
     set_state(backup=1, backup_error=None)
     try:
-        if running:
-            if not IS_TERRARIA:
+        complete = {}  # only for Bedrock: file -> how much of it is good
+        if running and IS_BEDROCK:
+            complete = {SRV / "world" / name: size for name, size in hold_bedrock_world().items()}
+        elif running:
+            if IS_JAVA:
                 send("save-off")
             send(SAVE)
             time.sleep(4)
@@ -813,10 +906,15 @@ def backup(label: str = "") -> str:
         tmp = bdir / (name + ".part")
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
             files = [f for d in WORLD_DIRS for f in (SRV / d).rglob("*") if own_user.is_real(f) and f.name != "session.lock"]
+            if complete:
+                files = [f for f in files if f in complete or f.parent.name != "db"]
             total = sum(f.stat().st_size for f in files) or 1
             done = 0
             for f in files:
-                z.write(f, f.relative_to(SRV))
+                if f in complete:
+                    z.writestr(str(f.relative_to(SRV)), f.read_bytes()[:complete[f]])
+                else:
+                    z.write(f, f.relative_to(SRV))
                 done += f.stat().st_size
                 set_state(backup=max(1, min(95, int(95 * done / total))))
         tmp.replace(bdir / name)
@@ -827,7 +925,7 @@ def backup(label: str = "") -> str:
         raise
     finally:
         if running and not IS_TERRARIA:
-            send("save-on")
+            send("save-on" if IS_JAVA else "save resume")
         commit_volume()
         set_state(backup=None)  # last: the page looks for the new file now
 
@@ -840,16 +938,16 @@ PLAYER_CMDS = {
 }
 
 
-whitelist_is_on = bool(PROPS.get("white-list"))  # only for Pumpkin. The others write it in server.properties
+whitelist_is_on = bool(PROPS.get("white-list"))  # only for Pumpkin and Bedrock. The others write it in server.properties
 
 
 def players_mark() -> str:
     """Another value when someone joins or leaves, or when one of the lists changes."""
     with lock:
         seen = [state["status"], *state["players"], "", *asking(), str(whitelist_is_on)]
-    for name in ("ops.json", "whitelist.json", "banned-players.json", "server.properties", "banlist.txt"):
+    for name in ("ops.json", "whitelist.json", "banned-players.json", "server.properties", "banlist.txt", "allowlist.json", "permissions.json"):
         try:
-            seen.append(str((SRV if name in ("server.properties", "banlist.txt") else LISTS).joinpath(name).stat().st_mtime_ns))
+            seen.append(str((LISTS if name in ("ops.json", "whitelist.json", "banned-players.json") else SRV).joinpath(name).stat().st_mtime_ns))
         except OSError:
             seen.append("")
     return hashlib.sha1("|".join(seen).encode()).hexdigest()[:16]
@@ -859,6 +957,8 @@ def player_lists() -> dict:
     """Names in Minecraft's own files (the server writes them right after a command)."""
     if IS_TERRARIA:
         return {"ops": [], "whitelist": [], "whitelist_on": False, "banned": terraria.banned(SRV)}
+    if IS_BEDROCK:
+        return {**bedrock.player_lists(SRV), "whitelist_on": whitelist_is_on}
     out = {}
     for key, name in (("ops", "ops.json"), ("whitelist", "whitelist.json"), ("banned", "banned-players.json")):
         try:
@@ -876,6 +976,8 @@ def player_action(action: str, name: str) -> tuple[bool, str]:
     """Runs one command and returns what the server answered."""
     if IS_TERRARIA:
         return terraria_player_action(action, name)
+    if IS_BEDROCK:
+        return bedrock_player_action(action, name)
     if action not in PLAYER_CMDS and action not in ("allow", "refuse"):
         return False, "Unknown action"
     if "{}" in PLAYER_CMDS.get(action, "{}") and not PLAYER_RE.fullmatch(name):
@@ -929,6 +1031,33 @@ def terraria_player_action(action: str, name: str) -> tuple[bool, str]:
         return False, "Unknown action"
     log(f"> {command}")
     return (True, "Done") if send(command) else (False, "The server is not answering")
+
+
+BEDROCK_CMDS = {"kick": 'kick "{}"', "whitelist-add": 'allowlist add "{}"', "whitelist-remove": 'allowlist remove "{}"',
+                "whitelist-on": "allowlist on", "whitelist-off": "allowlist off"}
+
+
+def bedrock_player_action(action: str, name: str) -> tuple[bool, str]:
+    if action not in BEDROCK_CMDS and action not in ("op", "deop"):
+        return False, "Unknown action"
+    if action not in ("whitelist-on", "whitelist-off") and not bedrock.NAME_RE.fullmatch(name):
+        return False, "This is not a valid player name"
+    if not ready.is_set() or stop_requested.is_set():
+        return False, "The server is not ready"
+    with lock:
+        if action == "kick" and name not in state["players"]:
+            return False, "This player is not online"
+    if action in ("op", "deop"):
+        if not bedrock.set_operator(SRV, name, action == "op"):
+            return False, "This player has to join once first"
+        command = "permission reload"
+    else:
+        command = BEDROCK_CMDS[action].format(name)
+    log(f"> {command}")
+    if not send(command):
+        return False, "The server is not answering"
+    time.sleep(0.4)  # it writes the list a moment later
+    return True, "Done"
 
 
 class Api(BaseHTTPRequestHandler):
@@ -1064,7 +1193,7 @@ def test_playit(address: str) -> None:
     set_state(playit_step="test")
     end = time.time() + 60
     while time.time() < end and PLAYIT_SECRET and not stop_requested.is_set():
-        if answers(*srv_target(address)):
+        if bedrock.answers(address) if IS_BEDROCK else answers(*srv_target(address)):
             log(f"[manager] {address} works.")
             break
         time.sleep(1)
@@ -1097,7 +1226,7 @@ def _start_playit() -> None:
     global playit_proc
     try:
         BIN.mkdir(parents=True, exist_ok=True)
-        exe = BIN / "playit"
+        exe = BIN / "playit-2"  # the same as AGENT_FILE in playit.py
         if not exe.exists():
             log("[manager] Downloading playit.gg agent...")
             download("https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-linux-amd64", exe)
@@ -1381,6 +1510,12 @@ def server_command() -> list[str]:
         (SRV / ".mcg_version").write_text(version)
         log(f"[manager] Starting {name} {build}" + ("" if build == version else f" for Terraria {version}"))
         return terraria.command(KIND, program, SRV)
+    if IS_BEDROCK:
+        set_state(step="Unpacking", progress=0.45)
+        program = bedrock.prepare(jar, SRV, user.give)
+        (SRV / ".mcg_version").write_text(version)
+        log(f"[manager] Starting Minecraft Bedrock {version}")
+        return bedrock.command(program)
     if IS_PUMPKIN:
         check_download(jar, found["checksums"])
         (SRV / ".mcg_version").write_text(version)
@@ -1451,6 +1586,10 @@ def wait_for_end() -> int:
     return code
 
 
+def read_log() -> None:
+    (terraria_reader if IS_TERRARIA else bedrock_reader if IS_BEDROCK else reader)()
+
+
 def main() -> int:
     global proc
     server = ThreadingHTTPServer(("0.0.0.0", 8080), Api)
@@ -1474,7 +1613,7 @@ def main() -> int:
             set_state(status="stopped", step="Stopped")
             time.sleep(3)  # last state read
             return 0
-        cmd, more = minekube(base + refused_plugin())
+        cmd, more = full_command(base)
         if not stop_requested.is_set():
             set_state(status="starting", step=f"Starting {GAME}", progress=0.5)
         proc = start_game(cmd, more)
@@ -1487,7 +1626,7 @@ def main() -> int:
         return 1
 
     start_playit()
-    threading.Thread(target=terraria_reader if IS_TERRARIA else reader, daemon=True).start()
+    threading.Thread(target=read_log, daemon=True).start()
     threading.Thread(target=idle_watch, daemon=True).start()
     threading.Thread(target=usage_watch, args=(proc.pid,), daemon=True).start()
     rc = wait_for_end()
@@ -1510,12 +1649,7 @@ def main() -> int:
                 log(f"[manager] {e}")
                 set_state(address_problem=str(e)[:300])
             write_properties()
-            try:
-                cmd, more = minekube(base + refused_plugin())
-            except Exception as e:  # the server must come back, also without Minekube
-                log(f"[manager] {e}")
-                cmd, more = base + refused_plugin(), {}
-                set_state(address_problem="Minekube could not be loaded. Until then, use the address shown here.", minekube="")
+            cmd, more = full_command(base, again=True)
             set_state(step=f"Starting {GAME}", progress=0.5)
             proc = start_game(cmd, more)
         except Exception as e:
@@ -1524,7 +1658,7 @@ def main() -> int:
         restarting.clear()
         if stop_requested.is_set():
             threading.Thread(target=_stop, daemon=True).start()
-        threading.Thread(target=terraria_reader if IS_TERRARIA else reader, daemon=True).start()
+        threading.Thread(target=read_log, daemon=True).start()
         threading.Thread(target=usage_watch, args=(proc.pid,), daemon=True).start()
         rc = wait_for_end()
         if tried and ready.is_set():  # so it was the fast start, and not a plugin or the world

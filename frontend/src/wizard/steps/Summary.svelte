@@ -55,14 +55,15 @@
   const rows = $derived(
     [
       { step: "kind", icon: kind.icon, label: "Kind", value: kind.name, experimental: kind.experimental },
-      !form.isTerraria && {
-        step: "version",
-        icon: "clock",
-        label: "Version",
-        value: isLatest ? "Latest" : form.version,
-        note: isLatest ? versionsOf(form.kind)?.latest : "",
-        experimental: isExperimental(form.kind, form.version),
-      },
+      !form.isTerraria &&
+        !form.isBedrock && {
+          step: "version",
+          icon: "clock",
+          label: "Version",
+          value: isLatest ? "Latest" : form.version,
+          note: isLatest ? versionsOf(form.kind)?.latest : "",
+          experimental: isExperimental(form.kind, form.version),
+        },
       {
         step: "size",
         icon: "users",
@@ -70,9 +71,9 @@
         value: sizesOf(form).find((size) => size.id === form.size).name,
         note: form.size === "huge" ? `${form.memoryGB} GB, ${form.cpu} CPU` : "",
       },
-      ...worldRows,
+      ...(form.isBedrock ? [] : worldRows),
       {
-        step: "address",
+        step: form.isBedrock ? "playit" : "address",
         icon: "link",
         label: "Friends join at",
         value: form.joinAddress,

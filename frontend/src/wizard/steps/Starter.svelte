@@ -5,7 +5,9 @@
   import Title from "./Title.svelte";
 
   let { form } = $props();
-  const starters = $derived(STARTERS.filter(({ id }) => id !== "railway" || !form.isTerraria));
+  const starters = $derived(
+    STARTERS.filter(({ id }) => id !== "railway" || !(form.isTerraria || form.isBedrock)),
+  );
 </script>
 
 <Title text="Can friends start the server?" />

@@ -144,9 +144,9 @@ export async function followNewPlayit(id) {
   };
   mark(true);
   for (const end = Date.now() + 120_000; Date.now() < end;) {
-    const { step } = await api("POST", `/api/mc/servers/${id}/playit/check`).catch(() => ({}));
+    const { step, bedrock_step } = await api("POST", `/api/mc/servers/${id}/playit/check`).catch(() => ({}));
     await loadServers();
-    if (["ready", "off", "bad_key"].includes(step)) break;
+    if (["ready", "off", "bad_key"].includes(step) && bedrock_step !== "pending") break;
     await wait(2500);
   }
   // From here on the server itself tells how far it is.

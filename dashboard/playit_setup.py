@@ -7,7 +7,8 @@ The page asks check() again and again until it is done. The calls to playit.gg i
 import asyncio
 import time
 
-from servers import playit
+from servers import bedrock, playit
+from servers.mc_host import uses_bedrock
 
 from .server_settings import forget_playit, kind_of
 
@@ -42,12 +43,13 @@ class PlayitSetup:
         return {"step": "off"}
 
     async def remove_tunnel(self, config: dict) -> None:
-        """Only the tunnel that Cubby made."""
-        if config.get("playit_secret") and config.get("playit_tunnel"):
-            try:
-                await playit.delete_tunnel(config["playit_secret"], config["playit_tunnel"])
-            except Exception as error:
-                print(f"[mc] playit tunnel not deleted: {error!r}", flush=True)
+        """Only the tunnels that Cubby made."""
+        for name in ("playit_tunnel", "playit_bedrock_tunnel"):
+            if config.get("playit_secret") and config.get(name):
+                try:
+                    await playit.delete_tunnel(config["playit_secret"], config[name])
+                except Exception as error:
+                    print(f"[mc] playit tunnel not deleted: {error!r}", flush=True)
 
     async def check(self, server_id: str, config: dict, try_again: bool = False) -> dict:
         """Goes one step further, and tells which step it is."""
@@ -64,25 +66,57 @@ class PlayitSetup:
         if not key:
             return {"step": "off"}
         try:
-            tunnel = await playit.find_tunnel(key, kind_of(config))
+            tunnel = await playit.find_tunnel(key, playit.tunnel_type(kind_of(config)))
         except playit.PlayitError as error:
             if error.bad_key:
                 return {"step": "bad_key", "problem": "playit.gg does not accept this key any more. Disconnect and connect again."}
             return {"step": "problem", "problem": f"playit.gg answered: {error.code}"}
 
         if not tunnel["id"] and (try_again or not config.get("playit_problem")):
-            problem = await self._make_tunnel(server_id, config, try_again)
+            problem = await self._make_tunnel(server_id, config, try_again, playit.tunnel_type(kind_of(config)))
             if not problem:
                 return PENDING
             config = await self._save(server_id, playit_problem=problem) or config
         if tunnel["address"]:
-            if tunnel["address"] != config.get("playit_address") or config.get("playit_problem"):
-                await self._save(server_id, playit_address=tunnel["address"], playit_problem="")
-            live = await self._tell_running_server(server_id, key, tunnel["address"])
-            return {"step": "ready", "address": tunnel["address"], "problem": tunnel["problem"], "live": live}
+            address = tunnel["address"]
+            if kind_of(config) == "bedrock":
+                if address != config.get("playit_bedrock_address"):
+                    await self._save(server_id, playit_bedrock_address=address)
+                address = bedrock.host_of(address)
+            if address != config.get("playit_address") or config.get("playit_problem"):
+                await self._save(server_id, playit_address=address, playit_problem="")
+            live, for_bedrock = await asyncio.gather(
+                self._tell_running_server(server_id, key, address), self._check_bedrock(server_id, config, try_again))
+            return {"step": "ready", "address": address, "problem": tunnel["problem"], "live": live, **for_bedrock}
         if tunnel["id"]:
             return PENDING
         return {"step": "problem", "problem": config.get("playit_problem") or "No tunnel yet."}
+
+    async def _check_bedrock(self, server_id: str, config: dict, try_again: bool) -> dict:
+        """The second address of a Java server, for Bedrock players. "bedrock_step": off, pending, ready or problem."""
+        if kind_of(config) == "bedrock":
+            return {}
+        key = config["playit_secret"]
+        try:
+            if not uses_bedrock(config):
+                if config.get("playit_bedrock_tunnel"):  # just turned off: your account has only a few free tunnels
+                    await playit.delete_tunnel(key, config["playit_bedrock_tunnel"])
+                    await self._save(server_id, playit_bedrock_tunnel="", playit_bedrock_address="", playit_bedrock_problem="")
+                return {"bedrock_step": "off"}
+            tunnel = await playit.find_tunnel(key, playit.BEDROCK)
+            problem = config.get("playit_bedrock_problem")
+            if not tunnel["id"] and (try_again or not problem):
+                problem = await self._make_tunnel(server_id, config, try_again, playit.BEDROCK, "playit_bedrock")
+                await self._save(server_id, playit_bedrock_problem=problem)
+        except playit.PlayitError as error:
+            return {"bedrock_step": "problem", "bedrock_problem": f"playit.gg answered: {error.code}"}
+        if tunnel["address"]:
+            if tunnel["address"] != config.get("playit_bedrock_address"):
+                await self._save(server_id, playit_bedrock_address=tunnel["address"], playit_bedrock_problem="")
+            return {"bedrock_step": "ready", "bedrock_address": tunnel["address"], "bedrock_problem": tunnel["problem"]}
+        if problem and not tunnel["id"]:
+            return {"bedrock_step": "problem", "bedrock_problem": problem}
+        return {"bedrock_step": "pending"}
 
     # ---- the steps
 
@@ -104,7 +138,8 @@ class PlayitSetup:
         await self.cubby.state.pop(f"mc_claim:{server_id}")
         return "", {"step": "off", "problem": problem}
 
-    async def _make_tunnel(self, server_id: str, config: dict, try_again: bool) -> str:
+    async def _make_tunnel(self, server_id: str, config: dict, try_again: bool, type_: str,
+                           save_as: str = "playit") -> str:
         """Gives the problem, or "" when it is on its way."""
         lock = f"mc_playit_lock:{server_id}"  # one maker at a time: the dashboard can run on several machines
         if not await self.cubby.state.put(lock, time.time(), skip_if_exists=True):
@@ -112,13 +147,13 @@ class PlayitSetup:
                 await self.cubby.state.pop(lock)  # left behind by a machine that stopped
             return ""
         try:
-            tunnel_id = await playit.create_tunnel(config["playit_secret"], config["name"], kind_of(config))
-            await self._save(server_id, playit_tunnel=tunnel_id, playit_problem="")
+            tunnel_id = await playit.create_tunnel(config["playit_secret"], config["name"], type_)
+            await self._save(server_id, **{f"{save_as}_tunnel": tunnel_id, f"{save_as}_problem": ""})
             await self.cubby.state.pop(f"mc_playit_hello:{server_id}")  # the short run can stop
             return ""
         except playit.PlayitError as error:
             if error.code == "AgentVersionTooOld" and await self._say_hello(server_id, try_again):
-                await self._save(server_id, playit_problem="")
+                await self._save(server_id, **{f"{save_as}_problem": ""})
                 return ""
             return playit.CREATE_ERRORS.get(error.code) or f"The tunnel could not be made ({error.code})."
         finally:

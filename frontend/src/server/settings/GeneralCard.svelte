@@ -10,7 +10,7 @@
   import TextField from "../../components/TextField.svelte";
   import { data } from "../../lib/data.svelte.js";
   import { Message } from "../../lib/message.svelte.js";
-  import { isTerraria, KINDS, kindOf } from "../../lib/minecraft.js";
+  import { isBedrock, isTerraria, KINDS, kindOf } from "../../lib/minecraft.js";
   import { changeSettings } from "../../lib/settings.svelte.js";
   import { isExperimental, loadVersions, versionsOf } from "../../lib/versions.svelte.js";
   import { pickIcon } from "../icon.js";
@@ -100,7 +100,7 @@
     />
   </Setting>
   <MessageLine message={kindMessage.current} />
-  {#if !isTerraria(server)}
+  {#if !isTerraria(server) && !isBedrock(server)}
     <Setting icon="clock" name="Version" mark={versionMark}>
       <Select
         value={server.version}

@@ -3,7 +3,11 @@
   import CopyButton from "../../components/CopyButton.svelte";
   import Icon from "../../components/Icon.svelte";
   import Pane from "../../components/Pane.svelte";
-  import { connectPlayit, disconnectPlayit, playitAction } from "../accounts.js";
+  import Setting from "../../components/Setting.svelte";
+  import Spinner from "../../components/Spinner.svelte";
+  import Switch from "../../components/Switch.svelte";
+  import { canAddBedrock } from "../../lib/minecraft.js";
+  import { connectPlayit, disconnectPlayit, playitAction, switchBedrock } from "../accounts.js";
   import Path from "../../components/Path.svelte";
   import Title from "./Title.svelte";
 
@@ -18,6 +22,8 @@
     return "making";
   });
   const position = $derived(["start", "approve", "making", "ready", "problem"].indexOf(stage));
+
+  const bedrockAddress = $derived((form.draft?.playit_bedrock_address || "").split(":")[0]);
 
   const about = $derived.by(() => {
     if (stage === "start") return "It gives your server an address that never changes";
@@ -40,7 +46,7 @@
   <div class="centered">{@render problemText()}</div>
 {/if}
 
-<Pane {position} watch={problem} role="status">
+<Pane {position} watch={[problem, form.playit.bedrock_step, form.bedrock]} role="status">
   {#if stage === "start"}
     <Path
       steps={[
@@ -70,11 +76,33 @@
       {:else if stage === "ready"}
         <span class="tick"><Icon name="check" size={38} /></span>
         <CopyButton text={form.playit.address || form.draft.playit_address} />
+        {#if form.isBedrock}<span class="dim small">Port 19132</span>{/if}
         {@render problemText()}
+        {#if canAddBedrock(form)}
+          <div class="bedrock">
+            <Setting icon="phone" name="Bedrock players too">
+              <Switch isOn={form.bedrock} onchange={(isOn) => switchBedrock(form, isOn)} />
+            </Setting>
+            {#if form.bedrock && form.playit.bedrock_problem}
+              <p class="warn small">{form.playit.bedrock_problem}</p>
+              {#if !bedrockAddress}
+                <button type="button" class="btn compact" onclick={() => switchBedrock(form, true)}
+                  >Try again</button
+                >
+              {/if}
+            {/if}
+            {#if form.bedrock && bedrockAddress}
+              <CopyButton text={bedrockAddress} />
+              <span class="dim small">Port 19132</span>
+            {:else if form.bedrock && form.playit.bedrock_step === "pending"}
+              <Spinner />
+            {/if}
+          </div>
+        {/if}
         {@render disconnectButton()}
       {:else}
         {@render problemText()}
-        {#if step === "problem"}
+        {#if step === "problem" && !form.isBedrock}
           <p class="dim small">
             Or add a {form.isTerraria ? "Terraria" : "Minecraft Java"} tunnel with local port 25565 to this agent
             on playit.gg.
@@ -106,6 +134,15 @@
     gap: 12px;
     padding: 6px 0;
     text-align: center;
+  }
+  .bedrock {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    width: min(320px, 100%);
+  }
+  .bedrock :global(.setting) {
+    width: 100%;
   }
   .stage .row {
     flex-wrap: wrap;

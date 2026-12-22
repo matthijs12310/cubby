@@ -18,8 +18,10 @@ import time
 import zlib
 from pathlib import Path
 
+from . import software
+
 SUPERVISOR = Path(__file__).parent / "mc_supervisor.py"
-HELPERS = ("software", "own_user", "pumpkin", "terraria", "tmodloader", "minekube_gate")
+HELPERS = ("software", "own_user", "pumpkin", "terraria", "tmodloader", "minekube_gate", "bedrock")
 HANDOVER_WAIT_S = 45  # the interrupted copy must be done with the world before a new one opens it
 
 
@@ -38,9 +40,21 @@ def supervisor_packed() -> str:
     return f"import base64, zlib\nexec(compile(zlib.decompress(base64.b64decode('{code}')), 'supervisor', 'exec'))"
 
 
+def uses_bedrock(cfg: dict) -> bool:
+    """Is it a Bedrock server, or a Java server that lets Bedrock players in through playit.gg?"""
+    kind = cfg.get("kind") or "paper"
+    return kind == "bedrock" or bool(cfg.get("bedrock")) and software.can_use_geyser(kind, cfg["version"])
+
+
+def bedrock_address(cfg: dict) -> str:
+    """The address for Bedrock players with its port, like "some-name.tun.ply.gg:29889", or ""."""
+    return (cfg.get("playit_bedrock_address") or "") if cfg.get("address") == "playit" and uses_bedrock(cfg) else ""
+
+
 def build_env(sid: str, run: dict) -> dict:
     """Environment of the supervisor (used for Functions and Sandboxes)."""
     cfg = run["cfg"]
+    bedrock = bedrock_address(cfg)
     env = {
         "MC_ID": sid, "MC_NAME": cfg.get("name") or "World", "MC_TOKEN": run["token"], "MC_KIND": cfg.get("kind") or "paper", "MC_WAS": cfg.get("was") or "",
         "MC_VERSION": cfg["version"], "MC_RAM_MB": str(cfg["ram_mb"]),
@@ -50,8 +64,9 @@ def build_env(sid: str, run: dict) -> dict:
         "MC_ICON_IS_OWN": "1" if str(cfg.get("icon") or "").startswith("own:") else "",
         "MC_ALLOW": ",".join(cfg.get("allow") or []),
         "MC_PROPS": json.dumps({**(cfg.get("props") or {}), "accepts-transfers": bool(cfg.get("gate_token")),
-                                "enforce-secure-profile": cfg.get("address") != "minekube"}),
+                                "enforce-secure-profile": cfg.get("address") != "minekube" and not bedrock}),
         "MC_DEADLINE": str(run["started_at"] + int(cfg["max_hours"]) * 3600),
+        "MC_BEDROCK": bedrock,
         "MC_ADDRESS": cfg.get("address") or "modal",
         "MC_MODS": ",".join(cfg.get("mods") or []),  # tModLoader: numbers on the Steam Workshop
         "PYTHONUNBUFFERED": "1",

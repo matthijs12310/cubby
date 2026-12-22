@@ -16,7 +16,8 @@ from .server_settings import EXTRA_MEMORY_MB, kind_of
 SUPERVISOR_PORT = 8080
 MINECRAFT_PORT = 25565
 # What a running server takes over when only Minecraft restarts.
-RESTART_SETTINGS = ("props", "address", "minekube_name", "playit_secret", "playit_address", "version", "idle_min", "gate_token", "mods")
+RESTART_SETTINGS = ("props", "address", "minekube_name", "playit_secret", "playit_address", "version", "idle_min", "gate_token", "mods",
+                    "bedrock", "playit_bedrock_address")
 
 
 class ServerPower:
@@ -27,6 +28,7 @@ class ServerPower:
     # ---- start
 
     async def start(self, server_id: str) -> dict:
+        await self._wait_for_bedrock_address(server_id)
         async with self.cubby.lock:
             config = await self.cubby.server(server_id)
             if await self.cubby.runs.find_working(server_id):
@@ -35,6 +37,9 @@ class ServerPower:
                 raise ApiError("Finish creating this server first.", 409)
             if config.get("address") == "playit" and not config.get("playit_secret"):
                 raise ApiError("Connect playit.gg in the server settings, or use the Modal address.")
+
+            if kind_of(config) == "bedrock" and not mc_host.bedrock_address(config):
+                raise ApiError("Connect playit.gg in the server settings first. Bedrock players can only join through it.")
 
             await self._add_mods(server_id, config)
             run = {"token": secrets.token_urlsafe(24), "started_at": time.time(), "cfg": config}
@@ -57,6 +62,20 @@ class ServerPower:
                 raise ApiError(f"Could not start the server: {str(error)[:200]}", 502) from error
             await self.cubby.state.put(f"mc_run:{server_id}", run)
         return {"ok": True}
+
+    async def _wait_for_bedrock_address(self, server_id: str) -> None:
+        """playit.gg makes it in some seconds. Without it Bedrock players can only join after a restart."""
+        for _ in range(8):
+            config = (await self.cubby.servers()).get(server_id) or {}
+            if config.get("address") != "playit" or not mc_host.uses_bedrock(config) or config.get("playit_bedrock_address"):
+                return
+            try:
+                answer = await self.cubby.playit.check(server_id, config)
+            except Exception:
+                return
+            if answer["step"] not in ("pending", "ready") or answer.get("bedrock_step") == "problem":
+                return
+            await asyncio.sleep(1.5)
 
     async def _add_mods(self, server_id: str, config: dict) -> None:
         """tModLoader gets its mods when it starts, so it has to know which ones."""
@@ -104,7 +123,8 @@ class ServerPower:
         icon = await self.cubby.pictures.for_minecraft(server_id, config)
         settings = mc_host.build_env(server_id, {**run, "cfg": config, "icon": icon})
         status = await self.cubby.status.of(server_id, config)
-        if status.get("stale") == "all":
+        # Linux keeps the Bedrock port closed for a minute after a stop. Another machine is ready sooner.
+        if status.get("stale") == "all" or status.get("bedrock"):
             return await self._stop_and_start(server_id, run)
 
         answer = await self.cubby.runs.answer_of(run, "POST", "/api/restart", {
@@ -115,6 +135,7 @@ class ServerPower:
             "address": settings["MC_ADDRESS"],
             "name": settings.get("CONNECT_ENDPOINT", ""),
             "secret": settings.get("PLAYIT_SECRET", ""),
+            "bedrock": settings["MC_BEDROCK"],
             "icon": settings["MC_ICON"],
             "icon_is_own": bool(settings["MC_ICON_IS_OWN"]),
         })

@@ -53,6 +53,7 @@ async def what_friends_see(cubby: Cubby, server_id: str, config: dict) -> dict:
         "idle_min": config["idle_min"],
         "off_in": _seconds_until_off(status) if is_on else None,
         "address": (join.get(config["address"]) or join.get("modal")) if is_on else None,
+        "bedrock": join.get("bedrock") if is_on else None,  # the address for Bedrock players
         "players": status.get("players") or [],
         "max_players": status.get("max_players"),
         "mods": await _mods(cubby, server_id, kind_of(config)),

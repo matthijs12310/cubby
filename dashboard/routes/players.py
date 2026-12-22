@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Request
 
-from servers import pumpkin, software
+from servers import bedrock, pumpkin, software
 
 from ..cubby import Cubby
 from ..errors import ApiError
@@ -24,6 +24,17 @@ async def saved_names(cubby: Cubby, server_id: str, file: str) -> list[str]:
         return [str(entry["name"]) for entry in entries if entry.get("name")]
     except Exception:
         return []
+
+
+async def bedrock_lists(cubby: Cubby, server_id: str) -> dict:
+    async def content(file: str, empty):
+        try:
+            return json.loads(await cubby.read_file(f"/servers/{server_id}/{file}"))
+        except Exception:
+            return empty
+
+    return bedrock.lists(*await asyncio.gather(
+        content("allowlist.json", []), content("permissions.json", []), content(bedrock.PLAYERS, {})))
 
 
 async def terraria_banned(cubby: Cubby, server_id: str) -> list[str]:
@@ -60,6 +71,9 @@ def make_router(cubby: Cubby) -> APIRouter:
         if kind_of(config) in software.TERRARIA_KINDS:
             return {"ok": True, "live": False, "online": [], "ops": [], "whitelist": [], "whitelist_on": False,
                     "banned": await terraria_banned(cubby, server_id)}
+        whitelist_on = bool((config.get("props") or {}).get("white-list"))
+        if kind_of(config) == "bedrock":
+            return {"ok": True, "live": False, "online": [], "whitelist_on": whitelist_on, **await bedrock_lists(cubby, server_id)}
         operators, whitelist, banned = await asyncio.gather(
             saved_names(cubby, server_id, "ops.json"),
             saved_names(cubby, server_id, "whitelist.json"),
@@ -67,7 +81,7 @@ def make_router(cubby: Cubby) -> APIRouter:
         )
         return {
             "ok": True, "live": False, "online": [], "ops": operators, "whitelist": whitelist, "banned": banned,
-            "whitelist_on": bool((config.get("props") or {}).get("white-list")),
+            "whitelist_on": whitelist_on,
         }
 
     @router.post("/api/mc/servers/{server_id}/players")

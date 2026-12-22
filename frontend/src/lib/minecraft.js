@@ -26,6 +26,14 @@ export const KINDS = [
     isAlone: true,
   },
   {
+    id: "bedrock",
+    name: "Bedrock",
+    icon: "phone",
+    about: "Only for phones, consoles and Windows",
+    adds: "",
+    isAlone: true,
+  },
+  {
     id: "terraria",
     name: "Terraria",
     icon: "tree",
@@ -56,6 +64,8 @@ export const KINDS = [
 ];
 export const kindOf = (server) => KINDS.find((kind) => kind.id === server?.kind) || KINDS[0];
 export const isTerraria = (server) => !!kindOf(server).isTerraria;
+/** Microsoft's own server. It has only the newest version, and players can only join through playit.gg. */
+export const isBedrock = (server) => server?.kind === "bedrock";
 /** tModLoader has its mods on Steam, and gets the newest ones by itself at each start. */
 export const hasSteamMods = (server) => server?.kind === "tmodloader";
 export const modPage = (server, { slug }) =>
@@ -71,7 +81,7 @@ export const SIZES = [
   { id: "large", name: "Large", players: "10-25", ram_mb: 6144, cpu_min: 1, cpu: 4 },
   { id: "huge", name: "Huge", players: "25-40", ram_mb: 12288, cpu_min: 2, cpu: 8 }, // you choose how big
 ];
-const TERRARIA_SIZES = [
+const LIGHT_SIZES = [
   { id: "small", name: "Small", players: "1-4", ram_mb: 1024, cpu_min: 0.25, cpu: 1 },
   { id: "normal", name: "Normal", players: "4-8", ram_mb: 2048, cpu_min: 0.5, cpu: 2 },
   { id: "large", name: "Large", players: "8-20", ram_mb: 4096, cpu_min: 1, cpu: 4 },
@@ -83,8 +93,9 @@ const MODDED_TERRARIA_SIZES = [
   { id: "large", name: "Large", players: "8-20", ram_mb: 6144, cpu_min: 1, cpu: 4 },
 ];
 export function sizesOf(server) {
+  if (isBedrock(server)) return LIGHT_SIZES;
   if (!isTerraria(server)) return SIZES;
-  return kindOf(server).needsMemory ? MODDED_TERRARIA_SIZES : TERRARIA_SIZES;
+  return kindOf(server).needsMemory ? MODDED_TERRARIA_SIZES : LIGHT_SIZES;
 }
 
 /** For a new Terraria world. */
@@ -154,6 +165,14 @@ export const MINEKUBE_ENDING = ".play.minekube.net";
 
 /** Kind -> the first version that Minekube works on. The same as in servers/software.py. */
 const MINEKUBE_FROM = { paper: "1.17", purpur: "1.17", folia: "1.19.4", fabric: "1.19.4", pumpkin: "26.4" };
+
+/** Java servers that can let Bedrock players in through playit.gg. The same as in servers/software.py. */
+const GEYSER_KINDS = ["paper", "purpur", "folia"];
+export const canAddBedrock = ({ kind = "paper", version = "latest" }) =>
+  GEYSER_KINDS.includes(kind) && (version === "latest" || !isOlder(version, [1, 20, 5]));
+/** What Bedrock players type. "" when they can't join. */
+export const bedrockAddress = (server) =>
+  server?.bedrock && server.address === "playit" ? (server.playit_bedrock_address || "").split(":")[0] : "";
 
 /** Why this server can not use Minekube, or "". */
 export function minekubeProblem(kind, version = "latest") {
