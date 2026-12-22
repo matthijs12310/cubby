@@ -35,6 +35,16 @@ export const KINDS = [
     isTerraria: true,
   },
   {
+    id: "tmodloader",
+    name: "tModLoader",
+    icon: "plug",
+    about: "Mods, like Calamity",
+    adds: "mods",
+    isAlone: true,
+    isTerraria: true,
+    needsMemory: true,
+  },
+  {
     id: "tshock",
     name: "TShock",
     icon: "shield",
@@ -46,6 +56,12 @@ export const KINDS = [
 ];
 export const kindOf = (server) => KINDS.find((kind) => kind.id === server?.kind) || KINDS[0];
 export const isTerraria = (server) => !!kindOf(server).isTerraria;
+/** tModLoader has its mods on Steam, and gets the newest ones by itself at each start. */
+export const hasSteamMods = (server) => server?.kind === "tmodloader";
+export const modPage = (server, { slug }) =>
+  hasSteamMods(server)
+    ? `https://steamcommunity.com/sharedfiles/filedetails/?id=${slug}`
+    : `https://modrinth.com/project/${slug}`;
 export const gameOf = (server) => (isTerraria(server) ? "Terraria" : "Minecraft");
 
 /** `cpu_min` is always paid while the server is on, and it can use up to `cpu`. */
@@ -60,7 +76,16 @@ const TERRARIA_SIZES = [
   { id: "normal", name: "Normal", players: "4-8", ram_mb: 2048, cpu_min: 0.5, cpu: 2 },
   { id: "large", name: "Large", players: "8-20", ram_mb: 4096, cpu_min: 1, cpu: 4 },
 ];
-export const sizesOf = (server) => (isTerraria(server) ? TERRARIA_SIZES : SIZES);
+/** Mods need much more memory: Calamity alone takes 1.5 GB. */
+const MODDED_TERRARIA_SIZES = [
+  { id: "small", name: "Small", players: "1-4", ram_mb: 2048, cpu_min: 0.5, cpu: 2 },
+  { id: "normal", name: "Normal", players: "4-8", ram_mb: 4096, cpu_min: 0.5, cpu: 2 },
+  { id: "large", name: "Large", players: "8-20", ram_mb: 6144, cpu_min: 1, cpu: 4 },
+];
+export function sizesOf(server) {
+  if (!isTerraria(server)) return SIZES;
+  return kindOf(server).needsMemory ? MODDED_TERRARIA_SIZES : TERRARIA_SIZES;
+}
 
 /** For a new Terraria world. */
 export const WORLD_SIZES = [

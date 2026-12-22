@@ -1,4 +1,4 @@
-"""Terraria: the normal server ("terraria"), and TShock ("tshock") for plugins and permissions.
+"""Terraria: the normal server ("terraria"), TShock ("tshock") for plugins and permissions, and tModLoader ("tmodloader") for mods.
 
 They run in the same supervisor as Minecraft (mc_supervisor.py), which uses this file for everything that is different:
 the download, the settings, and the lines in the log. mc_host.supervisor_code() sends it along. Standard library only.
@@ -17,8 +17,9 @@ import software
 
 PORT = 25565  # the port that Modal and playit.gg forward to, the same as for Minecraft
 PROGRAM = Path("/tmp/terraria")  # unpacked on the machine itself
-DOTNET = "https://builds.dotnet.microsoft.com/dotnet/Runtime"  # TShock needs it. The normal server brings its own
-DOTNET_VERSION = "9.0"
+DOTNET = "https://builds.dotnet.microsoft.com/dotnet/Runtime"  # The normal server brings its own
+DOTNET_VERSION = {"tshock": "9.0", "tmodloader": "8.0"}
+PROGRAMS = {"terraria": "TerrariaServer.bin.x86_64", "tshock": "TShock.Server", "tmodloader": "tModLoader.dll"}
 SIZES = {"small": 1, "medium": 2, "large": 3}
 MODES = {"classic": 0, "expert": 1, "master": 2, "journey": 3}
 ENVIRONMENT = {
@@ -34,7 +35,7 @@ def environment(kind: str, server: Path) -> dict:
     """.NET cleans its memory each time it filled this much. On Modal it picks far too little by itself, and a start took
     45 seconds in place of 8. A new world goes twice as fast with even more, but that is too much for a small server
     to keep, so only the start that makes the world gets it."""
-    if kind != "tshock":
+    if kind not in DOTNET_VERSION:
         return {}
     megabytes = 64 if (server / "world" / "world.wld").exists() else 256
     return {**ENVIRONMENT, "DOTNET_GCgen0size": hex(megabytes * 1024 * 1024)}
@@ -43,7 +44,6 @@ def environment(kind: str, server: Path) -> dict:
 def prepare(kind: str, package: Path, saved: Path, download) -> Path:
     """Unpacks the server, and gives its program. `saved` is a folder on the Volume for .NET."""
     folder = PROGRAM / package.stem
-    name = "TShock.Server" if kind == "tshock" else "TerrariaServer.bin.x86_64"
     if not folder.exists():  # there already after a restart on this machine
         unfinished = folder.with_name("unfinished")
         shutil.rmtree(unfinished, ignore_errors=True)
@@ -54,21 +54,21 @@ def prepare(kind: str, package: Path, saved: Path, download) -> Path:
                 tar.extractall(unfinished, filter="data")
             inside.unlink()
         unfinished.rename(folder)
-    if kind == "tshock":
-        _add_dotnet(saved, download)
-    program = next(folder.rglob(name), None)
+    if kind in DOTNET_VERSION:
+        _add_dotnet(DOTNET_VERSION[kind], saved, download)
+    program = next(folder.rglob(PROGRAMS[kind]), None)
     if not program:
         raise RuntimeError(f"The download of {software.KINDS[kind]['name']} is not as expected.")
     program.chmod(0o755)
     return program
 
 
-def _add_dotnet(saved: Path, download) -> None:
+def _add_dotnet(wanted: str, saved: Path, download) -> None:
     if (PROGRAM / "dotnet").exists():
         return
-    known = sorted(saved.glob(f"dotnet-{DOTNET_VERSION}.*.tar.gz"), key=lambda path: software.vtuple(path.name))
+    known = sorted(saved.glob(f"dotnet-{wanted}.*.tar.gz"), key=lambda path: software.vtuple(path.name))
     try:
-        with urllib.request.urlopen(f"{DOTNET}/{DOTNET_VERSION}/latest.version", timeout=20) as answer:
+        with urllib.request.urlopen(f"{DOTNET}/{wanted}/latest.version", timeout=20) as answer:
             version = answer.read().decode().split()[-1]
         package = saved / f"dotnet-{version}.tar.gz"
         if not package.exists():
@@ -82,6 +82,9 @@ def _add_dotnet(saved: Path, download) -> None:
 
 
 def command(kind: str, program: Path, server: Path) -> list[str]:
+    if kind == "tmodloader":  # it only finds its own files when it starts in its own folder
+        return ["env", "-C", str(program.parent), str(PROGRAM / "dotnet" / "dotnet"), str(program), "-server", "-nosteam",
+                "-config", str(server / "serverconfig.txt"), "-modpath", str(server / "mods"), "-tmlsavedirectory", str(server / "tModLoader")]
     start = [str(program), "-config", str(server / "serverconfig.txt")]
     if kind == "tshock":
         (server / "plugins").mkdir(exist_ok=True)
@@ -129,6 +132,7 @@ def _change_json(path: Path, values: dict) -> None:
 PERCENT_RE = re.compile(r"^(?:(\d+(?:\.\d+)?)% - )?.*?\d+(?:\.\d+)?%$")
 WORLD_STEPS = 110  # about so many lines come while a new world is made
 READY = "Server started"
+NOT_LOADED_RE = re.compile(r"^An error occurred while loading (.+)$")  # tModLoader goes on without that mod
 # A chat message starts with "<name>", so nobody can write these lines in the chat.
 JOIN_RE = re.compile(r"^([^<>]{1,20}) has joined\.(?: IP: .*)?$")
 LEFT_RE = re.compile(r"^([^<>]{1,20}) has left\.$")

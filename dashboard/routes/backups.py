@@ -1,5 +1,6 @@
 """Backups of a world, and the lists of backups and plugins of a server."""
 
+import json
 import re
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from ..cubby import Cubby
 from ..errors import ApiError
+from ..server_settings import kind_of
 from .plugins import plugin_folder, remember_plugins
 
 FILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ +()-]{0,120}$")
@@ -30,6 +32,8 @@ def make_router(cubby: Cubby) -> APIRouter:
     async def backups_and_plugins(server_id: str):
         backups = [_file(entry) for entry in await cubby.list_folder(f"/servers/{server_id}/backups")
                    if entry.path.endswith(".zip")]
+        if kind_of(await cubby.server(server_id)) == "tmodloader":
+            return {"ok": True, "backups": sorted(backups, key=lambda backup: backup["mtime"], reverse=True), "plugins": await workshop_mods(server_id)}
         plugins = [_file(entry) for entry in await cubby.list_folder(await plugin_folder(cubby, server_id))
                    if entry.path.endswith(".jar") and not Path(entry.path).name.startswith("cubby-")]  # those are ours
         from_finder = await cubby.read(f"mc_plugins:{server_id}", {}) or {}
@@ -39,6 +43,17 @@ def make_router(cubby: Cubby) -> APIRouter:
         backups.sort(key=lambda backup: backup["mtime"], reverse=True)
         plugins.sort(key=lambda plugin: (plugin["title"] or plugin["name"]).lower())
         return {"ok": True, "backups": backups, "plugins": plugins}
+
+    async def workshop_mods(server_id: str) -> list[dict]:
+        """The mods from Steam, and the .tmod files that you put there yourself."""
+        folder = f"/servers/{server_id}/mods"
+        try:
+            from_steam = {mod["file"] for mod in json.loads(await cubby.read_file(f"{folder}/cubby.json")).values()}
+        except Exception:
+            from_steam = set()  # not started yet
+        mods = [{"name": id_, "size": None, **mod} for id_, mod in (await cubby.read(f"mc_plugins:{server_id}", {}) or {}).items()]
+        own = [_file(entry) for entry in await cubby.list_folder(folder) if entry.path.endswith(".tmod")]
+        return sorted(mods, key=lambda mod: mod["title"].lower()) + [file for file in own if file["name"] not in from_steam]
 
     @router.post("/api/mc/servers/{server_id}/backup")
     async def make_backup(server_id: str):
@@ -101,6 +116,9 @@ def make_router(cubby: Cubby) -> APIRouter:
         """One backup or one plugin."""
         if what not in ("backups", "plugins") or not FILE_NAME.fullmatch(name):
             raise ApiError("Bad file name")
+        if what == "plugins" and name in (await cubby.read(f"mc_plugins:{server_id}", {}) or {}) and name.isdigit():
+            await remember_plugins(cubby, server_id, remove=[name])  # the next start deletes the file
+            return {"ok": True}
         folder = f"/servers/{server_id}/backups" if what == "backups" else await plugin_folder(cubby, server_id)
         try:
             await cubby.volume.remove_file.aio(f"{folder}/{name}")

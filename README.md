@@ -92,6 +92,15 @@ Press **New** and pick **Terraria**. It is the same as a Minecraft server: it st
 - **Your own world:** stop the server, and put the `.wld` file at `world/world.wld` in **Files**.
 - **Cost:** a small server is about $0.03/h when quiet.
 
+### Mods (tModLoader)
+
+Pick **tModLoader** as the kind, and search for mods in the **Mods** tab. They come from the Steam Workshop, and you need no Steam account for that. The mods that a mod needs come with it.
+
+- At each start the server gets the newest version of each mod, because Steam gives your friends the newest too.
+- Friends need [tModLoader](https://store.steampowered.com/app/1281930/tModLoader/) (free, for who has Terraria). It gets the mods from the server when they join. The friends page shows a list with links, because big mods come faster from Steam.
+- Mods need memory: Calamity alone takes 1.5 GB. Take **Normal** for big mods.
+- Your own `.tmod` file works too: upload it in the same tab.
+
 ## Files
 
 Sidebar → **Files**: everything on your Volume. Open folders, download, upload (also by dropping files on the list) and delete. The files of a running server can't be changed: stop it first. Each server also has a **Files** tab with only its own files.

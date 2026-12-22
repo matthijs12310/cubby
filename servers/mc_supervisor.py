@@ -37,6 +37,7 @@ import minekube_gate
 import pumpkin
 import software
 import terraria
+import tmodloader
 
 DATA = Path(os.environ.get("MC_DATA", "/data"))
 SID = os.environ["MC_ID"]
@@ -60,6 +61,7 @@ ALLOW = [n for n in os.environ.get("MC_ALLOW", "").split(",") if n]  # goes on t
 PLAYIT_SECRET = os.environ.get("PLAYIT_SECRET", "").strip()
 DEADLINE = float(os.environ.get("MC_DEADLINE", "0") or 0)  # end of "max run time" (epoch), 0 = none
 ADDRESS = os.environ.get("MC_ADDRESS", "modal")
+MODS = [mod for mod in os.environ.get("MC_MODS", "").split(",") if mod]  # only for tModLoader
 WAS = os.environ.get("MC_WAS", "")  # the kind it was, when it was changed in the settings
 RESUMED = os.environ.get("MC_RESUMED", "")  # "saved"/"unsaved" when Modal started this server again
 BOOT_ID = f"{time.time():.0f}-{os.getpid()}"
@@ -531,6 +533,8 @@ def terraria_reader() -> None:
             if m[1] and not stop_requested.is_set():
                 set_state(step="Making the world", progress=0.55 + 0.4 * float(m[1]) / 100)
             continue
+        if line == "Finding Mods..." and not stop_requested.is_set():
+            set_state(step="Loading the mods", progress=0.52)
         if line.startswith("Creating world"):
             making = 1
         elif making and not ready.is_set() and not stop_requested.is_set():  # TShock has no percent for all of it
@@ -546,6 +550,8 @@ def terraria_reader() -> None:
         if is_answer or not line:
             continue
         log(line)
+        if m := terraria.NOT_LOADED_RE.match(line):
+            set_state(address_problem=f"{m[1][:120]} did not load, so the server runs without it. The log says why.")
         if line == terraria.READY:
             ready.set()
             if not stop_requested.is_set():
@@ -700,7 +706,7 @@ def request_stop() -> None:
 
 def restart(body: dict) -> bool:
     """Only Minecraft starts again, in the same container: much faster than stop and start. main() starts it."""
-    global PROPS, ADDRESS, VERSION, IDLE_MIN, ICON, ICON_IS_OWN, whitelist_is_on
+    global PROPS, ADDRESS, VERSION, MODS, IDLE_MIN, ICON, ICON_IS_OWN, whitelist_is_on
     with lock:
         if stop_requested.is_set() or restarting.is_set() or not ready.is_set() or state["backup"]:
             return False
@@ -711,6 +717,7 @@ def restart(body: dict) -> bool:
     PROPS = body.get("props") or PROPS
     whitelist_is_on = bool(PROPS.get("white-list"))
     VERSION = str(body.get("version") or VERSION)
+    MODS = body.get("mods", MODS)
     ICON = str(body.get("icon", ICON) or "")
     ICON_IS_OWN = bool(body.get("icon_is_own", ICON_IS_OWN))
     IDLE_MIN = float(body.get("idle_min") or 0)
@@ -909,7 +916,7 @@ def terraria_player_action(action: str, name: str) -> tuple[bool, str]:
         return False, "This is not a valid player name"
     if not ready.is_set() or stop_requested.is_set():
         return False, "The server is not ready"
-    if action == "unban" and KIND == "terraria":
+    if action == "unban" and KIND != "tshock":
         terraria.unban(SRV, name)
         return True, "Unbanned"
     with lock:
@@ -1359,6 +1366,9 @@ def server_command() -> list[str]:
     if IS_TERRARIA:
         set_state(step="Unpacking", progress=0.45)
         program = terraria.prepare(KIND, jar, JARS, download)
+        if KIND == "tmodloader":
+            tmodloader.get_mods(SRV / "mods", MODS, version, JARS, download, log,
+                                lambda mod, part: set_state(step=f"Downloading {mod}", progress=0.45 + 0.05 * part))
         (SRV / ".mcg_version").write_text(version)
         log(f"[manager] Starting {name} {build}" + ("" if build == version else f" for Terraria {version}"))
         return terraria.command(KIND, program, SRV)

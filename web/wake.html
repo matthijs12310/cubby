@@ -155,6 +155,18 @@
         opacity: 0;
         pointer-events: none;
       }
+      .mods summary {
+        color: var(--dim);
+        cursor: pointer;
+      }
+      .mods ul {
+        display: grid;
+        gap: 6px;
+        max-height: 240px;
+        margin: 10px 0 0;
+        padding-left: 20px;
+        overflow: auto;
+      }
       @media (max-width: 760px) {
         .solo .address {
           flex-direction: column;
@@ -205,6 +217,22 @@
         last = null,
         asked = 0,
         mark = "";
+
+      // The mods that the server has. Friends may need them too.
+      const mods = (list) =>
+        list?.length
+          ? `<details class="mods"${isOpen ? " open" : ""}><summary>${list.length === 1 ? "1 mod" : `${list.length} mods`}</summary><ul>${list
+              .map(
+                (m) => `<li><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title)}</a></li>`,
+              )
+              .join("")}</ul></details>`
+          : "";
+      let isOpen = false;
+      document.addEventListener(
+        "toggle",
+        (e) => e.target.matches?.(".mods") && (isOpen = e.target.open),
+        true,
+      );
 
       const note = (icon, text) => `<p class="row dim">${icon}<span>${esc(text)}</span></p>`;
       // Start and the busy cube are one button: it only changes its color and what is in it.
@@ -373,7 +401,7 @@
         words("version", s.version === "latest" ? "" : s.version);
 
         if (state === "off") {
-          show("", "Off", GO);
+          show("", "Off", GO + mods(s.mods));
           go("", "About a minute");
         } else if (state === "wait") {
           const label = s.stopping ? "Stopping" : "Starting";
@@ -398,6 +426,7 @@
               ? `<div class="row address"><code class="mono grow" id="address">${esc(s.address)}</code><button type="button" class="btn primary" data-act="copy">${COPY}<span class="rolling"><span>Copy</span><span>Copied</span></span></button></div>`
               : "") +
               (pals ? `<div class="player-list">${pals}<span class="more" hidden></span></div>` : "") +
+              mods(s.mods) +
               (s.off_in != null ? `<p class="row dim">${MOON}<span id="off"></span></p>` : ""),
           );
           offSet(s.off_in);

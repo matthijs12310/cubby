@@ -16,6 +16,7 @@ NEOFORGE = "https://maven.neoforged.net"
 PUMPKIN = "https://github.com/Pumpkin-MC/Pumpkin/releases"
 TERRARIA = "https://terraria.org/api"
 TSHOCK = "https://github.com/Pryaxis/TShock/releases"
+TMODLOADER = "https://github.com/tModLoader/tModLoader/releases"
 
 # folder: where plugins or mods go. loaders: what Modrinth calls them.
 KINDS = {
@@ -28,8 +29,9 @@ KINDS = {
     "pumpkin": {"name": "Pumpkin", "folder": "", "loaders": []},  # servers/pumpkin.py
     "terraria": {"name": "Terraria", "folder": "", "loaders": []},  # servers/terraria.py
     "tshock": {"name": "TShock", "folder": "", "loaders": []},
+    "tmodloader": {"name": "tModLoader", "folder": "mods", "loaders": []},  # servers/tmodloader.py
 }
-TERRARIA_KINDS = {"terraria", "tshock"}
+TERRARIA_KINDS = {"terraria", "tshock", "tmodloader"}
 ALONE = {"pumpkin", *TERRARIA_KINDS}  # its worlds and those of the other kinds do not mix
 NOT_PAPER = ("1.17", "1.7.10")  # 1.17 runs only on Java 16 (use 1.17.1), and 1.7.10 has a Log4j that can not be made safe
 MINEKUBE_PLUGIN = ("paper", "purpur")  # what the Minekube plugin works on, from 1.17 (it needs Java 17)
@@ -108,6 +110,13 @@ def _tshock() -> dict[str, str]:
     return out
 
 
+def _tmodloader() -> str:
+    """Only the newest one, because Steam gives that one to your friends. "2026.10.3.1" is from October 2026."""
+    request = urllib.request.Request(f"{TMODLOADER}/latest", headers={"User-Agent": UA}, method="HEAD")
+    with urllib.request.urlopen(request, timeout=30) as r:
+        return r.url.rsplit("/v", 1)[1]
+
+
 def versions(kind: str) -> list[str]:
     """All versions of the game, newest first."""
     if kind in ("paper", "folia"):
@@ -124,6 +133,8 @@ def versions(kind: str) -> list[str]:
         found = list(_terraria())
     elif kind == "tshock":
         found = list(_tshock())
+    elif kind == "tmodloader":
+        found = [_tmodloader()]
     else:
         found = [v["id"] for v in get(MOJANG)["versions"] if v["type"] == "release"]
         found = [v for v in found if vtuple(v) >= OLDEST]
@@ -238,6 +249,9 @@ def find(kind: str, version: str) -> dict:
             raise RuntimeError(f"TShock {own} has no version for Linux.")
         return {"build": own, "url": f"https://github.com{path[1]}", "file": f"tshock-{own}-{version}.zip", "java": 0, "flags": [],
                 "stable": True}
+    if kind == "tmodloader":
+        return {"build": version, "url": f"{TMODLOADER}/download/v{version}/tModLoader.zip", "file": f"tmodloader-{version}.zip",
+                "java": 0, "flags": [], "stable": True}
     d = get(next(x["url"] for x in get(MOJANG)["versions"] if x["id"] == version))
     if "server" not in d.get("downloads", {}):
         raise RuntimeError(f"Mojang has no server for Minecraft {version}.")

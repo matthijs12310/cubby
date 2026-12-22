@@ -19,7 +19,7 @@ import zlib
 from pathlib import Path
 
 SUPERVISOR = Path(__file__).parent / "mc_supervisor.py"
-HELPERS = ("software", "pumpkin", "terraria", "minekube_gate")
+HELPERS = ("software", "pumpkin", "terraria", "tmodloader", "minekube_gate")
 HANDOVER_WAIT_S = 45  # the interrupted copy must be done with the world before a new one opens it
 
 
@@ -53,6 +53,7 @@ def build_env(sid: str, run: dict) -> dict:
                                 "enforce-secure-profile": cfg.get("address") != "minekube"}),
         "MC_DEADLINE": str(run["started_at"] + int(cfg["max_hours"]) * 3600),
         "MC_ADDRESS": cfg.get("address") or "modal",
+        "MC_MODS": ",".join(cfg.get("mods") or []),  # tModLoader: numbers on the Steam Workshop
         "PYTHONUNBUFFERED": "1",
     }
     if cfg.get("address") == "playit":

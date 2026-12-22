@@ -7,7 +7,7 @@
   import WorkButton from "../../components/WorkButton.svelte";
   import { ask } from "../../lib/bubble.svelte.js";
   import { data } from "../../lib/data.svelte.js";
-  import { kindOf } from "../../lib/minecraft.js";
+  import { hasSteamMods, kindOf, modPage } from "../../lib/minecraft.js";
   import { fileSize } from "../../lib/text.js";
   import {
     adding,
@@ -21,6 +21,7 @@
   let { server, message, oninstall } = $props();
 
   const isMods = $derived(kindOf(server).adds === "mods");
+  const ending = $derived(hasSteamMods(server) ? ".tmod" : ".jar");
   const files = $derived(data.serverFiles[server.id]?.plugins);
   const rows = $derived.by(() => {
     const installed = (files ?? []).map((file) => ({ ...file, key: file.id || file.name }));
@@ -66,11 +67,11 @@
     <Icon name="plug" />
     <span class="grow">
       {#if file.title}
-        <a href="https://modrinth.com/project/{file.slug}" target="_blank" rel="noopener">{file.title}</a>
+        <a href={modPage(server, file)} target="_blank" rel="noopener">{file.title}</a>
       {:else}{file.name}{/if}
     </span>
     {#if !file.isComing}
-      <span class="dim small">{file.version || fileSize(file.size)}</span>
+      <span class="dim small">{file.version || (file.size ? fileSize(file.size) : "")}</span>
       {#if newVersionOf(file) && !adding.has(file.key)}
         <button type="button" class="btn compact primary" onclick={() => oninstall(file)}
           >Update to {newVersionOf(file)}</button
@@ -90,11 +91,13 @@
 <div class="card column">
   <h2 class="wraps">
     <Icon name="plug" /><span class="grow">Installed</span>
-    <WorkButton class="compact" {message} onclick={lookForUpdates}>Updates</WorkButton>
-    <label class="btn compact" title="Upload your own .jar">
-      <Icon name="folder" size={16} />.jar<input
+    {#if !hasSteamMods(server)}
+      <WorkButton class="compact" {message} onclick={lookForUpdates}>Updates</WorkButton>
+    {/if}
+    <label class="btn compact" title="Upload your own {ending}">
+      <Icon name="folder" size={16} />{ending}<input
         type="file"
-        accept=".jar"
+        accept={ending}
         multiple
         hidden
         onchange={upload}
@@ -107,7 +110,9 @@
     <Icon name="shield" size={16} />
     <span>
       {isMods ? "Mods" : "Plugins"} can read all your servers. Only add ones you trust.
-      {#if isMods}Players may need the same mods.{/if}
+      {#if hasSteamMods(server)}
+        The newest version comes at each start. Friends need tModLoader, and get the mods when they join.
+      {:else if isMods}Players may need the same mods.{/if}
     </span>
   </p>
 </div>

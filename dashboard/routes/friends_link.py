@@ -6,8 +6,11 @@ import time
 
 from fastapi import APIRouter, Request
 
+from servers import software
+
 from ..cubby import Cubby
 from ..errors import ApiError
+from ..server_settings import kind_of
 from .body import read_json
 
 LINK_CODE = re.compile(r"^[A-Za-z0-9_-]{24}$")
@@ -52,8 +55,18 @@ async def what_friends_see(cubby: Cubby, server_id: str, config: dict) -> dict:
         "address": (join.get(config["address"]) or join.get("modal")) if is_on else None,
         "players": status.get("players") or [],
         "max_players": status.get("max_players"),
+        "mods": await _mods(cubby, server_id, kind_of(config)),
         "v": status.get("mark") if is_on else None,
     }
+
+
+async def _mods(cubby: Cubby, server_id: str, kind: str) -> list[dict]:
+    """The mods that friends may need too, with a link."""
+    if software.KINDS[kind]["folder"] != "mods":
+        return []
+    site = "https://steamcommunity.com/sharedfiles/filedetails/?id=" if kind == "tmodloader" else "https://modrinth.com/project/"
+    mods = (await cubby.read_recent(f"mc_plugins:{server_id}", {}) or {}).values()
+    return sorted(({"title": mod["title"], "url": site + mod["slug"]} for mod in mods), key=lambda mod: mod["title"].lower())
 
 
 async def start_for_friend(cubby: Cubby, server_id: str) -> None:

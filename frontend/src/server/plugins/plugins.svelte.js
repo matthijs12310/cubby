@@ -103,7 +103,7 @@ export async function findPlugins(serverId) {
     const { results, version } = await api("GET", url);
     if (finder.serverId !== serverId) return;
     finder.results = results;
-    finder.problem = results.length ? "" : `Nothing for Minecraft ${version}`;
+    finder.problem = results.length ? "" : `Nothing for ${version}`;
   } catch (error) {
     if (finder.serverId !== serverId) return;
     finder.results = [];

@@ -11,12 +11,12 @@ from servers import mc_host
 from servers import desktops
 
 from .errors import ApiError
-from .server_settings import EXTRA_MEMORY_MB
+from .server_settings import EXTRA_MEMORY_MB, kind_of
 
 SUPERVISOR_PORT = 8080
 MINECRAFT_PORT = 25565
 # What a running server takes over when only Minecraft restarts.
-RESTART_SETTINGS = ("props", "address", "minekube_name", "playit_secret", "playit_address", "version", "idle_min", "gate_token")
+RESTART_SETTINGS = ("props", "address", "minekube_name", "playit_secret", "playit_address", "version", "idle_min", "gate_token", "mods")
 
 
 class ServerPower:
@@ -36,6 +36,7 @@ class ServerPower:
             if config.get("address") == "playit" and not config.get("playit_secret"):
                 raise ApiError("Connect playit.gg in the server settings, or use the Modal address.")
 
+            await self._add_mods(server_id, config)
             run = {"token": secrets.token_urlsafe(24), "started_at": time.time(), "cfg": config}
             if icon := await self.cubby.pictures.for_minecraft(server_id, config):
                 run["icon"] = icon
@@ -56,6 +57,11 @@ class ServerPower:
                 raise ApiError(f"Could not start the server: {str(error)[:200]}", 502) from error
             await self.cubby.state.put(f"mc_run:{server_id}", run)
         return {"ok": True}
+
+    async def _add_mods(self, server_id: str, config: dict) -> None:
+        """tModLoader gets its mods when it starts, so it has to know which ones."""
+        if kind_of(config) == "tmodloader":
+            config["mods"] = list(await self.cubby.read(f"mc_plugins:{server_id}", {}) or {})
 
     async def _start_function(self, server_id: str, run: dict, size: dict) -> None:
         run["run_id"] = secrets.token_hex(8)
@@ -94,6 +100,7 @@ class ServerPower:
         run = await self.cubby.runs.find(server_id)
         if not config or not run:
             raise ApiError("The server is not running.", 409)
+        await self._add_mods(server_id, config)
         icon = await self.cubby.pictures.for_minecraft(server_id, config)
         settings = mc_host.build_env(server_id, {**run, "cfg": config, "icon": icon})
         status = await self.cubby.status.of(server_id, config)
@@ -102,6 +109,7 @@ class ServerPower:
 
         answer = await self.cubby.runs.answer_of(run, "POST", "/api/restart", {
             "version": settings["MC_VERSION"],
+            "mods": config.get("mods") or [],
             "idle_min": settings["MC_IDLE_MIN"],
             "props": json.loads(settings["MC_PROPS"]),
             "address": settings["MC_ADDRESS"],

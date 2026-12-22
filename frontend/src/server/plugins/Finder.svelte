@@ -4,6 +4,7 @@
   import Row from "../../components/Row.svelte";
   import Spinner from "../../components/Spinner.svelte";
   import { data } from "../../lib/data.svelte.js";
+  import { hasSteamMods, modPage } from "../../lib/minecraft.js";
   import { fadeAtPlace, growIn, smoothSize } from "../../lib/motion.svelte.js";
   import { adding, finder, findPlugins, lastAdded } from "./plugins.svelte.js";
 
@@ -34,7 +35,7 @@
       type="search"
       class="field grow"
       maxlength="80"
-      placeholder="Search Modrinth"
+      placeholder={hasSteamMods(server) ? "Search on Steam" : "Search Modrinth"}
       aria-label="Search plugins"
       bind:value={finder.text}
     />
@@ -53,9 +54,7 @@
         <li class="in-row" style:animation-delay="{Math.min(index, 14) * 35}ms">
           <Row message={message.for(plugin.id)}>
             <span class="grow" title={plugin.about}>
-              <a href="https://modrinth.com/project/{plugin.slug}" target="_blank" rel="noopener"
-                >{plugin.title}</a
-              >
+              <a href={modPage(server, plugin)} target="_blank" rel="noopener">{plugin.title}</a>
               <small>{plugin.about}</small>
             </span>
             <span class="dim small" title="Downloads">{inShort.format(plugin.downloads)}</span>
