@@ -8,11 +8,12 @@ Minecraft servers and a Windows VPS on your own [Modal](https://modal.com) accou
 
 ## Quick Start
 
-[<img src="docs/deploy.svg" alt="Deploy Cubby" height="48">](https://codespaces.new/matthijs12310/modal-cloud-gaming?quickstart=1)
+[<img src="docs/deploy.svg" alt="Deploy Cubby" height="48">](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https://github.com/matthijs12310/modal-cloud-gaming&cloudshell_git_branch=main&cloudshell_tutorial=docs/deploy.md&ephemeral=true&show=terminal)
 
-1. Press the button and then **Create codespace**.
-2. The setup page opens after a minute. Log in with Modal, choose a passphrase and press **Deploy**. The first time may take a few minutes.
-3. Open your dashboard. You can delete the codespace now.
+1. Press the button, sign in with a Google account and choose to trust the repo. This opens Google Cloud Shell, a free computer in your browser.
+2. Type `python3 setup.py` in the terminal and open the link it shows.
+3. Log in with Modal, choose a passphrase and press **Deploy**. The first time may take a few minutes.
+4. Open your dashboard. You can close Cloud Shell now.
 
 Do the same to update.
 

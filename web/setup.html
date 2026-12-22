@@ -101,7 +101,7 @@
       }
       clock();
     } else if (s.step === "done") {
-      part("done", `<a class="btn primary" href="${esc(s.url)}" target="_blank" rel="noopener">Open Cubby</a><code class="m dim" style="overflow-wrap:anywhere;user-select:all">${esc(s.url)}</code>${s.codespace ? '<a class="btn txt" href="https://github.com/codespaces" target="_blank" rel="noopener">You can delete this Codespace now</a>' : ""}`);
+      part("done", `<a class="btn primary" href="${esc(s.url)}" target="_blank" rel="noopener">Open Cubby</a><code class="m dim" style="overflow-wrap:anywhere;user-select:all">${esc(s.url)}</code>`);
     } else if (s.step === "error") {
       part(`error:${s.text}`, `<p class="err">${esc(s.text)}</p>${s.log ? `<pre class="out">${esc(s.log)}</pre>` : ""}<button type="button" class="btn primary" data-do="${esc(s.back)}">Try again</button>`);
     }

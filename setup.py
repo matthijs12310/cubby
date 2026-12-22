@@ -1,6 +1,6 @@
 """Cubby setup: `python setup.py` opens a page that logs in to Modal and deploys Cubby there. Run it again to update.
 
-It runs on your own computer, or in your own GitHub Codespace (the button in the README), and only listens there.
+It runs on your own computer, or in your own Google Cloud Shell (the button in the README), and only listens there.
 The Modal login goes from Modal to that computer. Nobody else sees it.
 """
 
@@ -19,11 +19,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-PORT = int(os.environ.get("CUBBY_SETUP_PORT") or 8765)
+CLOUD = os.environ.get("WEB_HOST", "")  # Google Cloud Shell: a port is at https://<port>-<this>, only for its user
+PORT = int(os.environ.get("CUBBY_SETUP_PORT") or (8080 if CLOUD else 8765))
 APP = os.environ.get("MODAL_APP_NAME") or "modal-cloud-gaming"
 SECRET = os.environ.get("MODAL_SECRET_NAME") or "cloud-gaming-auth"
 REGIONS = ("eu", "us", "ap", "any", "us-west")
-CODESPACE = os.environ.get("CODESPACES") == "true"
 FILES = {"style.css": "text/css", "cube.js": "text/javascript", "cubby.svg": "image/svg+xml", "setup.html": "text/html"}
 
 # Runs `modal ...` without opening a browser itself: the page shows the link.
@@ -116,8 +116,8 @@ def login() -> None:
     global login_proc
     stop_login()
     set_state(step="look")
-    # In a Codespace the login is only needed now, so it ends by itself.
-    p = login_proc = popen(["-c", NO_BROWSER, "token", "new", *(["--expires-in", "12h"] if CODESPACE else [])])
+    # In Cloud Shell the login is only needed now, so it ends by itself.
+    p = login_proc = popen(["-c", NO_BROWSER, "token", "new", *(["--expires-in", "12h"] if CLOUD else [])])
     url, lines = "", []
     for line in p.stdout:
         line = plain(line).strip()
@@ -182,7 +182,7 @@ def deploy(passphrase: str, region: str) -> None:
         (ROOT / "logs" / "deploy.log").write_text(out, encoding="utf-8")
         return set_state(step="error", text="The deploy did not work", log=tail(out), back="look")
     print(f"  Dashboard: {url[0]}\n")
-    set_state(step="done", url=url[0], codespace=CODESPACE)
+    set_state(step="done", url=url[0])
 
 
 class Page(BaseHTTPRequestHandler):
@@ -204,7 +204,7 @@ class Page(BaseHTTPRequestHandler):
     def _ours(self) -> bool:
         """Only this page may talk to us, not another website that is open in the same browser."""
         host = self.headers.get("Host", "")
-        ok = re.fullmatch(r"(localhost|127\.0\.0\.1)(:\d+)?", host) or (CODESPACE and host.endswith(".app.github.dev"))
+        ok = re.fullmatch(r"(localhost|127\.0\.0\.1)(:\d+)?", host) or (CLOUD and re.fullmatch(r"\d+-" + re.escape(CLOUD), host))
         return bool(ok)
 
     def do_GET(self) -> None:
@@ -254,7 +254,11 @@ class Page(BaseHTTPRequestHandler):
 
 def main() -> None:
     print("\n  Cubby setup\n")
-    if not importlib.util.find_spec("modal"):
+    if CLOUD and not importlib.util.find_spec("modal"):
+        print("  Installing Modal...\n")
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check", "modal"],
+                       check=True, env={**os.environ, "PIP_BREAK_SYSTEM_PACKAGES": "1"})
+    elif not importlib.util.find_spec("modal"):
         raise SystemExit("  This Python has no Modal yet. Install it with: pip install modal\n  Guide: https://modal.com/docs/guide/getting-started\n")
     ThreadingHTTPServer.allow_reuse_address = os.name != "nt"  # Windows would share the port with another program
     try:
@@ -262,8 +266,8 @@ def main() -> None:
     except OSError:  # in use: any free port
         server = ThreadingHTTPServer(("127.0.0.1", 0), Page)
     threading.Thread(target=look, daemon=True).start()
-    if CODESPACE:
-        print("  The page opens by itself. If not: open the Ports tab and press the link of Cubby setup.\n")
+    if CLOUD:
+        print(f"  Open this link:\n\n  https://{server.server_port}-{CLOUD}\n")
     else:
         url = f"http://localhost:{server.server_port}"
         print(f"  {url}\n  Ctrl+C to stop\n")
