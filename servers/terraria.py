@@ -21,10 +21,15 @@ DOTNET = "https://builds.dotnet.microsoft.com/dotnet/Runtime"  # TShock needs it
 DOTNET_VERSION = "9.0"
 SIZES = {"small": 1, "medium": 2, "large": 3}
 MODES = {"classic": 0, "expert": 1, "master": 2, "journey": 3}
-ENVIRONMENT = {  # .NET without the language files that our small machine does not have
+ENVIRONMENT = {
     "DOTNET_ROOT": str(PROGRAM / "dotnet"),
+    # Without the language files that our small machine does not have.
     "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT": "1",
     "DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY": "0",
+    # .NET makes this as big as the cache of the processor. On Modal it can't see that, so it cleaned its memory all the
+    # time: a start took 45 seconds in place of 8. This is 64 MB.
+    "DOTNET_GCgen0size": "0x4000000",
+    "DOTNET_gcConcurrent": "0",
 }
 
 
