@@ -21,7 +21,7 @@ _searches: dict[str, tuple[float, list[dict]]] = {}  # text -> (when, what was f
 
 async def _ask(client, method: str, url: str, **more):
     for wait in (*TRY_AGAIN_AFTER, None):
-        answer = await client.request(method, url, **more)
+        answer = await client.request(method, url, headers={"Accept-Language": "en"}, **more)  # without a language Steam refuses
         if answer.status_code == 200:
             return answer
         if answer.status_code != 429:

@@ -135,6 +135,8 @@ Sidebar → **Files**: everything on your Volume. Open folders, download, upload
 
 `scrypt` passphrase, signed `HttpOnly` cookie, a login rate limit per IP, and a fresh token for every server start. Your Modal token is not stored in the cloud.
 
+Plugins and mods are programs from strangers. Each server runs as its own user, so they can only open the files of that server, and no keys.
+
 ## Backup
 
 Backups of a world are in the dashboard. To copy all server files to your PC:

@@ -109,7 +109,7 @@
   <p class="dim row small">
     <Icon name="shield" size={16} />
     <span>
-      {isMods ? "Mods" : "Plugins"} can read all your servers. Only add ones you trust.
+      {isMods ? "Mods" : "Plugins"} can change everything on this server. Only add ones you trust.
       {#if hasSteamMods(server)}
         The newest version comes at each start. Friends need tModLoader, and get the mods when they join.
       {:else if isMods}Players may need the same mods.{/if}

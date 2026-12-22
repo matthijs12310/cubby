@@ -36,6 +36,7 @@ from uuid import UUID as uuid_of
 import minekube_gate
 import pumpkin
 import software
+import own_user
 import terraria
 import tmodloader
 
@@ -70,6 +71,7 @@ UA = software.UA
 JAVA_DIRS = {25: "/opt/java/25", 21: "/opt/java/21", 17: "/opt/java/17", 11: "/opt/java/11", 8: "/opt/java/8"}
 WORLD_DIRS = ("world", "world_nether", "world_the_end")
 
+user = own_user.OwnUser(SID, DATA, SRV)
 lock = threading.Lock()
 log_news = threading.Condition(lock)  # a new line in the log
 log_lines: list[tuple[int, str]] = []
@@ -272,13 +274,13 @@ def minekube_failed() -> None:
     set_state(address_problem="Minekube does not work yet. Restart the server once. Until then, use the address shown here.")
     try:
         jar = max(JARS.glob("minekube-*.jar"), key=lambda p: software.vtuple(p.stem))
-        with MINEKUBE_BAD.open("a") as f:
+        with user.as_root(), MINEKUBE_BAD.open("a") as f:
             f.write(f"{jar.name} {state['version']}\n")
     except Exception as e:
         log(f"[manager] {e}")
 
 
-gate = minekube_gate.Gate(BIN, log, download, http_json)
+gate = minekube_gate.Gate(BIN, log, download, http_json, user)
 
 
 def minekube(command: list[str]) -> tuple[list[str], dict]:
@@ -810,7 +812,7 @@ def backup(label: str = "") -> str:
         name = time.strftime("%Y-%m-%d_%H-%M-%S") + (f"_{label}" if label else "") + ".zip"
         tmp = bdir / (name + ".part")
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
-            files = [f for d in WORLD_DIRS for f in (SRV / d).rglob("*") if f.is_file() and f.name != "session.lock"]
+            files = [f for d in WORLD_DIRS for f in (SRV / d).rglob("*") if own_user.is_real(f) and f.name != "session.lock"]
             total = sum(f.stat().st_size for f in files) or 1
             done = 0
             for f in files:
@@ -1079,12 +1081,14 @@ def start_playit(secret: str | None = None, address: str = "") -> None:
                 set_state(playit_step="")
                 return
             if playit_proc and playit_proc.poll() is None:
-                playit_proc.terminate()
+                with user.as_root():
+                    playit_proc.terminate()
                 log("[manager] playit.gg agent stopped.")
             playit_proc = None
             PLAYIT_SECRET, ADDRESS = secret, ("playit" if secret else "modal")
         if PLAYIT_SECRET:
-            _start_playit()
+            with user.as_root():
+                _start_playit()
     if address and PLAYIT_SECRET:
         test_playit(address)
 
@@ -1099,8 +1103,12 @@ def _start_playit() -> None:
             download("https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-linux-amd64", exe)
             exe.chmod(0o755)
         # playitd: the agent daemon (same as the official Docker image: playitd --secret=... --platform-docker).
-        p = subprocess.Popen([str(exe), f"--secret={PLAYIT_SECRET}", "--platform-docker",
-                              f"--cert-dir={BIN / 'playit-certs'}", "--socket-path=/tmp/playitd.sock"],
+        # Everybody on this machine can see how a program was started. So the key is in a file that only root can open.
+        private = Path("/tmp/playit")
+        private.mkdir(mode=0o700, exist_ok=True)
+        (private / "key").write_text(PLAYIT_SECRET)
+        p = subprocess.Popen([str(exe), f"--secret-path={private / 'key'}", "--platform-docker",
+                              f"--cert-dir={BIN / 'playit-certs'}", f"--socket-path={private / 'socket'}"],
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         playit_proc = p
         hide = PLAYIT_SECRET
@@ -1367,6 +1375,7 @@ def server_command() -> list[str]:
         set_state(step="Unpacking", progress=0.45)
         program = terraria.prepare(KIND, jar, JARS, download)
         if KIND == "tmodloader":
+            user.give(terraria.PROGRAM)  # it writes its log there
             tmodloader.get_mods(SRV / "mods", MODS, version, JARS, download, log,
                                 lambda mod, part: set_state(step=f"Downloading {mod}", progress=0.45 + 0.05 * part))
         (SRV / ".mcg_version").write_text(version)
@@ -1424,6 +1433,24 @@ def other_kind() -> None:
     mark.write_text(KIND)
 
 
+def start_game(command: list[str], more: dict) -> subprocess.Popen:
+    user.give(SRV)
+    options = user.options()
+    options["env"] |= {**terraria.environment(KIND, SRV), **more}
+    game = subprocess.Popen(command, cwd=SRV, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **options)
+    user.share_rights(True)
+    return game
+
+
+def wait_for_end() -> int:
+    code = proc.wait()
+    gate.stop()
+    user.share_rights(False)
+    user.end_all()
+    user.give(SRV)  # a plugin can leave a link to another server
+    return code
+
+
 def main() -> int:
     global proc
     server = ThreadingHTTPServer(("0.0.0.0", 8080), Api)
@@ -1437,6 +1464,7 @@ def main() -> int:
     try:
         SRV.mkdir(parents=True, exist_ok=True)
         JARS.mkdir(parents=True, exist_ok=True)
+        user.prepare()
         other_kind()
         base = server_command()
         write_properties()
@@ -1449,7 +1477,7 @@ def main() -> int:
         cmd, more = minekube(base + refused_plugin())
         if not stop_requested.is_set():
             set_state(status="starting", step=f"Starting {GAME}", progress=0.5)
-        proc = subprocess.Popen(cmd, cwd=SRV, env={**os.environ, **terraria.environment(KIND, SRV), **more}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        proc = start_game(cmd, more)
         if stop_requested.is_set():  # pressed just now, before proc was set
             threading.Thread(target=_stop, daemon=True).start()
     except Exception as e:
@@ -1462,7 +1490,7 @@ def main() -> int:
     threading.Thread(target=terraria_reader if IS_TERRARIA else reader, daemon=True).start()
     threading.Thread(target=idle_watch, daemon=True).start()
     threading.Thread(target=usage_watch, args=(proc.pid,), daemon=True).start()
-    rc = proc.wait()
+    rc = wait_for_end()
 
     def once_more() -> bool:
         """It ended before it was ready. When the fast start did that, the normal way still works."""
@@ -1489,7 +1517,7 @@ def main() -> int:
                 cmd, more = base + refused_plugin(), {}
                 set_state(address_problem="Minekube could not be loaded. Until then, use the address shown here.", minekube="")
             set_state(step=f"Starting {GAME}", progress=0.5)
-            proc = subprocess.Popen(cmd, cwd=SRV, env={**os.environ, **terraria.environment(KIND, SRV), **more}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            proc = start_game(cmd, more)
         except Exception as e:
             log(f"[manager] Restart failed: {e}")
             break
@@ -1498,7 +1526,7 @@ def main() -> int:
             threading.Thread(target=_stop, daemon=True).start()
         threading.Thread(target=terraria_reader if IS_TERRARIA else reader, daemon=True).start()
         threading.Thread(target=usage_watch, args=(proc.pid,), daemon=True).start()
-        rc = proc.wait()
+        rc = wait_for_end()
         if tried and ready.is_set():  # so it was the fast start, and not a plugin or the world
             tried.with_suffix(".no").write_text("it did not start with it")
     gate.stop()

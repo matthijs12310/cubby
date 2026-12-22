@@ -66,8 +66,8 @@ def undo(server: Path) -> None:
 class Gate:
     """One running Gate. `log`, `download` and `get_json` are those of the supervisor."""
 
-    def __init__(self, tools: Path, log, download, get_json):
-        self.tools, self.log, self.download, self.get_json = tools, log, download, get_json
+    def __init__(self, tools: Path, log, download, get_json, user):
+        self.tools, self.log, self.download, self.get_json, self.user = tools, log, download, get_json, user
         self.process: subprocess.Popen | None = None
         self.on_refused = lambda: None  # the name belongs to someone else
 
@@ -84,8 +84,9 @@ class Gate:
             token.write_bytes(of_plugin.read_bytes())
         secret = secrets.token_urlsafe(24)
         (folder / "config.yml").write_text(json.dumps(self._settings(server, name, props, secret)), encoding="utf-8")  # JSON is YAML too
+        self.user.give(folder)
         self.process = subprocess.Popen([str(program), "--config", "config.yml"], cwd=folder, stdin=subprocess.DEVNULL,
-                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **self.user.options())
         threading.Thread(target=self._read, args=(self.process,), daemon=True).start()
         try:
             newest = self._newest_minecraft()

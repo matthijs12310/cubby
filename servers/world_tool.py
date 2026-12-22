@@ -1,7 +1,6 @@
 """Work on the world of a server that is off: backup, restore and import. Runs in its own function on Modal."""
 
 import re
-import shutil
 import time
 import zipfile
 from pathlib import Path
@@ -9,6 +8,7 @@ from pathlib import Path
 import modal
 
 from . import mc_import, playit
+from .own_user import delete, is_real
 
 WORLD_FOLDERS = ("world", "world_nether", "world_the_end")
 
@@ -52,7 +52,7 @@ def _backup(state_dict, server_id: str, folder: Path) -> dict:
     backup = backups / (time.strftime("%Y-%m-%d_%H-%M-%S") + "_manual.zip")
     unfinished = backup.with_name(backup.name + ".part")
 
-    files = [file for world in worlds for file in world.rglob("*") if file.is_file() and file.name != "session.lock"]
+    files = [file for world in worlds for file in world.rglob("*") if is_real(file) and file.name != "session.lock"]
     total = sum(file.stat().st_size for file in files) or 1
     done, told_at = 0, 0.0
     with zipfile.ZipFile(unfinished, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as zip_file:
@@ -69,14 +69,14 @@ def _backup(state_dict, server_id: str, folder: Path) -> dict:
 
 def _restore(folder: Path, name: str) -> dict:
     backup = folder / "backups" / name
-    if "/" in name or not backup.is_file():
+    if "/" in name or not is_real(backup):
         return {"ok": False, "error": "Backup not found"}
     with zipfile.ZipFile(backup) as zip_file:
         names = zip_file.namelist()
         if not names or not all(_is_in_a_world(path) for path in names):
             return {"ok": False, "error": "This zip is not a world backup"}
         for world in WORLD_FOLDERS:
-            shutil.rmtree(folder / world, ignore_errors=True)
+            delete(folder / world)
         zip_file.extractall(folder)
     return {"ok": True}
 
