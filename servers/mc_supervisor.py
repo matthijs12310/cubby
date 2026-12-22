@@ -8,6 +8,8 @@
 - Optional playit.gg agent (PLAYIT_SECRET) for a fixed join address.
 - MC_ADDRESS=minekube: loads the Minekube Connect plugin, a fixed address without an account.
 
+- Started with MC_MAKE=1 it runs no server, but makes the "fast start" files of one version (see fast_command).
+
 Standard library only.
 """
 
@@ -26,6 +28,7 @@ import time
 import urllib.request
 import zipfile
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from uuid import UUID as uuid_of
@@ -36,6 +39,7 @@ DATA = Path(os.environ.get("MC_DATA", "/data"))
 SID = os.environ["MC_ID"]
 SRV = DATA / "servers" / SID
 JARS = DATA / "jars"
+FAST = JARS / "fast"  # one .pack for each server file and Java version
 BIN = DATA / "bin"
 TOKEN = os.environ["MC_TOKEN"]
 KIND = os.environ.get("MC_KIND", "paper")
@@ -81,6 +85,7 @@ state = {
     "stop_limit": None,
     "killed": False,
     "address_problem": None,
+    "fast_need": None,  # the dashboard makes the fast start files for this one: {"kind", "version", "key"}
     "minekube": "",  # the Minekube name that is loaded now
     "playit_step": "",  # "start" or "test", while playit is being connected to a running server
     "cpu_used": None,  # cores
@@ -989,6 +994,194 @@ def install_neoforge(java: str, jar: Path, build: str) -> Path:
     return args
 
 
+# ---- fast start. Paper and Vanilla are one file with a hundred others inside. At each start they check and open them all,
+# and Java reads 30,000 classes. We unpack once, and let Java save the classes as it uses them ("CDS"; the newer "AOT
+# cache" of Java 25 fails on a program as big as Paper). A machine of its own does that, once per version. Without these files a server starts as always.
+# All goes in one .pack file: a hundred small files from the Volume one by one take longer than Minecraft itself.
+FAST_KINDS = ("paper", "purpur", "folia", "vanilla")  # Fabric and NeoForge load classes their own way
+FAST_RUN = Path(os.environ.get("MC_FAST_RUN", "/tmp/fast"))  # on the machine itself. Java wants the same place each time
+PART = 4 << 20
+fast_off = threading.Event()  # it did not start with them: go without
+fast_used: list[Path] = []  # the pack that this start uses
+
+
+def fast_pack(jar: Path, java: str) -> Path:
+    m = re.search(r'JAVA_RUNTIME_VERSION="([^"]+)"', (Path(java).parent.parent / "release").read_text())
+    return FAST / (re.sub(r"[^\w.-]", "_", f"{jar.stem}-java{m[1] if m else 0}") + ".pack")
+
+
+def pack_write(pack: Path, home: Path, info: dict, names: list[str]) -> None:
+    """[length of the index] [index] [parts of 4 MB, compressed when that helps]"""
+    info["files"], parts, at = [], [], 0
+    for name in names:
+        f = home / name
+        row = {"name": name, "size": f.stat().st_size, "time": int(f.stat().st_mtime), "parts": []}
+        with f.open("rb") as src:
+            while raw := src.read(PART):
+                small = zlib.compress(raw, 1)
+                small = small if len(small) < len(raw) * 0.9 else raw
+                row["parts"].append([at, len(small), small is not raw])
+                parts.append(small)
+                at += len(small)
+        info["files"].append(row)
+    head = json.dumps(info).encode()
+    tmp = pack.with_suffix(".part")
+    with tmp.open("wb") as out:
+        out.write(len(head).to_bytes(8, "big") + head)
+        for p in parts:
+            out.write(p)
+    tmp.replace(pack)
+
+
+def pack_read(pack: Path, home: Path) -> dict:
+    """Unpacks it, many parts at once."""
+    fd = os.open(pack, os.O_RDONLY)
+    try:
+        n = int.from_bytes(os.pread(fd, 8, 0), "big")
+        head = os.pread(fd, n, 8)
+        info = json.loads(head)
+
+        def part(job: tuple) -> None:
+            to, place, (at, size, small) = job
+            raw = b""
+            while len(raw) < size:
+                more = os.pread(fd, size - len(raw), 8 + n + at + len(raw))
+                if not more:
+                    raise ValueError("the pack is too short")
+                raw += more
+            os.pwrite(to, zlib.decompress(raw) if small else raw, place)
+
+        jobs, open_files = [], []
+        for f in info["files"]:
+            path = home / f["name"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.unlink(missing_ok=True)
+            open_files.append(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644))
+            jobs += [(open_files[-1], i * PART, p) for i, p in enumerate(f["parts"])]
+        try:
+            with ThreadPoolExecutor(32) as pool:
+                list(pool.map(part, jobs))
+        finally:
+            for x in open_files:
+                os.close(x)
+        for f in info["files"]:
+            os.utime(home / f["name"], (f["time"], f["time"]))  # Java checks size and time
+        return info
+    finally:
+        os.close(fd)
+
+
+def fast_command(jar: Path, java: str, version: str) -> list[str]:
+    fast_used.clear()
+    if KIND not in FAST_KINDS or fast_off.is_set():
+        return []
+    try:
+        pack = fast_pack(jar, java)
+        if pack.with_suffix(".no").exists():
+            return []
+        if not pack.exists():
+            set_state(fast_need={"kind": KIND, "version": version, "key": pack.stem})
+            return []
+        t = time.time()
+        home = FAST_RUN / pack.stem
+        mark = home / "info.json"  # a restart on this machine has them already
+        info = json.loads(mark.read_text()) if mark.exists() else pack_read(pack, home)
+        mark.write_text(json.dumps(info))
+        log(f"[manager] Fast start files loaded in {time.time() - t:.1f} s")
+        pack.with_suffix(".used").touch()
+        fast_used.append(pack)
+        return [f"-XX:SharedArchiveFile={home / info['cache']}", "-cp", ":".join(str(home / f) for f in info["cp"]), info["main"]]
+    except Exception as e:
+        log(f"[manager] No fast start: {e}")
+        if isinstance(e, (ValueError, zlib.error)):  # damaged: the next start has it made again
+            pack.unlink(missing_ok=True)
+        return []
+
+
+def unsign(jar: Path) -> None:
+    """Java does not keep classes from signed files. Takes the signature out of our own copy."""
+    with zipfile.ZipFile(jar) as z:
+        if not any(re.fullmatch(r"META-INF/[^/]+\.(SF|RSA|DSA|EC)", n) for n in z.namelist()):
+            return
+        tmp = jar.with_suffix(".tmp")
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as out:
+            for item in z.infolist():
+                if not re.fullmatch(r"META-INF/[^/]+\.(SF|RSA|DSA|EC)", item.filename):
+                    out.writestr(item, z.read(item))
+    tmp.replace(jar)
+
+
+def fast_make() -> int:
+    """Makes the pack, in a machine of its own. No world of yours is touched."""
+    FAST.mkdir(parents=True, exist_ok=True)
+    found = software.find(KIND, VERSION)
+    jar = Path("/tmp") / found["file"]  # its own copy: the one on the Volume can be half there, a server saves it right now
+    java = pick_java(found["java"])
+    pack = fast_pack(jar, java)
+    if pack.exists():
+        return 0
+    download(found["url"], jar)
+    home = FAST_RUN / pack.stem
+    home.mkdir(parents=True, exist_ok=True)
+
+    def no(why: str) -> int:
+        pack.with_suffix(".no").write_text(why)
+        commit_volume()
+        print("[fast]", pack.stem, why, flush=True)
+        return 0
+
+    subprocess.run([java, f"-DbundlerRepoDir={home}", "-Dpaperclip.patchonly=true", "-DbundlerMainClass=", "-jar", str(jar)],
+                   cwd=home, timeout=200, check=False)
+    with zipfile.ZipFile(jar) as z:
+        names = z.namelist()
+        if "META-INF/libraries.list" not in names or "META-INF/main-class" not in names:
+            return no("an old kind of server file")
+        main_class = z.read("META-INF/main-class").decode().strip()
+        libs = ["libraries/" + ln.split("\t")[2] for ln in z.read("META-INF/libraries.list").decode().splitlines() if ln.strip()]
+    game = [str(f.relative_to(home)) for f in (home / "versions").rglob("*.jar")]
+    cp = game + [x for x in libs if (home / x).exists()]
+    if len(game) != 1 or len(cp) <= len(libs) * 0.9:
+        return no("unpacking gave other files")
+    for f in cp:
+        unsign(home / f)
+        os.utime(home / f, (1_700_000_000, 1_700_000_000))
+
+    # A short run in an empty world, to see which classes it uses.
+    work = Path("/tmp/fast-world")
+    work.mkdir(exist_ok=True)
+    (work / "eula.txt").write_text("# Accepted via the dashboard (https://aka.ms/MinecraftEULA)\neula=true\n")
+    (work / "server.properties").write_text("server-port=25599\nserver-ip=127.0.0.1\nview-distance=6\n")
+    name = "app.jsa"
+    p = subprocess.Popen([java, "-Xms2G", "-Xmx2G", *found["flags"], f"-XX:ArchiveClassesAtExit={home / name}",
+                          "-cp", ":".join(str(home / f) for f in cp), main_class, "--nogui"],
+                         cwd=work, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    late = threading.Timer(400, p.kill)
+    late.start()
+    failed, started = False, False
+    for raw in iter(p.stdout.readline, b""):
+        line = raw.decode("utf-8", errors="replace")
+        failed = failed or "Child process failed" in line
+        if "[warning]" not in line:
+            print(line, end="", flush=True)
+        if DONE_RE.search(line):
+            started = True
+            p.stdin.write(b"stop\n")
+            p.stdin.flush()
+    p.wait()
+    late.cancel()
+    if failed or not started or not (home / name).exists():
+        return no("Java made no cache")
+    pack_write(pack, home, {"main": main_class, "cp": cp, "cache": name}, [name, *cp])
+    pack.with_suffix(".used").touch()
+    for old in FAST.glob("*.used"):  # versions that no server used for a month
+        if time.time() - old.stat().st_mtime > 30 * 86400:
+            old.with_suffix(".pack").unlink(missing_ok=True)
+            old.unlink()
+    commit_volume()
+    print("[fast]", pack.stem, "ready", pack.stat().st_size >> 20, "MB", flush=True)
+    return 0
+
+
 def server_command() -> list[str]:
     """Downloads the server when it is not there yet, and gives the command that starts it."""
     name = software.KINDS[KIND]["name"]
@@ -1005,13 +1198,14 @@ def server_command() -> list[str]:
         log(f"[manager] Downloading {name} {version} build {build}...")
         download(found["url"], jar, lambda share: set_state(progress=0.3 + 0.12 * share))
     java = pick_java(found["java"])
-    run = ["-jar", str(jar)]
+    run = fast_command(jar, java, version) or ["-jar", str(jar)]
     if KIND == "neoforge":
         run = [f"@{install_neoforge(java, jar, build).relative_to(SRV)}"]
     (SRV / ".mcg_version").write_text(version)
     (SRV / "eula.txt").write_text("# Accepted via the dashboard (https://aka.ms/MinecraftEULA)\neula=true\n")
     heap = max(512, RAM_MB)
     log(f"[manager] Starting {name} {version} #{build} with {Path(java).parent.parent.name} java, {heap} MB heap")
+    # Java makes as many threads as your size has CPUs, also when the machine has more.
     return [java, f"-Xms{heap}M", f"-Xmx{heap}M", *found["flags"], *run, "--nogui"]
 
 
@@ -1089,7 +1283,18 @@ def main() -> int:
     threading.Thread(target=idle_watch, daemon=True).start()
     threading.Thread(target=usage_watch, args=(proc.pid,), daemon=True).start()
     rc = proc.wait()
-    while restarting.is_set() and not stop_requested.is_set():
+
+    def once_more() -> bool:
+        """It ended before it was ready. When the fast start did that, the normal way still works."""
+        if not fast_used or fast_off.is_set() or ready.is_set() or stop_requested.is_set():
+            return False
+        log("[manager] The fast start did not work. Starting the normal way.")
+        fast_off.set()
+        set_state(status="starting")
+        return True
+
+    while (restarting.is_set() or once_more()) and not stop_requested.is_set():
+        tried = fast_used[0] if fast_used and fast_off.is_set() else None
         try:
             try:
                 base = server_command()
@@ -1114,6 +1319,8 @@ def main() -> int:
         threading.Thread(target=reader, daemon=True).start()
         threading.Thread(target=usage_watch, args=(proc.pid,), daemon=True).start()
         rc = proc.wait()
+        if tried and ready.is_set():  # so it was the fast start, and not a plugin or the world
+            tried.with_suffix(".no").write_text("it did not start with it")
     log(f"[manager] Server exited with code {rc}.")
     set_state(status="stopping", step="Saving to volume", progress=0.8)
     commit_volume()
@@ -1124,4 +1331,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(fast_make() if os.environ.get("MC_MAKE") else main())

@@ -313,6 +313,7 @@
     themeShow(v.slice(2));
     try {
       await api("POST", "/api/theme", { theme: v.slice(2) });
+      document.dispatchEvent(new Event("mcg:theme"));
     } catch (e) {
       themeShow(old);
       say(at, e.message, true);

@@ -57,9 +57,19 @@
     if (el.dataset.act === "nav" && el.dataset.val !== document.body.dataset.view) showView(el.dataset.val);
     if (el.dataset.act === "logout") {
       await fetch("/api/logout", { method: "POST" }).catch(() => {});
+      await Promise.all([caches.delete("cubby-page"), caches.delete("cubby-files")]).catch(() => {});
       location.href = "/login" + location.hash;
     }
   });
+
+  // The browser keeps this page (sw.js), so it opens at once. After a deploy it opens the old one once, and then goes to the new one.
+  const sw = navigator.serviceWorker;
+  sw?.register("/sw.js").then(() => sw.ready).then((r) => r.active.postMessage("keep")).catch(() => {});
+  sw?.addEventListener("message", (e) => {
+    if (e.data === "out") location.href = "/login" + location.hash;
+    if (e.data === "new" && performance.now() < 30000 && !document.activeElement?.matches("input, textarea")) location.reload();
+  });
+  document.addEventListener("mcg:theme", () => sw?.controller?.postMessage("keep")); // the colors are in the page
 
   document.addEventListener("mcg:go", (e) => showView(e.detail));
   window.addEventListener("popstate", () => showView(viewFromUrl(), false));

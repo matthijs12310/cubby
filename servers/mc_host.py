@@ -9,11 +9,13 @@ Dict keys:
   mc_net:<id>  written here: run_id, tunnel addresses and what happened with interruptions
 """
 
+import base64
 import json
 import os
 import signal
 import subprocess
 import time
+import zlib
 from pathlib import Path
 
 SUPERVISOR = Path(__file__).parent / "mc_supervisor.py"
@@ -25,6 +27,12 @@ def supervisor_code() -> str:
     software = SUPERVISOR.with_name("software.py").read_text(encoding="utf-8")
     return (f"import sys, types\nsoftware = sys.modules['software'] = types.ModuleType('software')\nexec({software!r}, software.__dict__)\n"
             + SUPERVISOR.read_text(encoding="utf-8"))
+
+
+def supervisor_packed() -> str:
+    """The same, as one short argument. A Sandbox takes 64 KB of arguments at most."""
+    code = base64.b64encode(zlib.compress(supervisor_code().encode(), 9)).decode()
+    return f"import base64, zlib\nexec(compile(zlib.decompress(base64.b64decode('{code}')), 'supervisor', 'exec'))"
 
 
 def build_env(sid: str, run: dict) -> dict:
@@ -48,6 +56,12 @@ def build_env(sid: str, run: dict) -> dict:
     if cfg.get("address") == "minekube":
         env["CONNECT_ENDPOINT"] = cfg["minekube_name"]  # read by the plugin itself
     return env
+
+
+def make_fast(kind: str, version: str) -> int:
+    """The files that make this version start fast. Runs in a machine of its own, away from your worlds."""
+    env = {**os.environ, "MC_MAKE": "1", "MC_ID": "fast", "MC_TOKEN": "-", "MC_KIND": kind, "MC_VERSION": version}
+    return subprocess.run(["python3", "-c", supervisor_packed()], env=env, timeout=800).returncode
 
 
 def run_server(state_dict, volume, sid: str, run_id: str) -> str:
@@ -94,7 +108,7 @@ def run_server(state_dict, volume, sid: str, run_id: str) -> str:
             net["join_host"], net["join_port"] = game.tcp_socket
             state_dict.put(net_key, net)
             # Own process group: Modal's signal must reach only this process, so we choose what happens.
-            child = subprocess.Popen(["python3", "-c", supervisor_code()],
+            child = subprocess.Popen(["python3", "-c", supervisor_packed()],
                                      env=env, start_new_session=True)
             try:
                 return f"exit {child.wait()}"

@@ -132,6 +132,17 @@ def mc_server(sid: str, run_id: str) -> str:
     return mc_host.run_server(state_dict, servers_volume, sid, run_id)
 
 
+@app.function(image=mc_fn_image, cpu=(1, 8), memory=5120, timeout=900, region=SERVERS_REGION, volumes={"/data": servers_volume})
+def mc_fast(kind: str, version: str) -> int:
+    """Once per Minecraft version: the files for a fast start. Takes about a minute."""
+    from servers import mc_host
+
+    servers_volume.reload()
+    code = mc_host.make_fast(kind, version)
+    servers_volume.commit()
+    return code
+
+
 @app.function(image=win_image, cpu=0.125, memory=128, timeout=300, schedule=modal.Period(days=1))
 def keep_settings() -> int:
     """Modal deletes a Dict entry that nobody reads for 7 days: your list of servers. So this reads them once a day."""
@@ -219,6 +230,7 @@ def mc_tool(sid: str, name: str, action: str) -> dict:
 @modal.asgi_app(label="cubby" if APP_NAME == "modal-cloud-gaming" else f"{APP_NAME}-cubby")
 def cubby():
     from fastapi import FastAPI, Request
+    from fastapi.middleware.gzip import GZipMiddleware
     from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 
     web_dir = Path("/opt/web")
@@ -273,6 +285,18 @@ def cubby():
     fail_lock = threading.Lock()
 
     fastapi_app = FastAPI()
+
+    class Small:
+        """Sends text compressed: a third of the size. Your own files and pictures go as they are."""
+
+        def __init__(self, inner):
+            self.plain, self.gzip = inner, GZipMiddleware(inner, minimum_size=1000, compresslevel=6)
+
+        async def __call__(self, scope, receive, send):
+            path = scope.get("path", "")
+            text = scope["type"] == "http" and (path.endswith((".js", ".css", ".svg", ".md")) or not re.search(
+                r"^/api/files/download|/backups/|/pic/|\.\w+$", path))
+            await (self.gzip if text else self.plain)(scope, receive, send)
 
     @fastapi_app.middleware("http")
     async def _security_headers(req: Request, call_next):
@@ -355,7 +379,7 @@ def cubby():
     friends_look = server_routes.register(
         fastapi_app, is_authed=_is_authed, state_dict=state_dict, volume=servers_volume, mc_image=mc_image,
         region=SERVERS_REGION, win_session_fn=win_session, mc_server_fn=mc_server,
-        mc_restore_fn=mc_tool,
+        mc_restore_fn=mc_tool, mc_fast_fn=mc_fast,
     )
     novnc_dir = Path("/opt/novnc").resolve()
 
@@ -475,6 +499,11 @@ def cubby():
             return _asset(name, protected_assets[name], req)
         return JSONResponse({"ok": False, "error": "not found"}, status_code=404)
 
+    @fastapi_app.get("/sw.js")
+    async def service_worker():
+        """Keeps the page in the browser, so it opens at once. Must be at the top, or it may not answer for "/"."""
+        return FileResponse(web_dir / "sw.js", media_type="text/javascript; charset=utf-8")
+
     # --- Protected UI routes ---
     @fastapi_app.get("/")
     @fastapi_app.get("/modal")
@@ -484,4 +513,5 @@ def cubby():
             return RedirectResponse("/login", status_code=302)
         return await _page("index.html")
 
+    fastapi_app.add_middleware(Small)
     return fastapi_app

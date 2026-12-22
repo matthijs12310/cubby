@@ -14,6 +14,7 @@ Dict keys: "mc_servers" (configs), "mc_run:<id>" (running server), "mc_net:<id>"
 
 import asyncio
 import base64
+import copy
 import hashlib
 import io
 import json
@@ -192,12 +193,63 @@ def _public_cfg(cfg: dict, region: str | None) -> dict:
     return out
 
 
+class Kept:
+    """The Dict, with a copy of what we read in memory. The page asks every few seconds, and Modal's Dict is a trip of
+    ~100 ms each time. `seen` gives the copy at once and looks again behind the page. Everything that decides or changes
+    something uses `get`, which always asks the Dict."""
+
+    def __init__(self, real):
+        self.real, self.copy, self.count, self.asking = real, {}, {}, {}
+        self.get, self.put, self.pop = (type("Aio", (), {"aio": staticmethod(f)}) for f in (self._get, self._put, self._pop))
+
+    def _keep(self, key, value) -> None:
+        self.count[key] = self.count.get(key, 0) + 1
+        if isinstance(value, bytes):
+            return  # pictures have a memory of their own
+        self.copy[key] = (time.monotonic(), value)
+        if len(self.copy) > 300:
+            self.copy.pop(next(iter(self.copy)))
+
+    async def _get(self, key, default=None):
+        n = self.count.get(key, 0)
+        value = await self.real.get.aio(key, None)
+        if self.count.get(key, 0) == n:  # not changed here in the meantime
+            self._keep(key, copy.deepcopy(value))
+        return default if value is None else value
+
+    async def _put(self, key, value, **kw):
+        self.count[key] = self.count.get(key, 0) + 1
+        self.copy.pop(key, None)
+        done = await self.real.put.aio(key, value, **kw)
+        if done is not False:
+            self._keep(key, copy.deepcopy(value))
+        return done
+
+    async def _pop(self, key, default=None):
+        self.count[key] = self.count.get(key, 0) + 1
+        self.copy.pop(key, None)
+        value = await self.real.pop.aio(key, default)
+        self._keep(key, None)
+        return value
+
+    async def seen(self, key, default=None):
+        at, value = self.copy.get(key, (-1e9, None))
+        age = time.monotonic() - at
+        if age > 60:  # nobody looked for a while: too old to show
+            return await self._get(key, default)
+        if age > 1 and key not in self.asking:
+            self.asking[key] = task = asyncio.create_task(self._get(key))
+            task.add_done_callback(lambda t: (self.asking.pop(key, None), t.cancelled() or t.exception()))
+        return default if value is None else copy.deepcopy(value)
+
+
 def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, win_session_fn, mc_server_fn,
-             mc_restore_fn):
+             mc_restore_fn, mc_fast_fn=None):
     import httpx
     from fastapi import Request, WebSocket
     from fastapi.responses import JSONResponse, Response, StreamingResponse
 
+    state_dict = Kept(state_dict)
     versions_cache: dict = {}  # kind -> (when, versions)
     mc_lock = asyncio.Lock()
 
@@ -228,17 +280,26 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         except Exception:
             return default
 
-    async def _servers() -> dict:
-        s = await _dget("mc_servers", {})
+    async def _dseen(key, default=None):
+        """For showing things: what we know now, at most a few seconds old."""
+        try:
+            return await state_dict.seen(key, default)
+        except Exception:
+            return default
+
+    async def _servers(show: bool = False) -> dict:
+        s = await (_dseen if show else _dget)("mc_servers", {})
         return {k: _with_defaults(v) for k, v in s.items()} if isinstance(s, dict) else {}
 
     # ------------------------------------------------------------------ Minecraft
-    async def _run_info(sid: str) -> dict | None:
-        r = await _dget(f"mc_run:{sid}")
+    async def _run_info(sid: str, show: bool = False) -> dict | None:
+        r = await (_dseen if show else _dget)(f"mc_run:{sid}")
         if not isinstance(r, dict):
             return None
         if r.get("run_id"):
-            net = await _dget(f"mc_net:{sid}")
+            net = await (_dseen if show else _dget)(f"mc_net:{sid}")
+            if show and not (isinstance(net, dict) and net.get("run_id") == r["run_id"] and net.get("api_host")):
+                net = await _dget(f"mc_net:{sid}")  # it is starting: the address can be there any moment
             if isinstance(net, dict) and net.get("run_id") == r["run_id"]:
                 r = {**r, **net}
         return r
@@ -290,8 +351,30 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
 
     lines: list = []
 
+    def _make_fast(need: dict) -> None:
+        """A server runs a version without fast start files: make them once, for the next start."""
+        key = f"mc_fast:{str(need.get('key'))[:100]}"
+        if mc_fast_fn is None or key in fast_asked or need.get("kind") not in software.KINDS:
+            return
+        fast_asked.add(key)
+
+        async def go():
+            try:
+                if not await state_dict.put.aio(key, time.time(), skip_if_exists=True):
+                    if time.time() - float(await _dget(key, 0) or 0) < 86400:
+                        return  # being made, or it failed today
+                    await state_dict.put.aio(key, time.time())
+                await mc_fast_fn.spawn.aio(need["kind"], str(need["version"]))
+            except Exception as e:
+                print(f"[mc] no fast start files: {e!r}", flush=True)
+        task = asyncio.create_task(go())
+        claim_tasks.add(task)
+        task.add_done_callback(claim_tasks.discard)
+
+    fast_asked: set = set()
+
     async def _mc_state(sid: str, cfg: dict) -> dict:
-        run = await _run_info(sid)
+        run = await _run_info(sid, show=True)
         base = {"status": "stopped", "step": "Stopped", "players": [], "join": None}
         if not run:
             return base
@@ -311,6 +394,8 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                 if s.get("status") == "stopped":  # the container is still closing: Start would do nothing yet
                     s.update(status="stopping", step="Almost done", progress=0.95)
                 s["join"] = _join_address(run, cfg)
+                if s.get("fast_need"):
+                    _make_fast(s["fast_need"])
                 if "minekube" in s:  # the name that is really loaded; servers started before this existed don't tell
                     on = s["minekube"] and s["minekube"] == cfg.get("minekube_name")
                     s["join"]["minekube"] = f"{s['minekube']}.play.minekube.net" if on else None
@@ -373,7 +458,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                     pass  # the download site is not answering: the next page load tries again
             latest_tasks[kind] = task = asyncio.create_task(look())
             task.add_done_callback(lambda _: latest_tasks.pop(kind, None))
-        return known["version"] or str(await _dget(f"mc_latest:{kind}", "") or "")
+        return known["version"] or str(await _dseen(f"mc_latest:{kind}", "") or "")
 
     latest_tasks: dict = {}
 
@@ -381,7 +466,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
     async def mc_list(req: Request):
         if not is_authed(req):
             return unauthorized()
-        servers = await _servers()
+        servers = await _servers(show=True)
         kinds = sorted({_kind(cfg) for cfg in servers.values()})
         states, newest = await asyncio.gather(asyncio.gather(*[_mc_state(sid, cfg) for sid, cfg in servers.items()]),
                                               asyncio.gather(*[_latest(k) for k in kinds]))
@@ -802,7 +887,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
     async def _by_token(kind: str, token: str):
         """Server of a friends link ("wake_token") or of a Railway listener ("gate_token")."""
         if WAKE_RE.fullmatch(token):
-            for sid, cfg in (await _servers()).items():
+            for sid, cfg in (await _servers(show=True)).items():
                 if cfg.get(kind) and secrets.compare_digest(cfg[kind], token):
                     return sid, cfg
         return None, None
@@ -978,7 +1063,8 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             run = {"token": secrets.token_urlsafe(24), "started_at": time.time(), "cfg": cfg}
             if icon := await _game_icon(sid, cfg):
                 run["icon"] = icon
-            cpu = (cfg["cpu_min"], cfg["cpu"])  # reserved (always paid), max (extra is paid while used)
+            # Reserved (always paid), max (extra is paid while used). A higher max does not start faster (measured), and it stays.
+            cpu = (cfg["cpu_min"], cfg["cpu"])
             memory = int(cfg["ram_mb"]) + MC_OVERHEAD_MB
             # The supervisor stops the server at max_hours; Modal's own limit is only the backstop.
             timeout = int(cfg["max_hours"]) * 3600 + 900
@@ -994,7 +1080,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                     idle = int(cfg["idle_min"])
                     app = await modal.App.lookup.aio(win.state_dict_app_name(), create_if_missing=True)
                     sb = await modal.Sandbox.create.aio(
-                        "python3", "-c", mc_host.supervisor_code(),
+                        "python3", "-c", mc_host.supervisor_packed(),
                         app=app, image=mc_image, env=mc_host.build_env(sid, run), volumes={"/data": volume},
                         cpu=cpu, memory=memory, timeout=timeout,
                         # Backstop if the supervisor hangs: Modal stops the sandbox when no tunnel is in use.
@@ -1422,8 +1508,8 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         return {"ok": True, "size": size}
 
     # ------------------------------------------------------------------ Windows VPS
-    async def _win_state() -> dict:
-        st, disk = await asyncio.gather(_dget("win"), _dget("win_disk"))
+    async def _win_state(show: bool = False) -> dict:
+        st, disk = await asyncio.gather(*[(_dseen if show else _dget)(k) for k in ("win", "win_disk")])
         st = st if isinstance(st, dict) else win.default_state()
         if st.get("status") in ("starting", "running", "saving") and st.get("call_id"):
             try:
@@ -1450,7 +1536,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
     async def win_status(req: Request):
         if not is_authed(req):
             return unauthorized()
-        return {"ok": True, "state": await _win_state()}
+        return {"ok": True, "state": await _win_state(show=True)}
 
     @fastapi_app.post("/api/win/start")
     async def win_start(req: Request):
