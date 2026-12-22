@@ -1,9 +1,11 @@
-/** Makes the cards on Home from the data: what a card says, for a Minecraft server and for Windows.
+/** Makes the cards on Home from the data: what a card says, for a Minecraft server and for a desktop.
 
     A card has: key, name, link, status, color, price, power (for PowerButton), and
     figuresOff and figuresOn: three figures {value, label, part}. `part` (0 to 1) is for the bar under it. */
-import { isOff, serverPower, windowsPower } from "../lib/power.js";
-import { priceText, SERVER_STATUS, statusColor, timeSince, WINDOWS_STATUS } from "../lib/text.js";
+import { isStopping, sizeOf } from "../lib/desktops.svelte.js";
+import { linkTo } from "../lib/page.svelte.js";
+import { desktopPower, isOff, serverPower } from "../lib/power.js";
+import { DESKTOP_STATUS, priceText, SERVER_STATUS, statusColor, timeSince } from "../lib/text.js";
 import { versionOf } from "../lib/versions.svelte.js";
 
 const inGB = (megabytes) => megabytes / 1024;
@@ -73,27 +75,29 @@ function serverFigures(server, maxPlayers) {
 const isTestingPlayit = (server) =>
   server.address === "playit" && (server.newPlayit || !!server.state.playit_step);
 
-export function windowsCard(windows, pickedSize, isStopping) {
-  const { status } = windows;
-  const size = windows.sizes?.[isOff(status) ? pickedSize : windows.size || pickedSize];
+export function desktopCard(desktop) {
+  const { id, name, state } = desktop;
+  const { status } = state;
+  const size = sizeOf(isOff(status) ? desktop : { ...desktop, size: state.size ?? desktop.size });
   const machine = [
     { value: size?.cpu ?? "-", label: "CPU" },
     { value: size ? `${inGB(size.memory)} GB` : "-", label: "memory" },
   ];
-  const step = status === "error" ? windows.error : status === "starting" ? windows.step : "";
+  const step = status === "error" ? state.error : status === "starting" ? state.step : "";
   return {
-    key: "win",
-    name: "Windows",
-    link: "#windows",
-    status: step || WINDOWS_STATUS[status] || status,
+    key: `desktop ${id}`,
+    desktop,
+    name,
+    link: linkTo.desktop(id),
+    status: step || DESKTOP_STATUS[status] || status,
     color: statusColor(status),
     price: size ? priceText(size.cost_hour) : "",
     costs: isOff(status) ? null : (size?.cost_hour ?? { low: 0, high: 0 }),
-    figuresOff: [...machine, { value: windows.disk ? "Yes" : "No", label: "saved files" }],
+    figuresOff: [...machine, { value: state.disk ? "Yes" : "No", label: "saved files" }],
     figuresOn:
       status === "running"
-        ? [...machine, { value: windows.ready_at ? timeSince(windows.ready_at) : "-", label: "on for" }]
+        ? [...machine, { value: state.ready_at ? timeSince(state.ready_at) : "-", label: "on for" }]
         : null,
-    power: windowsPower(windows, isStopping),
+    power: desktopPower(state, isStopping(id)),
   };
 }

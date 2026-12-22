@@ -2,9 +2,9 @@
 export const data = $state({
   /** There is a list of servers to show. */
   loaded: false,
-  /** The servers and Windows come from Modal now, and not from what this tab remembered (remember.js). */
+  /** The servers and desktops come from Modal now, and not from what this tab remembered (remember.js). */
   areServersReal: false,
-  isWindowsReal: false,
+  areDesktopsReal: false,
   /** Why the servers could not be loaded. */
   problem: "",
   /** The Minecraft servers, as GET /api/mc/servers gives them. We add two marks: `deleting`, while one is being
@@ -18,14 +18,14 @@ export const data = $state({
   players: {},
   /** Server id -> {plugins, backups}, as GET /api/mc/servers/{id}/files gives them. */
   serverFiles: {},
-  /** The Windows VPS, as GET /api/win/status gives it. */
-  windows: null,
-  /** Why its status could not be loaded. */
-  windowsProblem: "",
-  /** The size that is picked for the next start of Windows. */
-  windowsSize: "s",
-  /** Stop is pressed, or Windows is saving. */
-  windowsStopping: false,
+  /** The desktops, as GET /api/desktops gives them. What they do now is in their `state`. */
+  desktops: [],
+  /** Windows and the Linux distros: [{id, name, sizes, looks}]. */
+  systems: [],
+  /** Why they could not be loaded. */
+  desktopsProblem: "",
+  /** Where the machines are, like "eu". null is anywhere. */
+  region: null,
 });
 
 export const findServer = (id) => data.servers.find((server) => server.id === id);

@@ -44,7 +44,6 @@
     onclick={() => page.name !== name && open(linkTo[name]())}
   >
     <Icon name={icon} /><span>{text}</span>
-    {#if name === "windows"}<i class="dot {data.windows ? statusColor(data.windows.status) : ''}"></i>{/if}
   </button>
 {/snippet}
 
@@ -79,8 +78,21 @@
     {/each}
   </div>
 
-  <div class="title" data-comes-in>Desktops</div>
-  {@render pageButton("windows", "monitor", "Windows")}
+  {#if data.desktops.length}
+    <div class="title" data-comes-in>Desktops</div>
+    <div class="servers" data-comes-in>
+      {#each data.desktops as desktop (desktop.id)}
+        <a
+          class="it"
+          href={linkTo.desktop(desktop.id)}
+          aria-current={page.name === "desktop" && page.serverId === desktop.id ? "page" : undefined}
+        >
+          <Icon name="monitor" /><span>{desktop.name}</span>
+          <i class="dot {statusColor(desktop.state.status)}"></i>
+        </a>
+      {/each}
+    </div>
+  {/if}
   <span class="grow"></span>
   {@render pageButton("files", "folder", "Files")}
   <ThemeButton class="it dim" data-comes-in><Icon name="paint" /><span>Theme</span></ThemeButton>

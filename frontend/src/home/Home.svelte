@@ -16,16 +16,14 @@
   import { priceText } from "../lib/text.js";
   import CardList from "./CardList.svelte";
   import Credit from "./Credit.svelte";
-  import { serverCard, windowsCard } from "./cards.js";
+  import { desktopCard, serverCard } from "./cards.js";
 
   const games = $derived(listedServers().map((server) => serverCard(server, data.latest)));
-  const desktops = $derived(
-    data.windows ? [windowsCard(data.windows, data.windowsSize, data.windowsStopping)] : [],
-  );
+  const desktops = $derived(data.desktops.map(desktopCard));
   // One part per kind of service. A new kind is one more line here.
   const kinds = $derived([
     { id: "games", icon: "cube", name: "Games", cards: games, canAdd: true },
-    { id: "desktops", icon: "monitor", name: "Desktops", cards: desktops },
+    { id: "desktops", icon: "monitor", name: "Desktops", cards: desktops, canAdd: desktops.length > 0 },
   ]);
 
   const services = $derived([...games, ...desktops].filter((card) => !card.draft));

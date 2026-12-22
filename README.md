@@ -1,6 +1,6 @@
 # Cubby
 
-Minecraft servers and a Windows VPS on your own [Modal](https://modal.com) account, in one dashboard. Start a server when you want to play; it stops by itself when it is empty.
+Minecraft servers and desktops (Windows and Linux) on your own [Modal](https://modal.com) account, in one dashboard. Start a server when you want to play; it stops by itself when it is empty.
 
 ### What is Modal?
 
@@ -41,7 +41,7 @@ Everything runs in **your own Modal account**:
 
 - **Dashboard** (`dashboard/`, `frontend/`, `web/`): a small web app that stops when nobody uses it. The home page shows what is on and how much it costs.
 - **Minecraft servers** run in Modal Functions (or Sandboxes, your choice). Their files live on the `cubby-servers` Volume.
-- **Windows VPS** runs in a Modal Sandbox. Its disk is saved as a Modal filesystem snapshot.
+- **Desktops** run in a Modal Sandbox. The disk is saved as a Modal filesystem snapshot.
 
 The code of the servers is in `servers/`. Some names still say "cloud-gaming": this project started as a cloud gaming setup, which was removed (it is still in the Git history).
 
@@ -82,15 +82,18 @@ By starting a server you accept the [Minecraft EULA](https://aka.ms/MinecraftEUL
 
 Sidebar → **Files**: everything on your Volume. Open folders, download, upload (also by dropping files on the list) and delete. The files of a running server can't be changed: stop it first. Each server also has a **Files** tab with only its own files.
 
-## Windows VPS
+## Desktops
 
-Sidebar → **Windows**. Windows Server 2025 in a [Modal Windows Sandbox](https://modal.com/docs/guide/sandbox-windows) (beta, CPU only, no GPU).
+**New** → **Windows** or **Linux**. You can have more than one, and they can run at the same time.
 
-- **Desktop in the dashboard** (noVNC, works on phones too) and **Remote Desktop (RDP)** from your PC: address, user, password and a `.rdp` file are on the page.
-- **Sizes:** 2 CPU / 4 GiB ($0.23-0.60/h), 4 / 8 ($0.47-1.20/h), 8 / 16 ($0.93-2.40/h). You pay the low price while Windows does nothing, and more only while it uses the CPU. Picked at each start.
+- **Windows:** Windows Server 2025 in a [Modal Windows Sandbox](https://modal.com/docs/guide/sandbox-windows) (beta).
+- **Linux:** Ubuntu or Debian with XFCE, KDE Plasma or MATE, and Fedora with XFCE, MATE or Cinnamon. It runs in a virtual machine of its own, with Firefox in it and `sudo` without a password. The first start of each kind takes a few minutes, because Modal installs it then. After that it takes seconds.
+- All of them: CPU only, no GPU, and no sound.
+- **In the dashboard** (noVNC, works on phones too) and with **Remote Desktop (RDP)** from your PC: address, user, password and a `.rdp` file are on the page.
+- **Price:** Windows from $0.23/h, Linux from $0.10/h in Europe. You pay the low price while it does nothing, and more only while it uses the CPU. You can pick another size before each start.
 - **No free computer in Europe?** After 20 seconds you can press **Start anywhere**. Cubby keeps looking in Europe too and takes the first one.
-- **Saved disk:** on stop, the whole disk is saved (installed apps, files, settings). The next start boots it in about 10 s in your region. **Clean Windows** deletes it.
-- **Keep apps open** (optional): also saves memory, so Windows wakes up with your apps still open in ~5 s. Modal can't pin the region for this, so it runs in US East, and the saved memory lasts 7 days (then it boots the saved disk).
+- **Saved disk:** on stop, the whole disk is saved (installed apps, files, settings). The next start boots it in about 10 s in your region. **Start clean** deletes it.
+- **Keep apps open** (Windows only, optional): also saves memory, so Windows wakes up with your apps still open in ~5 s. Modal can't pin the region for this, so it runs in US East, and the saved memory lasts 7 days (then it boots the saved disk).
 - **Stops by itself** when nobody watched the desktop (browser view or RDP) for N minutes (default 15), and at the max run time.
 
 ## Security

@@ -1,4 +1,4 @@
-<!-- The desktop of Windows, or what it is doing now. -->
+<!-- The screen of a desktop, or what it is doing now. -->
 <script>
   import FadingText from "../components/FadingText.svelte";
   import Icon from "../components/Icon.svelte";
@@ -10,36 +10,38 @@
   import { fadeIn, openDown } from "../lib/motion.svelte.js";
   import { refresh } from "../lib/refresh.js";
 
-  let { windows } = $props();
+  let { desktop } = $props();
 
-  const isOn = $derived(windows.status === "running");
+  const { state: now } = $derived(desktop);
+
+  const isOn = $derived(now.status === "running");
   const text = $derived(
     {
-      starting: windows.step || "Starting",
+      starting: now.step || "Starting",
       saving: "Saving your files",
-      error: windows.error || "Windows failed to start",
-    }[windows.status] ?? "Off",
+      error: now.error || "It failed to start",
+    }[now.status] ?? "Off",
   );
   const message = new Message();
 
   /** Modal has no room in Europe now. */
   async function startAnywhere(button, busy) {
     busy();
-    await api("POST", "/api/win/anywhere");
+    await api("POST", `/api/desktops/${desktop.id}/anywhere`);
     refresh();
   }
 </script>
 
 <div class="screen">
-  <!-- An open desktop keeps Windows awake, so it is only there while you look at it. -->
-  {#if isOn && data.isWindowsReal}
-    <iframe title="Windows desktop" src="/win/view?embed=1" transition:fadeIn></iframe>
+  <!-- An open desktop keeps it on, so it is only there while you look at it. -->
+  {#if isOn && data.areDesktopsReal}
+    <iframe title={desktop.name} src="/desktops/{desktop.id}/view?embed=1" transition:fadeIn></iframe>
   {/if}
   {#if !isOn}
     <div class="off" transition:fadeIn>
       <Icon name="monitor" size={48} />
       <span role="status"><FadingText {text} /></span>
-      {#if windows.status === "starting" && windows.ask}
+      {#if now.status === "starting" && now.ask}
         <div transition:openDown>
           <WorkButton class="primary" icon="send" {message} onclick={startAnywhere}>Start anywhere</WorkButton
           >

@@ -1,7 +1,7 @@
 import { help } from "./help/help.svelte.js";
 
 /* Easter eggs: click the menu item of the page where you already are, fast. The more clicks, the more happens.
-   Home: cubes. Console: animals. Players: balloons. Windows: screensaver. They only draw on top, nothing can be hit. */
+   Home: cubes. Console: animals. Players: balloons. Desktops: screensaver. They only draw on top, nothing can be hit. */
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -522,7 +522,7 @@ function balloons(n, from) {
   l.idle = performance.now() + 1700;
 }
 
-/* ---- Windows: more and more icons bounce around */
+/* ---- Desktops: more and more icons bounce around */
 const COLORS = ["#7bf062", "#8ab8ff", "#ffb26b", "#ff8f85", "#d7a6ff", "#ffe08a"];
 const MONITOR = new Path2D("M3 4h18v12H3zM8 20h8M12 16v4");
 function saver(n) {
@@ -590,7 +590,7 @@ document.addEventListener(
     );
     if (!b || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const page = help.pageName;
-    const egg = { home: cubes, console: animals, players: balloons, windows: saver }[page];
+    const egg = { home: cubes, console: animals, players: balloons, desktop: saver }[page];
     if (!egg) return;
     const now = performance.now();
     count = page === where && now - last < 600 ? count + 1 : 1;

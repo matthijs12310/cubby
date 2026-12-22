@@ -15,7 +15,7 @@
 - You pay while something runs. An off server costs nothing, only a little for its files.
 - A small server costs about $0.05 per hour when it is quiet, more when it is busy.
 - Servers stop by themselves when nobody plays.
-- Windows costs more. Stop it when you are done.
+- A desktop costs more. Stop it when you are done.
 
 > Modal gives each account free credit every month. See your use on modal.com, under **Usage**.
 
@@ -104,19 +104,20 @@ Another kind for the same world: **Settings** → **Kind**. The next start makes
 
 The **Files** tab of a server shows only the files of that server.
 
-## Windows
-<!-- windows monitor -->
-1. Pick a size and press **Start**. The first start takes about a minute, later ones about 15 seconds.
-2. Use Windows in the page, also on your phone.
+## Desktops
+<!-- desktop monitor -->
+1. Pick a size and press **Start**.
+2. Use it in the page, also on your phone.
 3. Press **Stop** when you are done.
 
+- The first start is slow: about a minute for Windows, a few minutes for Linux. Later ones take about 15 seconds.
 - **Keep my files** saves the whole disk when it stops.
 - **Keep apps open** also saves open apps, but then Windows runs in the US.
 - **Start anywhere** shows when no computer is free in Europe. It works the same, only a bit slower to look at.
 
 ## Remote Desktop
-<!-- windows link -->
-1. Start Windows.
+<!-- desktop link -->
+1. Start the desktop.
 2. Download the `.rdp` file and open it.
 3. Press **Password** to copy the password, and paste it.
 

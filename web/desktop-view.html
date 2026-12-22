@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <title>Windows VPS</title>
+    <title>Desktop</title>
     <link rel="icon" href="/static/cubby.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -171,11 +171,10 @@
     <div id="clip" hidden>
       <textarea
         id="clipText"
-        placeholder="Text here is sent to the Windows clipboard. Text copied in Windows shows here."
+        placeholder="Text here goes to the clipboard of the desktop. Text copied there shows here."
       ></textarea>
       <div style="display: flex; gap: 6px; justify-content: flex-end">
-        <button type="button" id="clipSend">Send to Windows</button
-        ><button type="button" id="clipClose">Close</button>
+        <button type="button" id="clipSend">Send</button><button type="button" id="clipClose">Close</button>
       </div>
     </div>
     <div class="bar">
@@ -196,6 +195,8 @@
       let rfb = null;
       let retry = 0;
       let password = "";
+      let isWindows = true;
+      const address = `/api/desktops/${location.pathname.split("/")[2]}`;
 
       function setState(text, cls = "") {
         state.textContent = text;
@@ -215,22 +216,24 @@
       }
 
       async function creds() {
-        const r = await fetch("/api/win/creds", { cache: "no-store" });
+        const r = await fetch(`${address}/creds`, { cache: "no-store" });
         if (r.status === 401) {
           location.href = "/login";
           return "";
         }
         const j = await r.json();
+        isWindows = j.user === "Administrator";
+        $("#cadBtn").hidden = !isWindows;
         return j.vnc_password || "";
       }
 
       async function connect() {
         if (!password) password = await creds();
-        const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/win/vnc`;
+        const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${address}/screen`;
         rfb = new RFB($("#screen"), url, { credentials: { password }, wsProtocols: ["binary"] });
         rfb.scaleViewport = localStorage.getItem("mcg_win_scale") !== "0";
         rfb.clipViewport = !rfb.scaleViewport;
-        rfb.resizeSession = false;
+        rfb.resizeSession = !isWindows; // Linux makes its screen as big as this window
         rfb.focusOnClick = true;
         rfb.showDotCursor = true; // Windows sends no cursor until it changes: a dot is better than nothing
         $("#scaleBtn").textContent = rfb.scaleViewport ? "Fit" : "1:1";
@@ -248,15 +251,15 @@
         });
         rfb.addEventListener("disconnect", (e) => {
           rfb = null;
-          if (retry > 8) return setState("Disconnected. Is Windows still running?", "bad");
+          if (retry > 8) return setState("Disconnected. Is it still running?", "bad");
           retry += 1;
           setWait("Connecting again");
           setTimeout(connect, Math.min(8000, 800 * retry));
         });
       }
 
-      // noVNC asks for the next picture when the last one is in, so Windows far away gave 5 pictures per second. Asking
-      // ahead makes that about 20 (measured from Europe to US East). Windows only sends what changed.
+      // noVNC asks for the next picture when the last one is in, so a desktop far away gave 5 pictures per second. Asking
+      // ahead makes that about 20 (measured from Europe to US East). It only sends what changed.
       setInterval(() => {
         if (
           !rfb ||

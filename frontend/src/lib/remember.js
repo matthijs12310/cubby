@@ -19,7 +19,7 @@ export function recall() {
     return null;
   }
   delete sessionStorage.cubbySeen;
-  if (!kept?.data?.windows || kept.version !== version() || Date.now() - kept.time > MAX_AGE_MS) return null;
+  if (!kept?.data?.desktops || kept.version !== version() || Date.now() - kept.time > MAX_AGE_MS) return null;
   Object.assign(data, kept.data);
   for (const name in kept.things) Object.assign(things[name] ?? {}, kept.things[name]);
   return () => {
@@ -37,7 +37,7 @@ export function beforeKept(action) {
 /** `canKeep()` tells if this is a good moment. */
 export function rememberWhenClosed(canKeep) {
   addEventListener("pagehide", () => {
-    if (!data.areServersReal || !data.isWindowsReal || !canKeep()) return;
+    if (!data.areServersReal || !data.areDesktopsReal || !canKeep()) return;
     lastThings.forEach((action) => action());
     try {
       sessionStorage.cubbySeen = JSON.stringify({
@@ -51,7 +51,9 @@ export function rememberWhenClosed(canKeep) {
           servers: data.servers.filter((server) => !server.deleting),
           latest: data.latest,
           pricing: data.pricing,
-          windows: data.windows,
+          desktops: data.desktops,
+          systems: data.systems,
+          region: data.region,
           serverFiles: data.serverFiles,
           // Without `v`: the next question is answered at once.
           players: Object.fromEntries(

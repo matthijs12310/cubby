@@ -8,7 +8,7 @@ import time
 import modal
 
 from servers import mc_host
-from servers import windows
+from servers import desktops
 
 from .errors import ApiError
 from .server_settings import EXTRA_MEMORY_MB
@@ -67,7 +67,7 @@ class ServerPower:
 
     async def _start_sandbox(self, server_id: str, run: dict, size: dict) -> None:
         idle_minutes = int(run["cfg"]["idle_min"])
-        app = await modal.App.lookup.aio(windows.state_dict_app_name(), create_if_missing=True)
+        app = await modal.App.lookup.aio(desktops.state_dict_app_name(), create_if_missing=True)
         sandbox = await modal.Sandbox.create.aio(
             "python3", "-c", mc_host.supervisor_packed(),
             app=app,

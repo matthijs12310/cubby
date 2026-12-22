@@ -1,4 +1,4 @@
-"""Cubby: a password-protected dashboard for Minecraft servers and a Windows VPS on your own Modal account.
+"""Cubby: a password-protected dashboard for Minecraft servers and desktops (Windows and Linux) on your own Modal account.
 
 This file only makes the parts on Modal: the functions, their machines, and the storage.
 `cubby` is the web app (small, CPU, stops when idle). Its code is in dashboard/, and its pages are in web/.
@@ -92,7 +92,7 @@ dash_image = base_image.dockerfile_commands(
     "COPY servers/mob_textures.py /opt/",
     _at_the_same_time(
         "pip install -q --no-cache-dir --no-compile --disable-pip-version-check fastapi 'uvicorn[standard]' httpx",
-        # The viewer of the Windows VPS (behind the login of the dashboard).
+        # The viewer of the desktops (behind the login of the dashboard).
         _unpack(f"https://github.com/novnc/noVNC/archive/refs/tags/{NOVNC_VERSION}.tar.gz", "/opt/novnc"),
         # Pictures of animals for an easter egg, from Mojang's own Minecraft client. Not in this repo.
         "python /opt/mob_textures.py /opt/web",
@@ -124,17 +124,15 @@ def _with_our_code(image: modal.Image) -> modal.Image:
 
 
 mc_fn_image = _with_our_code(mc_image)
-win_image = _with_our_code(base_image)
+small_image = _with_our_code(base_image)
 
 
-@app.function(image=win_image, cpu=0.125, memory=256, timeout=24 * 3600)
-def win_session(size: str = "s", idle_min: int = 15, max_hours: int = 8, keep_disk: bool = True,
-                fast_resume: bool = False) -> dict:
-    """Runs one Windows VPS session: boots the sandbox, watches idle time, saves the disk on stop."""
-    from servers import windows
+@app.function(image=small_image, cpu=0.125, memory=256, timeout=24 * 3600)
+def desktop_session(desktop_id: str, settings: dict) -> dict:
+    """Runs one desktop: boots the sandbox, watches idle time, saves the disk on stop."""
+    from servers import desktops
 
-    return windows.run_session(state_dict, modal.current_function_call_id(), size, float(idle_min),
-                               float(max_hours), keep_disk, SERVERS_REGION, fast_resume)
+    return desktops.run_session(state_dict, modal.current_function_call_id(), desktop_id, settings, SERVERS_REGION)
 
 
 @app.function(
@@ -159,7 +157,7 @@ def mc_fast(kind: str, version: str) -> int:
     return code
 
 
-@app.function(image=win_image, cpu=0.125, memory=128, timeout=300, schedule=modal.Period(days=1))
+@app.function(image=small_image, cpu=0.125, memory=128, timeout=300, schedule=modal.Period(days=1))
 def keep_settings() -> int:
     """Modal deletes a Dict entry that nobody reads for 7 days: your list of servers. So this reads them once a day."""
     keys = list(state_dict.keys())
@@ -200,6 +198,6 @@ def cubby():
         run_minecraft=mc_server,
         world_tool=mc_tool,
         prepare_fast_start=mc_fast,
-        run_windows=win_session,
+        run_desktop=desktop_session,
     )
     return create_app(parts, VERSION, web_folder=Path("/opt/web"), novnc_folder=Path("/opt/novnc"))

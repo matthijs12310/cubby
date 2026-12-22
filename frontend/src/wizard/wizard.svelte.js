@@ -2,6 +2,7 @@
 import { api } from "../lib/api.js";
 import { ask } from "../lib/bubble.svelte.js";
 import { findServer } from "../lib/data.svelte.js";
+import { loadDesktops } from "../lib/desktops.svelte.js";
 import { listedServers } from "../lib/listed-servers.svelte.js";
 import { kindOf } from "../lib/minecraft.js";
 import { lessMotion } from "../lib/motion.svelte.js";
@@ -17,6 +18,7 @@ import { saveSettings, serverMessage } from "../lib/settings.svelte.js";
 import { loadVersions } from "../lib/versions.svelte.js";
 import { askRestart } from "../server/ask-restart.js";
 import { createServer } from "./create-server.js";
+import { NewDesktop } from "./new-desktop.svelte.js";
 import { freeName, NewServer } from "./new-server.svelte.js";
 
 /** You see your choice for a moment before the next step comes in. */
@@ -42,8 +44,13 @@ class Wizard {
     const { form } = this;
     const isSame = draft ? form.draft?.id === draft.id : !form.draft || form.isBusy;
     if (!isSame) this.form = new NewServer(draft);
+    if (this.form.isDesktop) return this.#show();
     if (!this.form.draft) this.form.automaticName = freeName(); // the last one may be taken now
     this.loadVersions();
+    this.#show();
+  }
+
+  #show() {
     this.isOpen = this.isVisible = true;
   }
 
@@ -91,6 +98,17 @@ class Wizard {
 
   // ---- steps
 
+  /** The first step: a desktop has other steps than a Minecraft server. */
+  makeDesktop(isLinux) {
+    this.form = new NewDesktop(isLinux, this.form.position);
+  }
+
+  #backToService() {
+    const { position } = this.form;
+    this.form = new NewServer();
+    this.form.position = position - 1;
+  }
+
   next() {
     const { form } = this;
     clearTimeout(this.#nextStepTimer);
@@ -118,6 +136,7 @@ class Wizard {
       return;
     }
     if (form.isForSettings) return form.goTo("address", -1);
+    if (form.isDesktop && form.steps.indexOf(form.step) === 1 && !form.before) return this.#backToService();
     if (!form.before) return form.goTo(form.steps[form.steps.indexOf(form.step) - 1], -1);
 
     const belongsTo = { playit: "address", minekube: "address", railway: "starter", customSize: "size" }[
@@ -154,6 +173,7 @@ class Wizard {
   skipToSummary() {
     const { form } = this;
     clearTimeout(this.#nextStepTimer);
+    if (form.isDesktop) return form.goTo("summary", 1);
     if (!form.address || (form.address === "playit" && !form.isPlayitConnected)) form.address = "modal";
     if (form.starter === "railway" && !form.isRailwayConnected) form.starter = "link";
     form.save();
@@ -199,8 +219,23 @@ class Wizard {
 
   // ---- the last step
 
+  async #createDesktop(form) {
+    form.progress = { text: "Creating", part: 0.5 };
+    try {
+      const { id } = await api("POST", "/api/desktops", form.toRequest());
+      await loadDesktops();
+      const isStillHere = this.isShowing(form);
+      this.#startOver(form);
+      if (isStillHere) open(linkTo.desktop(id));
+    } catch (error) {
+      form.progress = null;
+      form.showError("footer", `Not created yet: ${error.message}`);
+    }
+  }
+
   async create() {
     const { form } = this;
+    if (form.isDesktop) return this.#createDesktop(form);
     try {
       await createServer(form);
     } catch (error) {

@@ -28,7 +28,7 @@ def create_app(parts: ModalParts, version: str, web_folder: Path, novnc_folder: 
     async def add_headers(request: Request, call_next):
         response = await call_next(request)
         path = request.url.path
-        shown_in_our_page = path.startswith(("/win/", "/novnc/"))
+        shown_in_our_page = path.startswith(("/desktops/", "/novnc/"))
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "SAMEORIGIN" if shown_in_our_page else "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -50,7 +50,7 @@ def create_app(parts: ModalParts, version: str, web_folder: Path, novnc_folder: 
         app.include_router(subject.make_router(cubby), dependencies=[Depends(login.must_be_logged_in)])
     for subject in routes.PUBLIC:
         app.include_router(subject.make_public_router(cubby))
-    app.include_router(routes.windows.make_screen_router(cubby, login.is_logged_in))
+    app.include_router(routes.desktops.make_screen_router(cubby, login.is_logged_in))
     app.include_router(login.make_router())
     app.include_router(pages.make_router(cubby, login, version, web_folder, novnc_folder))
 

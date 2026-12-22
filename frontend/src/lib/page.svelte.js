@@ -4,10 +4,10 @@
       /#minecraft/my-server/settings       a tab of a server (without a tab: the console)
       /#minecraft/my-server/files/world    a folder of a server
       /#files/servers                      a folder
-      /#windows                            Windows */
+      /#desktop/windows                    a desktop */
 import { switchServer } from "../server/switch-server.js";
 
-const PAGES = ["home", "minecraft", "files", "windows"];
+const PAGES = ["home", "minecraft", "files", "desktop"];
 const TABS = ["console", "players", "plugins", "backups", "files", "settings"];
 
 export const page = $state(readAddress());
@@ -15,6 +15,8 @@ export const page = $state(readAddress());
 function readAddress() {
   const [name, ...rest] = location.hash.slice(1).split("/").filter(Boolean).map(decodeURIComponent);
   if (name === "files") return { name, serverId: "", tab: "", folder: rest.join("/") };
+  if (name === "windows") return { name: "desktop", serverId: "windows", tab: "", folder: "" }; // old bookmarks
+  if (name === "desktop") return { name, serverId: rest[0] ?? "", tab: "", folder: "" };
   if (name === "minecraft") {
     const [serverId = "", tab, ...folders] = rest;
     return {
@@ -31,7 +33,7 @@ const link = (...parts) => "#" + parts.filter(Boolean).map(encodeURIComponent).j
 
 export const linkTo = {
   home: () => location.pathname,
-  windows: () => "#windows",
+  desktop: (id) => link("desktop", id),
   server: (id, tab) => link("minecraft", id, tab === "console" ? "" : tab),
   /** `folder` is like "servers/my-server/world". */
   files: (folder = "") => link("files", ...folder.split("/")),

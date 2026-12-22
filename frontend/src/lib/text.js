@@ -39,7 +39,7 @@ export const SERVER_STATUS = {
   error: "Error",
 };
 
-export const WINDOWS_STATUS = {
+export const DESKTOP_STATUS = {
   stopped: "Off",
   starting: "Starting",
   running: "Running",

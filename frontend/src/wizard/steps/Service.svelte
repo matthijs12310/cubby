@@ -2,13 +2,13 @@
 <script>
   import Icon from "../../components/Icon.svelte";
   import { data } from "../../lib/data.svelte.js";
+  import { systemOf } from "../../lib/desktops.svelte.js";
   import { costPerHour, SIZES } from "../../lib/minecraft.js";
-  import { linkTo, open } from "../../lib/page.svelte.js";
   import { dollars } from "../../lib/text.js";
   import { wizard } from "../wizard.svelte.js";
 
   const from = (price) => (price == null ? "" : `from ${dollars(price)}/h`);
-  const windowsPrices = $derived(Object.values(data.windows?.sizes || {}).map((size) => size.cost_hour.low));
+  const cheapest = (system) => systemOf(system)?.sizes[0].cost_hour.low;
 
   const services = $derived([
     {
@@ -20,16 +20,16 @@
     {
       icon: "monitor",
       name: "Windows",
-      about: from(windowsPrices.length ? Math.min(...windowsPrices) : null),
-      press: openWindows,
+      about: from(cheapest("windows")),
+      press: () => wizard.makeDesktop(false),
     },
-    { icon: "code", name: "Devbox", about: "Later" },
+    {
+      icon: "code",
+      name: "Linux",
+      about: from(cheapest("ubuntu")),
+      press: () => wizard.makeDesktop(true),
+    },
   ]);
-
-  function openWindows() {
-    wizard.close();
-    open(linkTo.windows());
-  }
 </script>
 
 <div class="services">

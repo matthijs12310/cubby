@@ -1,11 +1,11 @@
-import { timeSince, WINDOWS_STATUS } from "../lib/text.js";
+import { timeSince, DESKTOP_STATUS } from "../lib/text.js";
 
 /** The line under the name, like "Running, on for 12 min". */
-export function statusText(windows) {
-  const label = WINDOWS_STATUS[windows.status] || windows.status;
-  if (windows.status !== "running") return label;
-  const onFor = windows.ready_at ? `, on for ${timeSince(windows.ready_at)}` : "";
-  return label + onFor + whenItStops(windows);
+export function statusText(desktop) {
+  const label = DESKTOP_STATUS[desktop.status] || desktop.status;
+  if (desktop.status !== "running") return label;
+  const onFor = desktop.ready_at ? `, on for ${timeSince(desktop.ready_at)}` : "";
+  return label + onFor + whenItStops(desktop);
 }
 
 /** Only when that is soon, or when nobody uses it. */

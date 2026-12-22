@@ -11,7 +11,8 @@ What is saved in the Modal Dict:
   mc_claim:<id>, mc_playit_hello:<id>, mc_playit_lock:<id>   connecting to playit.gg
   mc_backup:<id>, mc_backup_at:<id>                          a backup that is being made
   mc_latest:<kind>, mc_exp:<kind>, mc_fast:<version>         see versions.py and server_status.py
-  win, win_disk, win_creds, win_cmd, win_base                Windows, see servers/windows.py
+  desktops            the settings of all desktops: {desktop id: settings}
+  desktop_*:<id>, win, win_*                                 the desktops, see servers/desktops.py
 
 What is on the Volume:
 
@@ -26,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .desktop_settings import DesktopSettings
 from .errors import ApiError
 from .pictures import Pictures
 from .playit_setup import PlayitSetup
@@ -54,7 +56,7 @@ class ModalParts:
     run_minecraft: Any  # function: one running Minecraft server
     world_tool: Any  # function: backup, restore and import of a world
     prepare_fast_start: Any  # function: the files that make a Minecraft version start fast
-    run_windows: Any  # function: one Windows session
+    run_desktop: Any  # function: one session of a desktop
 
 
 class Cubby:
@@ -71,6 +73,7 @@ class Cubby:
         self.status = ServerStatus(self)
         self.power = ServerPower(self)
         self.pictures = Pictures(self)
+        self.desktops = DesktopSettings(self)
         self.playit = PlayitSetup(self)
 
     # ---- saved settings

@@ -8,7 +8,7 @@ export function serverPower({ status, progress }) {
   return { power, label: SERVER_STATUS[status] || status, progress };
 }
 
-export function windowsPower({ status, progress }, isStopping) {
+export function desktopPower({ status, progress }, isStopping) {
   const power = isOff(status) ? "off" : isStopping ? "stopping" : status === "running" ? "on" : "starting";
   return {
     power,

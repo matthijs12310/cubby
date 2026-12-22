@@ -52,10 +52,13 @@
       {#if form.isBusy}
         {#if isUploading}<span class="dim">Keep this page open</span>{/if}
       {:else if step === "summary"}
-        {@render price()}<br />
-        <a class="dim small" href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener"
-          >You accept the Minecraft EULA</a
-        >
+        {@render price()}
+        {#if !form.isDesktop}
+          <br />
+          <a class="dim small" href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener"
+            >You accept the Minecraft EULA</a
+          >
+        {/if}
       {:else if step === "customSize"}
         {@render price()}
       {:else if canPickAnother}

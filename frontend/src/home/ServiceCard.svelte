@@ -10,13 +10,13 @@
   import { data } from "../lib/data.svelte.js";
   import { Message } from "../lib/message.svelte.js";
   import { startServer, stopServer } from "../lib/servers.svelte.js";
-  import { startWindows, stopWindows } from "../lib/windows.svelte.js";
+  import { startDesktop, stopDesktop } from "../lib/desktops.svelte.js";
   import { wizard } from "../wizard/wizard.svelte.js";
   import FlipFigures from "./FlipFigures.svelte";
 
   let { card } = $props();
 
-  const isWindows = $derived(!card.server);
+  const { desktop } = $derived(card);
   const continueDraft = () => wizard.open(card.server);
 
   function open(event) {
@@ -26,21 +26,18 @@
   }
 
   /** The state in the card is of now, and not what this tab remembered. */
-  const isReal = $derived(isWindows ? data.isWindowsReal : data.areServersReal);
+  const isReal = $derived(desktop ? data.areDesktopsReal : data.areServersReal);
 
   const message = new Message();
   const run = (work) => work.catch((error) => message.error(error.message));
-  const start = () => run(isWindows ? startWindows() : startServer(card.key));
-  const stop = () => run(isWindows ? stopWindows() : stopServer(card.key));
+  const start = () => run(desktop ? startDesktop(desktop.id) : startServer(card.key));
+  const stop = () => run(desktop ? stopDesktop(desktop.id) : stopServer(card.key));
 </script>
 
 <article class={["card", { deleting: card.deleting }]} inert={card.deleting}>
   <a class="top" href={card.link} onclick={open}>
     <span class="tile {card.color}">
-      {#if isWindows}<Icon name="monitor" size={22} />{:else}<ServerIcon
-          server={card.server}
-          size={22}
-        />{/if}
+      {#if desktop}<Icon name="monitor" size={22} />{:else}<ServerIcon server={card.server} size={22} />{/if}
     </span>
     <span class="grow">
       <b class="one-line">{card.name}</b>
@@ -63,8 +60,8 @@
       </button>
     {:else}
       <PowerButton id={card.key} {...card.power} onstart={start} onstop={stop} />
-      {#if isWindows}
-        <a class="btn square" href="#windows" title="Open" aria-label="Open"><Icon name="full" /></a>
+      {#if desktop}
+        <a class="btn square" href={card.link} title="Open" aria-label="Open"><Icon name="full" /></a>
       {:else if !card.deleting}
         {#if card.address}
           <span class="copy" transition:openSideways

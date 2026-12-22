@@ -2,7 +2,7 @@
 import { data } from "./data.svelte.js";
 import { page } from "./page.svelte.js";
 import { loadServers } from "./servers.svelte.js";
-import { loadWindows } from "./windows.svelte.js";
+import { isStopping, loadDesktops } from "./desktops.svelte.js";
 
 const NORMAL_MS = 4000;
 /** While something starts or stops. */
@@ -11,9 +11,7 @@ const BUSY_MS = 2000;
 const isBusy = () =>
   data.servers.some(
     (server) => !server.draft && !["stopped", "running", "error"].includes(server.state.status),
-  ) ||
-  ["starting", "saving"].includes(data.windows?.status) ||
-  data.windowsStopping;
+  ) || data.desktops.some(({ id, state }) => ["starting", "saving"].includes(state.status) || isStopping(id));
 
 /** The Files page shows no states, so it does not keep Modal awake. */
 const isNeeded = () => !document.hidden && page.name !== "files";
@@ -25,7 +23,7 @@ let round = 0;
 export async function refresh() {
   const thisRound = ++round;
   clearTimeout(timer);
-  await Promise.all([loadServers(), loadWindows()]);
+  await Promise.all([loadServers(), loadDesktops()]);
   if (thisRound === round && isNeeded()) timer = setTimeout(refresh, isBusy() ? BUSY_MS : NORMAL_MS);
 }
 

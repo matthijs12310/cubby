@@ -111,11 +111,11 @@ def make_router(cubby: Cubby, login: Login, version: str, web_folder: Path, novn
             return RedirectResponse("/", status_code=302)
         return HTMLResponse(await page("login.html"))
 
-    @router.get("/win/view")
-    async def windows_screen(request: Request):
+    @router.get("/desktops/{desktop_id}/view")
+    async def desktop_screen(desktop_id: str, request: Request):
         if not login.is_logged_in(request):
             return RedirectResponse("/login", status_code=302)
-        return HTMLResponse(await page("win-view.html"))
+        return HTMLResponse(await page("desktop-view.html"))
 
     @router.get("/join")
     @router.get("/join/{code:path}")
@@ -153,7 +153,7 @@ def make_router(cubby: Cubby, login: Login, version: str, web_folder: Path, novn
 
     @router.get("/novnc/{path:path}")
     async def novnc_file(path: str, request: Request):
-        """noVNC shows the screen of Windows in the browser."""
+        """noVNC shows the screen of a desktop in the browser."""
         await login.must_be_logged_in(request)
         file = (novnc_folder / path).resolve()
         if novnc_folder not in file.parents or not file.is_file() or file.suffix not in (".js", ".css", ".svg", ".png"):

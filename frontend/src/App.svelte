@@ -8,13 +8,14 @@
   import Help from "./help/Help.svelte";
   import Home from "./home/Home.svelte";
   import { data, findServer, isReady } from "./lib/data.svelte.js";
+  import { findDesktop } from "./lib/desktops.svelte.js";
   import { openOneByOne } from "./lib/motion.svelte.js";
   import { linkTo, open, page } from "./lib/page.svelte.js";
   import { refresh } from "./lib/refresh.js";
   import Menu from "./menu/Menu.svelte";
   import PhoneMenu from "./menu/PhoneMenu.svelte";
   import ServerPage from "./server/ServerPage.svelte";
-  import WindowsPage from "./windows/WindowsPage.svelte";
+  import DesktopPage from "./desktop/DesktopPage.svelte";
   import Wizard from "./wizard/Wizard.svelte";
 
   let { version } = $props();
@@ -27,6 +28,11 @@
     if (page.name !== "minecraft" || !data.areServersReal || isReady(server)) return;
     const first = data.servers.find(isReady);
     open(first && !page.serverId ? linkTo.server(first.id) : linkTo.home(), { replace: true });
+  });
+
+  const desktop = $derived(page.name === "desktop" ? findDesktop(page.serverId) : null);
+  $effect(() => {
+    if (page.name === "desktop" && data.areDesktopsReal && !desktop) open(linkTo.home(), { replace: true });
   });
 
   // Another page opens.
@@ -61,8 +67,10 @@
       </section>
     {:else if page.name === "files"}
       <section class="view"><FilesPage /></section>
-    {:else if page.name === "windows"}
-      <section class="view"><WindowsPage /></section>
+    {:else if page.name === "desktop"}
+      <section class="view">
+        {#if desktop}{#key desktop.id}<DesktopPage {desktop} />{/key}{/if}
+      </section>
     {/if}
   </main>
   <Help />

@@ -31,7 +31,6 @@
     return [
       pageButton("home", "Home", "home"),
       { id: "new", name: "New", icon: "plus", press: () => wizard.open() },
-      pageButton("windows", "Windows", "monitor"),
       pageButton("files", "Files", "folder"),
     ];
   });

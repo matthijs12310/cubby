@@ -19,7 +19,7 @@ class Help {
   openedBy = null;
   #loading = null;
 
-  /** The page that you look at: "home", "files", "windows", or a tab of a server. */
+  /** The page that you look at: "home", "files", "desktop", or a tab of a server. */
   get pageName() {
     return page.name === "minecraft" ? page.tab : page.name;
   }

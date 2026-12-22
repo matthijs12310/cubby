@@ -7,6 +7,10 @@
   import { followPlayit, isPlayitFinished } from "./accounts.js";
   import Footer from "./Footer.svelte";
   import Address from "./steps/Address.svelte";
+  import DesktopSize from "./steps/DesktopSize.svelte";
+  import DesktopSummary from "./steps/DesktopSummary.svelte";
+  import Distro from "./steps/Distro.svelte";
+  import Look from "./steps/Look.svelte";
   import CustomSize from "./steps/CustomSize.svelte";
   import Kind from "./steps/Kind.svelte";
   import Minekube from "./steps/Minekube.svelte";
@@ -34,9 +38,15 @@
     railway: Railway,
     summary: Summary,
   };
+  const DESKTOP_STEPS = {
+    distro: Distro,
+    look: Look,
+    desktopSize: DesktopSize,
+    summary: DesktopSummary,
+  };
 
   const form = $derived(wizard.form);
-  const Step = $derived(STEPS[form.step]);
+  const Step = $derived((form.isDesktop ? DESKTOP_STEPS : STEPS)[form.step]);
   const stepNumber = $derived(form.steps.indexOf(form.step));
   const canGoBack = $derived.by(() => {
     if (form.isForSettings) return form.step !== "address";
@@ -45,7 +55,7 @@
 
   // What changes the height of a step while you are in it.
   const height = $derived([
-    versionsOf(form.kind),
+    form.isDesktop || versionsOf(form.kind),
     form.playit,
     form.isRailwayOpened,
     form.draft,
