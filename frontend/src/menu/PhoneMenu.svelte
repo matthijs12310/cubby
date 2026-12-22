@@ -38,7 +38,7 @@
   const current = $derived(buttons.find((button) => button.isCurrent)?.id);
 </script>
 
-<nav class="bn" aria-label="Phone menu">
+<nav class="phone-menu" aria-label="Phone menu">
   <u {@attach followPicked("[aria-current]", () => [current, buttons.length])}></u>
   {#key !!server}
     <div>
@@ -58,11 +58,11 @@
 </nav>
 
 <style>
-  .bn {
+  .phone-menu {
     display: none;
   }
   @media (max-width: 760px) {
-    .bn {
+    .phone-menu {
       position: fixed;
       inset: auto 0 0 0;
       z-index: 5;
@@ -102,7 +102,7 @@
       transform: scale(0.93);
     }
     [aria-current] {
-      color: var(--ac);
+      color: var(--accent);
     }
     /* Someone wants to join */
     button::after {
@@ -113,7 +113,7 @@
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: var(--ac);
+      background: var(--accent);
       transform: scale(0);
       transition: transform 0.28s var(--ease);
     }

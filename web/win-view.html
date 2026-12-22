@@ -1,136 +1,300 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
-<title>Windows VPS</title>
-<link rel="icon" href="/static/cubby.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Onest:wght@400;500;600;700&amp;display=swap">
-<style>
-  :root{--bg:#121312;--card:#222422;--line:#343734;--side:#1b1c1b;--ink:#f1f4f0;--dim:#a5aca3;--ac:#7bf062;--stop:#ff8f85;
-    --font:Onest,"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
-  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:500 14px var(--font);overflow:hidden}
-  #screen{position:absolute;inset:0 0 50px 0}
-  .bar{position:absolute;left:0;right:0;bottom:0;height:50px;display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;
-    background:var(--side);border-top:1px solid var(--line)}
-  button{height:34px;padding:0 13px;border:1px solid var(--line);border-radius:9px;background:none;color:var(--ink);
-    font:600 14px var(--font);cursor:pointer;transition:background-color .15s,border-color .15s,transform .14s}
-  button:active{transform:scale(.97)}
-  button:hover{background:var(--card);border-color:var(--dim)}
-  .bar .fill{flex:1}
-  #state{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #state.ok{color:var(--ac)}#state.bad{color:var(--stop)}
-  #clip{position:absolute;right:8px;bottom:58px;animation:up .25s ease-out;width:min(360px,calc(100% - 16px));background:var(--side);border:1px solid var(--line);
-    border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px}
-  #clip textarea{height:90px;resize:vertical;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px;font:13px "JetBrains Mono",ui-monospace,monospace}
-  @keyframes up{from{opacity:0;transform:translateY(12px)}}
-  @media(max-width:560px){.bar{gap:5px;padding:0 6px}.bar button{padding:0 9px;font-size:12.5px}#state{font-size:12.5px}}
-  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-  #wait{position:absolute;inset:0 0 50px 0;display:grid;place-content:center;justify-items:center;gap:16px;color:var(--dim);pointer-events:none;transition:opacity .3s}
-  #wait.off{opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s}cube-load{color:var(--ac)}
-  [hidden]{display:none!important}
-</style>
-<link rel="stylesheet" href="/static/themes.css">
-<script src="/static/cube.js" defer></script>
-</head>
-<body>
-<div id="screen"></div>
-<div id="wait" role="status"><cube-load size="40"></cube-load><span id="waitText">Connecting</span></div>
-<div id="clip" hidden>
-  <textarea id="clipText" placeholder="Text here is sent to the Windows clipboard. Text copied in Windows shows here."></textarea>
-  <div style="display:flex;gap:6px;justify-content:flex-end"><button type="button" id="clipSend">Send to Windows</button><button type="button" id="clipClose">Close</button></div>
-</div>
-<div class="bar">
-  <span id="state"></span>
-  <span class="fill"></span>
-  <button type="button" id="cadBtn" title="Send Ctrl+Alt+Del">Ctrl+Alt+Del</button>
-  <button type="button" id="clipBtn" title="Clipboard">Clipboard</button>
-  <button type="button" id="scaleBtn" title="Fit to window or show 1:1">Fit</button>
-  <button type="button" id="fsBtn" title="Fullscreen">Fullscreen</button>
-</div>
-<script type="module">
-  import RFB from "/novnc/core/rfb.js";
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Windows VPS</title>
+    <link rel="icon" href="/static/cubby.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Onest:wght@400;500;600;700&amp;display=swap"
+    />
+    <style>
+      :root {
+        --bg: #121312;
+        --card: #222422;
+        --line: #343734;
+        --side: #1b1c1b;
+        --ink: #f1f4f0;
+        --dim: #a5aca3;
+        --accent: #7bf062;
+        --stop: #ff8f85;
+        --font: Onest, "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        font: 500 14px var(--font);
+        overflow: hidden;
+      }
+      #screen {
+        position: absolute;
+        inset: 0 0 50px 0;
+      }
+      .bar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 50px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 8px 0 14px;
+        background: var(--side);
+        border-top: 1px solid var(--line);
+      }
+      button {
+        height: 34px;
+        padding: 0 13px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: none;
+        color: var(--ink);
+        font: 600 14px var(--font);
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s,
+          transform 0.14s;
+      }
+      button:active {
+        transform: scale(0.97);
+      }
+      button:hover {
+        background: var(--card);
+        border-color: var(--dim);
+      }
+      .bar .fill {
+        flex: 1;
+      }
+      #state {
+        color: var(--dim);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #state.ok {
+        color: var(--accent);
+      }
+      #state.bad {
+        color: var(--stop);
+      }
+      #clip {
+        position: absolute;
+        right: 8px;
+        bottom: 58px;
+        animation: up 0.25s ease-out;
+        width: min(360px, calc(100% - 16px));
+        background: var(--side);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      #clip textarea {
+        height: 90px;
+        resize: vertical;
+        background: var(--bg);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        padding: 8px;
+        font:
+          13px "JetBrains Mono",
+          ui-monospace,
+          monospace;
+      }
+      @keyframes up {
+        from {
+          opacity: 0;
+          transform: translateY(12px);
+        }
+      }
+      @media (max-width: 560px) {
+        .bar {
+          gap: 5px;
+          padding: 0 6px;
+        }
+        .bar button {
+          padding: 0 9px;
+          font-size: 12.5px;
+        }
+        #state {
+          font-size: 12.5px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+      #wait {
+        position: absolute;
+        inset: 0 0 50px 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 16px;
+        color: var(--dim);
+        pointer-events: none;
+        transition: opacity 0.3s;
+      }
+      #wait.off {
+        opacity: 0;
+        visibility: hidden;
+        transition:
+          opacity 0.3s,
+          visibility 0s 0.3s;
+      }
+      cube-load {
+        color: var(--accent);
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+    <link rel="stylesheet" href="/static/themes.css" />
+    <script src="/static/cube.js" defer></script>
+  </head>
+  <body>
+    <div id="screen"></div>
+    <div id="wait" role="status"><cube-load size="40"></cube-load><span id="waitText">Connecting</span></div>
+    <div id="clip" hidden>
+      <textarea
+        id="clipText"
+        placeholder="Text here is sent to the Windows clipboard. Text copied in Windows shows here."
+      ></textarea>
+      <div style="display: flex; gap: 6px; justify-content: flex-end">
+        <button type="button" id="clipSend">Send to Windows</button
+        ><button type="button" id="clipClose">Close</button>
+      </div>
+    </div>
+    <div class="bar">
+      <span id="state"></span>
+      <span class="fill"></span>
+      <button type="button" id="cadBtn" title="Send Ctrl+Alt+Del">Ctrl+Alt+Del</button>
+      <button type="button" id="clipBtn" title="Clipboard">Clipboard</button>
+      <button type="button" id="scaleBtn" title="Fit to window or show 1:1">Fit</button>
+      <button type="button" id="fsBtn" title="Fullscreen">Fullscreen</button>
+    </div>
+    <script type="module">
+      import RFB from "/novnc/core/rfb.js";
 
-  const $ = (s) => document.querySelector(s);
-  const embed = new URLSearchParams(location.search).has("embed");
-  if (embed) document.body.classList.add("embed");
-  const state = $("#state");
-  let rfb = null;
-  let retry = 0;
-  let password = "";
+      const $ = (s) => document.querySelector(s);
+      const embed = new URLSearchParams(location.search).has("embed");
+      if (embed) document.body.classList.add("embed");
+      const state = $("#state");
+      let rfb = null;
+      let retry = 0;
+      let password = "";
 
-  function setState(text, cls = "") {
-    state.textContent = text;
-    state.className = cls;
-    $("#wait").classList.add("off");
-    $("#wait cube-load").setAttribute("still", "");
-  }
-  function setWait(text) {
-    state.textContent = "";
-    $("#waitText").textContent = text;
-    $("#wait").classList.remove("off");
-    const old = $("#wait cube-load");
-    if (old.hasAttribute("still")) {
-      old.removeAttribute("still");
-      old.replaceWith(old.cloneNode());
-    }
-  }
+      function setState(text, cls = "") {
+        state.textContent = text;
+        state.className = cls;
+        $("#wait").classList.add("off");
+        $("#wait cube-load").setAttribute("still", "");
+      }
+      function setWait(text) {
+        state.textContent = "";
+        $("#waitText").textContent = text;
+        $("#wait").classList.remove("off");
+        const old = $("#wait cube-load");
+        if (old.hasAttribute("still")) {
+          old.removeAttribute("still");
+          old.replaceWith(old.cloneNode());
+        }
+      }
 
-  async function creds() {
-    const r = await fetch("/api/win/creds", { cache: "no-store" });
-    if (r.status === 401) { location.href = "/login"; return ""; }
-    const j = await r.json();
-    return j.vnc_password || "";
-  }
+      async function creds() {
+        const r = await fetch("/api/win/creds", { cache: "no-store" });
+        if (r.status === 401) {
+          location.href = "/login";
+          return "";
+        }
+        const j = await r.json();
+        return j.vnc_password || "";
+      }
 
-  async function connect() {
-    if (!password) password = await creds();
-    const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/win/vnc`;
-    rfb = new RFB($("#screen"), url, { credentials: { password }, wsProtocols: ["binary"] });
-    rfb.scaleViewport = localStorage.getItem("mcg_win_scale") !== "0";
-    rfb.clipViewport = !rfb.scaleViewport;
-    rfb.resizeSession = false;
-    rfb.focusOnClick = true;
-    rfb.showDotCursor = true; // Windows sends no cursor until it changes: a dot is better than nothing
-    $("#scaleBtn").textContent = rfb.scaleViewport ? "Fit" : "1:1";
-    rfb.addEventListener("connect", () => { retry = 0; setState("Connected", "ok"); rfb.focus(); });
-    rfb.addEventListener("credentialsrequired", () => rfb.sendCredentials({ password }));
-    rfb.addEventListener("securityfailure", (e) => setState(`Login failed: ${e.detail.reason || "bad password"}`, "bad"));
-    rfb.addEventListener("clipboard", (e) => { $("#clipText").value = e.detail.text; });
-    rfb.addEventListener("disconnect", (e) => {
-      rfb = null;
-      if (retry > 8) return setState("Disconnected. Is Windows still running?", "bad");
-      retry += 1;
-      setWait("Connecting again");
-      setTimeout(connect, Math.min(8000, 800 * retry));
-    });
-  }
+      async function connect() {
+        if (!password) password = await creds();
+        const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/win/vnc`;
+        rfb = new RFB($("#screen"), url, { credentials: { password }, wsProtocols: ["binary"] });
+        rfb.scaleViewport = localStorage.getItem("mcg_win_scale") !== "0";
+        rfb.clipViewport = !rfb.scaleViewport;
+        rfb.resizeSession = false;
+        rfb.focusOnClick = true;
+        rfb.showDotCursor = true; // Windows sends no cursor until it changes: a dot is better than nothing
+        $("#scaleBtn").textContent = rfb.scaleViewport ? "Fit" : "1:1";
+        rfb.addEventListener("connect", () => {
+          retry = 0;
+          setState("Connected", "ok");
+          rfb.focus();
+        });
+        rfb.addEventListener("credentialsrequired", () => rfb.sendCredentials({ password }));
+        rfb.addEventListener("securityfailure", (e) =>
+          setState(`Login failed: ${e.detail.reason || "bad password"}`, "bad"),
+        );
+        rfb.addEventListener("clipboard", (e) => {
+          $("#clipText").value = e.detail.text;
+        });
+        rfb.addEventListener("disconnect", (e) => {
+          rfb = null;
+          if (retry > 8) return setState("Disconnected. Is Windows still running?", "bad");
+          retry += 1;
+          setWait("Connecting again");
+          setTimeout(connect, Math.min(8000, 800 * retry));
+        });
+      }
 
-  // noVNC asks for the next picture when the last one is in, so Windows far away gave 5 pictures per second. Asking
-  // ahead makes that about 20 (measured from Europe to US East). Windows only sends what changed.
-  setInterval(() => {
-    if (!rfb || document.hidden || rfb._rfbConnectionState !== "connected" || rfb._enabledContinuousUpdates || !rfb._fbWidth) return;
-    RFB.messages.fbUpdateRequest(rfb._sock, true, 0, 0, rfb._fbWidth, rfb._fbHeight);
-  }, 33);
+      // noVNC asks for the next picture when the last one is in, so Windows far away gave 5 pictures per second. Asking
+      // ahead makes that about 20 (measured from Europe to US East). Windows only sends what changed.
+      setInterval(() => {
+        if (
+          !rfb ||
+          document.hidden ||
+          rfb._rfbConnectionState !== "connected" ||
+          rfb._enabledContinuousUpdates ||
+          !rfb._fbWidth
+        )
+          return;
+        RFB.messages.fbUpdateRequest(rfb._sock, true, 0, 0, rfb._fbWidth, rfb._fbHeight);
+      }, 33);
 
-  $("#cadBtn").onclick = () => rfb && rfb.sendCtrlAltDel();
-  $("#scaleBtn").onclick = () => {
-    if (!rfb) return;
-    rfb.scaleViewport = !rfb.scaleViewport;
-    rfb.clipViewport = !rfb.scaleViewport;
-    localStorage.setItem("mcg_win_scale", rfb.scaleViewport ? "1" : "0");
-    $("#scaleBtn").textContent = rfb.scaleViewport ? "Fit" : "1:1";
-  };
-  $("#fsBtn").onclick = () => {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else document.documentElement.requestFullscreen().catch(() => {});
-  };
-  $("#clipBtn").onclick = () => { $("#clip").hidden = !$("#clip").hidden; };
-  $("#clipClose").onclick = () => { $("#clip").hidden = true; rfb && rfb.focus(); };
-  $("#clipSend").onclick = () => { rfb && rfb.clipboardPasteFrom($("#clipText").value); $("#clip").hidden = true; rfb && rfb.focus(); };
+      $("#cadBtn").onclick = () => rfb && rfb.sendCtrlAltDel();
+      $("#scaleBtn").onclick = () => {
+        if (!rfb) return;
+        rfb.scaleViewport = !rfb.scaleViewport;
+        rfb.clipViewport = !rfb.scaleViewport;
+        localStorage.setItem("mcg_win_scale", rfb.scaleViewport ? "1" : "0");
+        $("#scaleBtn").textContent = rfb.scaleViewport ? "Fit" : "1:1";
+      };
+      $("#fsBtn").onclick = () => {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen().catch(() => {});
+      };
+      $("#clipBtn").onclick = () => {
+        $("#clip").hidden = !$("#clip").hidden;
+      };
+      $("#clipClose").onclick = () => {
+        $("#clip").hidden = true;
+        rfb && rfb.focus();
+      };
+      $("#clipSend").onclick = () => {
+        rfb && rfb.clipboardPasteFrom($("#clipText").value);
+        $("#clip").hidden = true;
+        rfb && rfb.focus();
+      };
 
-  connect().catch((e) => setState(`Could not connect: ${e.message}`, "bad"));
-</script>
-</body>
+      connect().catch((e) => setState(`Could not connect: ${e.message}`, "bad"));
+    </script>
+  </body>
 </html>

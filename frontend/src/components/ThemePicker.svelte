@@ -8,7 +8,7 @@
 <div class="themes">
   {#each THEMES as { id, name }}
     <button type="button" aria-pressed={id === theme.id} onclick={() => close(id)}>
-      <span class="sw3" data-theme={id || "cubby"}></span>{name}
+      <span class="theme-color" data-theme={id || "cubby"}></span>{name}
     </button>
   {/each}
 </div>

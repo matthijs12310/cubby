@@ -20,18 +20,23 @@
 
 <ol class="steps">
   <li>
-    In the <span class="m">railway</span> folder of this project, log in (free):
+    In the <span class="mono">railway</span> folder of this project, log in (free):
     {@render command(`${RAILWAY} login`, `${RAILWAY} login`)}
   </li>
   <li>Run these one by one: {@render command(setupCommands("…"), setupCommands(code))}</li>
   <li>
-    On <a class="lnk" href="https://railway.com/dashboard" target="_blank" rel="noopener">Railway</a>, turn on
-    Settings, Deploy, Serverless. Not needed on the Free plan.
+    On <a class="text-link" href="https://railway.com/dashboard" target="_blank" rel="noopener">Railway</a>,
+    turn on Settings, Deploy, Serverless. Not needed on the Free plan.
   </li>
   <li>Paste the address from the last command:</li>
 </ol>
 
 <style>
+  .text-link {
+    color: var(--link);
+    text-decoration: underline;
+  }
+
   .steps {
     display: flex;
     flex-direction: column;
@@ -47,7 +52,7 @@
     font: 12.5px/1.5 var(--mono);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    background: var(--in);
+    background: var(--field);
     border-radius: 9px;
   }
 </style>

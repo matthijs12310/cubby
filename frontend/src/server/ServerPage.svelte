@@ -1,5 +1,6 @@
 <!-- The page of one Minecraft server. For another server it is made again. -->
 <script>
+  import { untrack } from "svelte";
   import Icon from "../components/Icon.svelte";
   import MessageLine from "../components/MessageLine.svelte";
   import WorkButton from "../components/WorkButton.svelte";
@@ -48,7 +49,7 @@
 
   // Another tab opens.
   let body = $state();
-  let openedTab = tab;
+  let openedTab = untrack(() => tab);
   $effect(() => {
     if (tab === openedTab) return;
     openedTab = tab;
@@ -56,7 +57,7 @@
   });
 </script>
 
-<div class="fillv" bind:this={body}>
+<div class="whole-page" bind:this={body}>
   <ServerHeader {server} {message} />
   <MessageLine message={message.current} />
   <MessageLine message={serverMessage.current} />
@@ -75,7 +76,7 @@
 
   {#if needsRestart}
     <div class="stale" role="status" transition:openDown>
-      <Icon name="undo" /><span class="g">New settings need a restart</span>
+      <Icon name="undo" /><span class="grow">New settings need a restart</span>
       <WorkButton class="primary" {message} onclick={restart}>Restart now</WorkButton>
     </div>
   {/if}
@@ -98,7 +99,7 @@
     border-radius: 14px;
     box-shadow: 0 -6px 24px var(--shade);
   }
-  .stale > :global(.i) {
+  .stale > :global(.icon) {
     color: var(--warn);
   }
 </style>

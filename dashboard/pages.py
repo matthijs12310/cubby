@@ -88,7 +88,7 @@ def make_router(cubby: Cubby, login: Login, version: str, web_folder: Path, novn
             background, scheme = THEMES[colors]
             html = html.replace('<html lang="en">', f'<html lang="en" data-theme="{colors}">', 1)
             html = re.sub(r'(<meta name="theme-color" content=)"[^"]*"', rf'\1"{background}"', html, count=1)
-            html = html.replace('<meta name="color-scheme" content="dark">', f'<meta name="color-scheme" content="{scheme}">', 1)
+            html = html.replace('name="color-scheme" content="dark"', f'name="color-scheme" content="{scheme}"', 1)
 
         def with_mark(match) -> str:
             return f'"/static/{match[1]}?v={marks.get(match[1], "0")}"'

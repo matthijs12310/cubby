@@ -6,4 +6,4 @@
   const color = $derived((name.charCodeAt(0) * 3 + name.charCodeAt(1)) % 4 || 0);
 </script>
 
-<span class="av a{color}" title={name} in:popIn>{name[0].toUpperCase()}</span>
+<span class="face face-{color}" title={name} in:popIn>{name[0].toUpperCase()}</span>

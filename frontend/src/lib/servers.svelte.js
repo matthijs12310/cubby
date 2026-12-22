@@ -49,7 +49,6 @@ export async function sendChange(id, change, method = "PATCH", path = "") {
 
 // ---- start and stop
 
-export const isOff = (server) => ["stopped", "error"].includes(server.state.status);
 export const isRunning = (server) => server.state.status === "running";
 
 export async function startServer(id) {

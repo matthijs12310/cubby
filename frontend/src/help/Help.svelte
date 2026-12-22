@@ -75,7 +75,13 @@
 <svelte:window onkeydown={keyPressed} />
 
 {#snippet closeButton()}
-  <button type="button" class="btn sm sq" title="Close" aria-label="Close" onclick={() => help.close()}>
+  <button
+    type="button"
+    class="btn compact square"
+    title="Close"
+    aria-label="Close"
+    onclick={() => help.close()}
+  >
     <Icon name="x" size={16} />
   </button>
 {/snippet}
@@ -84,7 +90,7 @@
   <div class="guides">
     {#each guides as { name, icon }}
       <button type="button" class="guide" data-guide={name} onclick={() => openGuide(name)}>
-        <Icon name={icon} size={19} /><span>{name}</span><i class="chev"></i>
+        <Icon name={icon} size={19} /><span>{name}</span><i class="arrow"></i>
       </button>
     {/each}
   </div>
@@ -104,8 +110,8 @@
       <div class="content" in:comeIn out:goAway>
         {#if help.guide}
           <div class="top">
-            <button type="button" class="btn sm sq" title="Back" aria-label="Back" onclick={back}>
-              <i class="chev b"></i>
+            <button type="button" class="btn compact square" title="Back" aria-label="Back" onclick={back}>
+              <i class="arrow back"></i>
             </button>
             <h2>{help.guide.name}</h2>
             {@render closeButton()}
@@ -205,8 +211,8 @@
   .guide:active {
     transform: scale(0.98);
   }
-  .guide > :global(.i) {
-    color: var(--ac);
+  .guide > :global(.icon) {
+    color: var(--accent);
   }
   .guide span {
     flex: 1;
@@ -228,7 +234,7 @@
     padding: 2px 6px;
     font-family: var(--mono);
     font-size: 0.9em;
-    background: var(--in);
+    background: var(--field);
     border-radius: 6px;
   }
   .steps,
@@ -257,7 +263,7 @@
     place-items: center;
     width: 26px;
     height: 26px;
-    color: var(--ac);
+    color: var(--accent);
     font-size: 14px;
     font-weight: 700;
     background: var(--soft);
@@ -274,14 +280,14 @@
     top: 0.62em;
     width: 6px;
     height: 6px;
-    background: var(--ac);
+    background: var(--accent);
     border-radius: 50%;
   }
   .tip {
     padding: 11px 14px;
     color: var(--dim);
     font-size: 14.5px;
-    background: var(--in);
+    background: var(--field);
     border-radius: 12px;
   }
   .tip :global(b) {

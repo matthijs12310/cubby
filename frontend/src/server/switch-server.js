@@ -3,7 +3,7 @@
 import { flushSync } from "svelte";
 import { lessMotion, motion } from "../lib/motion.svelte.js";
 
-const PARTS = "[data-part], .con, .card, .addp, .files";
+const PARTS = "[data-part], .console, .card, .add-player, .files";
 const root = document.documentElement;
 /** Here the list of servers is next to the page. */
 const isWide = matchMedia("(min-width:761px)");
@@ -39,6 +39,6 @@ function nameParts(isOn) {
   for (const part of parts) {
     const name = part.dataset.part ?? `part-${(number += 1)}`;
     part.style.viewTransitionName = isOn && part.offsetWidth ? `swap-${name}` : "";
-    part.style.viewTransitionClass = isOn && part.matches(".card, .con") ? "box" : "";
+    part.style.viewTransitionClass = isOn && part.matches(".card, .console") ? "box" : "";
   }
 }

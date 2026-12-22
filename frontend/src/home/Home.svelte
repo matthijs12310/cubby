@@ -57,31 +57,31 @@
   });
 </script>
 
-<h1 class="sr">Home</h1>
+<h1 class="for-readers">Home</h1>
 
 <!-- Only on phones. Computers have the menu on the left. -->
-<div class="hb">
-  <Icon name="cube" size={24} /><strong class="g" data-comes-in>Cubby</strong>
+<div class="phone-top">
+  <Icon name="cube" size={24} /><strong class="grow" data-comes-in>Cubby</strong>
   <HelpButton />
-  <ThemeButton class="btn sq" title="Theme" aria-label="Theme"><Icon name="paint" /></ThemeButton>
-  <button type="button" class="btn sq" title="Log out" aria-label="Log out" onclick={logOut}
+  <ThemeButton class="btn square" title="Theme" aria-label="Theme"><Icon name="paint" /></ThemeButton>
+  <button type="button" class="btn square" title="Log out" aria-label="Log out" onclick={logOut}
     ><Icon name="out" /></button
   >
 </div>
 
 <div class="stats">
   {#if data.loaded}
-    <div class="card f" title="On">
+    <div class="card row" title="On">
       <Icon name="bolt" size={22} /><RollingNumber text="{costs.length}/{services.length}" />
     </div>
-    <div class="card f" title="Players online">
+    <div class="card row" title="Players online">
       <Icon name="users" size={22} /><RollingNumber text={playersOnline} />
     </div>
-    <div class="card f" title="Cost now"><RollingNumber text={costNow} /></div>
+    <div class="card row" title="Cost now"><RollingNumber text={costNow} /></div>
   {:else}
-    <div class="card f"><Icon name="bolt" size={22} /></div>
-    <div class="card f"><Icon name="users" size={22} /></div>
-    <div class="card f"></div>
+    <div class="card row"><Icon name="bolt" size={22} /></div>
+    <div class="card row"><Icon name="users" size={22} /></div>
+    <div class="card row"></div>
   {/if}
   <HelpButton />
 </div>
@@ -103,7 +103,7 @@
 </div>
 
 <style>
-  .hb {
+  .phone-top {
     display: none;
   }
   .stats {
@@ -111,10 +111,10 @@
     grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
     gap: 14px;
   }
-  .stats :global(.i) {
+  .stats :global(.icon) {
     color: var(--dim);
   }
-  .stats :global(.qm) {
+  .stats :global(.help-button) {
     width: 52px;
     height: auto;
     min-height: 40px;
@@ -132,19 +132,19 @@
 
   /* Phones */
   @media (max-width: 760px) {
-    .hb {
+    .phone-top {
       display: flex;
       align-items: center;
       gap: 10px;
       font-size: 18px;
     }
-    .hb > :global(.i) {
-      color: var(--ac);
+    .phone-top > :global(.icon) {
+      color: var(--accent);
     }
-    .hb > :global(.qm) {
+    .phone-top > :global(.help-button) {
       margin: 0;
     }
-    .hb strong {
+    .phone-top strong {
       font-weight: 700;
     }
     .stats {
@@ -154,7 +154,7 @@
     .stats .card {
       padding: 12px;
     }
-    .stats :global(.qm) {
+    .stats :global(.help-button) {
       display: none;
     }
   }

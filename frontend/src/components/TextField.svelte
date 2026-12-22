@@ -6,7 +6,7 @@
     /** Gets the text, or a number for type="number". */
     onchange,
     type = "text",
-    class: className = "in",
+    class: className = "field",
     ...attributes
   } = $props();
 

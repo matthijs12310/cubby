@@ -28,6 +28,7 @@
     const coming = [...adding].filter(isNew).map(([key, { name }]) => ({ key, name, isComing: true }));
     return [...installed, ...coming];
   });
+  const newVersionOf = (file) => updates[server.id]?.[file.name];
 
   async function upload(event) {
     const input = event.currentTarget;
@@ -57,28 +58,27 @@
 </script>
 
 {#snippet plugin(file)}
-  {@const newVersion = updates[server.id]?.[file.name]}
   <Row
     fill={adding.get(file.key) ?? null}
     isDeleting={deleting.has(`${server.id}/plugins/${file.name}`)}
     message={message.for(file.key)}
   >
     <Icon name="plug" />
-    <span class="g">
+    <span class="grow">
       {#if file.title}
         <a href="https://modrinth.com/project/{file.slug}" target="_blank" rel="noopener">{file.title}</a>
       {:else}{file.name}{/if}
     </span>
     {#if !file.isComing}
       <span class="dim small">{file.version || fileSize(file.size)}</span>
-      {#if newVersion && !adding.has(file.key)}
-        <button type="button" class="btn sm primary" onclick={() => oninstall(file)}
-          >Update to {newVersion}</button
+      {#if newVersionOf(file) && !adding.has(file.key)}
+        <button type="button" class="btn compact primary" onclick={() => oninstall(file)}
+          >Update to {newVersionOf(file)}</button
         >
       {/if}
       <button
         type="button"
-        class="btn sm sq danger"
+        class="btn compact square danger"
         title="Delete"
         aria-label="Delete plugin"
         onclick={(event) => askDelete(file, event.currentTarget)}><Icon name="x" size={16} /></button
@@ -87,11 +87,11 @@
   </Row>
 {/snippet}
 
-<div class="card col">
-  <h2 class="wr">
-    <Icon name="plug" /><span class="g">Installed</span>
-    <WorkButton class="sm" {message} onclick={lookForUpdates}>Updates</WorkButton>
-    <label class="btn sm" title="Upload your own .jar">
+<div class="card column">
+  <h2 class="wraps">
+    <Icon name="plug" /><span class="grow">Installed</span>
+    <WorkButton class="compact" {message} onclick={lookForUpdates}>Updates</WorkButton>
+    <label class="btn compact" title="Upload your own .jar">
       <Icon name="folder" size={16} />.jar<input
         type="file"
         accept=".jar"
@@ -103,7 +103,7 @@
   </h2>
   <MessageLine message={message.for("")} />
   <List items={rows} keyOf={(file) => file.key} item={plugin} empty={files ? "None yet" : ""} />
-  <p class="dim f small">
+  <p class="dim row small">
     <Icon name="shield" size={16} />
     <span>
       {isMods ? "Mods" : "Plugins"} can read all your servers. Only add ones you trust.

@@ -27,7 +27,7 @@
       animate:places.move
     >
       {#if item.isAddButton}
-        <button type="button" class="addc" aria-label="New server" onclick={() => wizard.open()}>
+        <button type="button" class="add-server" aria-label="New server" onclick={() => wizard.open()}>
           <Icon name="plus" size={32} />
         </button>
       {:else}
@@ -53,7 +53,7 @@
   :global(.enter) .place > :global(*) {
     animation-delay: var(--delay);
   }
-  .addc {
+  .add-server {
     min-height: 110px;
     display: grid;
     place-items: center;
@@ -65,11 +65,11 @@
       border-color 0.15s,
       transform 0.14s;
   }
-  .addc:hover {
-    color: var(--ac);
-    border-color: var(--ac);
+  .add-server:hover {
+    color: var(--accent);
+    border-color: var(--accent);
   }
-  .addc:active {
+  .add-server:active {
     transform: scale(0.98);
   }
 
@@ -79,7 +79,7 @@
       grid-template-columns: minmax(0, 1fr);
       grid-auto-rows: auto;
     }
-    .addc {
+    .add-server {
       min-height: 64px;
     }
   }

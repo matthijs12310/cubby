@@ -36,17 +36,17 @@
 
 <article class={["card", { deleting: card.deleting }]} inert={card.deleting}>
   <a class="top" href={card.link} onclick={open}>
-    <span class="ki {card.color}">
+    <span class="tile {card.color}">
       {#if isWindows}<Icon name="monitor" size={22} />{:else}<ServerIcon
           server={card.server}
           size={22}
         />{/if}
     </span>
-    <span class="g">
-      <b class="cut">{card.name}</b>
-      <span class="dim f st">
+    <span class="grow">
+      <b class="one-line">{card.name}</b>
+      <span class="dim row status">
         {#key card.color}<i class="dot {card.color}" in:fadeIn></i>{/key}
-        <FadingText class="cut" title={card.status} text={card.status} />
+        <FadingText class="one-line" title={card.status} text={card.status} />
       </span>
     </span>
     <span class="dim">{card.price}</span>
@@ -56,7 +56,7 @@
     <FlipFigures off={card.figuresOff} on={card.figuresOn} />
   </a>
 
-  <div class="f act" inert={!isReal}>
+  <div class="row actions" inert={!isReal}>
     {#if card.draft}
       <button type="button" class="btn primary" disabled={card.deleting} onclick={continueDraft}>
         <Icon name="gear" size={16} />Continue
@@ -64,14 +64,14 @@
     {:else}
       <PowerButton id={card.key} {...card.power} onstart={start} onstop={stop} />
       {#if isWindows}
-        <a class="btn sq" href="#windows" title="Open" aria-label="Open"><Icon name="full" /></a>
+        <a class="btn square" href="#windows" title="Open" aria-label="Open"><Icon name="full" /></a>
       {:else if !card.deleting}
         {#if card.address}
           <span class="copy" transition:openSideways
             ><CopyIconButton text={card.address} label="Copy the address" /></span
           >
         {/if}
-        <a class="btn sq" href="{card.link}/settings" title="Settings" aria-label="Settings"
+        <a class="btn square" href="{card.link}/settings" title="Settings" aria-label="Settings"
           ><Icon name="gear" /></a
         >
       {/if}
@@ -99,17 +99,17 @@
     display: block;
     font-size: 17px;
   }
-  .act :global(.btn) {
+  .actions :global(.btn) {
     flex: 1;
   }
-  .act :global(.sq) {
+  .actions :global(.square) {
     flex: none;
   }
   .copy {
     flex: none;
   }
   .deleting .figures,
-  .deleting .act {
+  .deleting .actions {
     opacity: 0.45;
   }
 </style>

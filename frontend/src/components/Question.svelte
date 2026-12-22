@@ -5,7 +5,16 @@
 
 <b>{title}</b>
 {#if text}<p class="dim small">{text}</p>{/if}
-<div class="f">
-  <button type="button" class="btn g" onclick={() => close(false)}>{no}</button>
-  <button type="button" class="btn kill g" onclick={() => close(true)}>{yes}</button>
+<div class="row">
+  <button type="button" class="btn grow" onclick={() => close(false)}>{no}</button>
+  <button type="button" class="btn kill grow" onclick={() => close(true)}>{yes}</button>
 </div>
+
+<style>
+  .btn.kill {
+    background: var(--stop);
+    border-color: var(--stop);
+    color: var(--on-stop);
+    font-weight: 650;
+  }
+</style>

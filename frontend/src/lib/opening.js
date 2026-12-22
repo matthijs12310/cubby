@@ -4,7 +4,7 @@ import { lessMotion, openOneByOne } from "./motion.svelte.js";
 
 const EASE = "cubic-bezier(.2,.8,.2,1)";
 const root = document.documentElement;
-const cube = document.querySelector("#cubeIn");
+const cube = document.querySelector("#openingCube");
 /** The login page left the cube at this place. Else it is in the middle. */
 const cubePlace = cube.style.transform || "none";
 
@@ -52,7 +52,7 @@ function menuComesIn() {
 }
 
 function cubeBecomesLogo() {
-  const logo = [...document.querySelectorAll(".brand svg, .hb svg")].find(isInSight);
+  const logo = [...document.querySelectorAll(".brand svg, .phone-top svg")].find(isInSight);
   cube.setAttribute("still", "");
   cube.style.display = "block";
   cube.style.transform = "";

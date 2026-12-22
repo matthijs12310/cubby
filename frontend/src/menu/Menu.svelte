@@ -81,7 +81,7 @@
 
   <div class="title" data-comes-in>Desktops</div>
   {@render pageButton("windows", "monitor", "Windows")}
-  <span class="g"></span>
+  <span class="grow"></span>
   {@render pageButton("files", "folder", "Files")}
   <ThemeButton class="it dim" data-comes-in><Icon name="paint" /><span>Theme</span></ThemeButton>
   <button type="button" class="it dim" data-comes-in onclick={logOut}
@@ -108,8 +108,8 @@
     padding: 0 8px 14px;
     font-size: 18px;
   }
-  .brand > :global(.i) {
-    color: var(--ac);
+  .brand > :global(.icon) {
+    color: var(--accent);
   }
   strong {
     font-weight: 700;
@@ -147,7 +147,7 @@
     background: var(--soft);
   }
   .it[aria-current] {
-    color: var(--ac);
+    color: var(--accent);
   }
   .it.deleting {
     color: var(--stop);

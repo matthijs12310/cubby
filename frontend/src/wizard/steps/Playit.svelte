@@ -30,7 +30,7 @@
   {#if problem}<p class="warn small">{problem}</p>{/if}
 {/snippet}
 {#snippet disconnectButton()}
-  <button type="button" class="btn sm" onclick={(event) => disconnectPlayit(form, event.currentTarget)}
+  <button type="button" class="btn compact" onclick={(event) => disconnectPlayit(form, event.currentTarget)}
     >Disconnect</button
   >
 {/snippet}
@@ -54,11 +54,13 @@
       {#if stage === "approve"}
         <cube-load></cube-load>
         <b>Approve it on playit.gg</b>
-        <div class="f">
-          <a class="btn sm" href={url} target="_blank" rel="noopener"
+        <div class="row">
+          <a class="btn compact" href={url} target="_blank" rel="noopener"
             ><Icon name="full" size={16} />Open again</a
           >
-          <button type="button" class="btn sm" onclick={() => playitAction(form, "cancel")}>Cancel</button>
+          <button type="button" class="btn compact" onclick={() => playitAction(form, "cancel")}
+            >Cancel</button
+          >
         </div>
       {:else if stage === "making"}
         <cube-load></cube-load>
@@ -77,9 +79,10 @@
             Or add a Minecraft Java tunnel with local port 25565 to this agent on playit.gg.
           </p>
         {/if}
-        <div class="f">
+        <div class="row">
           {#if step === "problem"}
-            <button type="button" class="btn sm primary" onclick={() => connectPlayit(form)}>Try again</button
+            <button type="button" class="btn compact primary" onclick={() => connectPlayit(form)}
+              >Try again</button
             >
           {/if}
           {@render disconnectButton()}
@@ -103,7 +106,7 @@
     padding: 6px 0;
     text-align: center;
   }
-  .stage .f {
+  .stage .row {
     flex-wrap: wrap;
     justify-content: center;
   }

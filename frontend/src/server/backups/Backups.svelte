@@ -69,10 +69,10 @@
 {#snippet backup({ name, size })}
   <Row isDeleting={deleting.has(`${server.id}/backups/${name}`)} message={message.for(name)}>
     <Icon name="clock" />
-    <span class="g" title={name}>{name.replace(/\.zip$/, "")}</span>
+    <span class="grow" title={name}>{name.replace(/\.zip$/, "")}</span>
     <span class="dim small">{fileSize(size)}</span>
     <WorkButton
-      class="sm sq"
+      class="compact square"
       icon="undo"
       {message}
       at={name}
@@ -82,7 +82,7 @@
       onclick={(button, busy) => restore(name, button, busy)}
     />
     <a
-      class="btn sm sq"
+      class="btn compact square"
       href="{url}/{encodeURIComponent(name)}"
       download
       title="Download"
@@ -92,7 +92,7 @@
     </a>
     <button
       type="button"
-      class="btn sm sq danger"
+      class="btn compact square danger"
       title="Delete"
       aria-label="Delete backup"
       onclick={(event) => askDelete(name, event.currentTarget)}><Icon name="x" size={16} /></button
@@ -100,13 +100,13 @@
   </Row>
 {/snippet}
 
-<div class="duo rev" data-tab-body>
-  <div class="card col">
+<div class="two-columns wide-first" data-tab-body>
+  <div class="card column">
     <h2>
-      <Icon name="save" /><span class="g">Backups</span>
+      <Icon name="save" /><span class="grow">Backups</span>
       <button
         type="button"
-        class="btn sm"
+        class="btn compact"
         disabled={isMaking}
         onclick={() => makeBackup(server.id).catch(showError)}
       >
@@ -122,7 +122,7 @@
     <List items={backups ?? []} keyOf={({ name }) => name} item={backup} empty={backups ? "None yet" : ""} />
   </div>
 
-  <div class="card col">
+  <div class="card column">
     <h2><Icon name="folder" />Import a world</h2>
     <label class={["btn", { working: isImporting }]}>
       {#if isImporting}<Spinner />{:else}<Icon name="folder" size={16} />{/if}Choose .zip<input
@@ -138,3 +138,15 @@
     </p>
   </div>
 </div>
+
+<style>
+  .two-columns.wide-first {
+    grid-template-columns: 2fr minmax(300px, 1fr);
+  }
+
+  @media (max-width: 760px) {
+    .two-columns.wide-first {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

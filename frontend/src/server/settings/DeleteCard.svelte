@@ -73,10 +73,10 @@
   }
 </script>
 
-<div class="card col">
-  <div class="f">
+<div class="card column">
+  <div class="row">
     <WorkButton
-      class="g"
+      class="grow"
       icon="cube"
       {message}
       disabled={!has.world}
@@ -84,7 +84,7 @@
       onclick={deleteWorld}>Delete world</WorkButton
     >
     <WorkButton
-      class="g"
+      class="grow"
       icon="undo"
       {message}
       disabled={!has.all}

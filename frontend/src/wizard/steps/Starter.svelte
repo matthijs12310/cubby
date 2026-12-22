@@ -38,7 +38,7 @@
     padding: 10px 10px 15px;
     font-size: 14px;
     text-align: left;
-    background: var(--in);
+    background: var(--field);
     border: 1px solid var(--line);
     border-radius: 14px;
     transition:
@@ -66,16 +66,16 @@
     padding: 13px;
     overflow: hidden;
     font-size: 13px;
-    background: var(--pic);
+    background: var(--picture);
     border: 1px solid var(--line);
     border-radius: 9px;
   }
   .start {
     padding: 5px;
-    color: var(--on);
+    color: var(--on-accent);
     font-weight: 650;
     text-align: center;
-    background: var(--ac);
+    background: var(--accent);
     border-radius: 7px;
   }
   .minecraft {
@@ -97,8 +97,8 @@
   }
   .mine {
     align-self: flex-end;
-    color: var(--on);
-    background: var(--ac);
+    color: var(--on-accent);
+    background: var(--accent);
     border-radius: 10px 10px 3px 10px;
   }
 

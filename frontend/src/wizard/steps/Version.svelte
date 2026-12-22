@@ -82,7 +82,7 @@
     min-height: 48px;
     padding: 6px 10px;
     font-weight: 650;
-    background: var(--in);
+    background: var(--field);
     border: 1px solid var(--line);
     border-radius: 14px;
     transition:
@@ -96,7 +96,7 @@
   .version:active {
     transform: scale(0.98);
   }
-  .version :global(.exp) {
+  .version :global(.experimental) {
     margin-left: 0;
   }
   select {

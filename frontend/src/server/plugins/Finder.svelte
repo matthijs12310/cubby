@@ -27,18 +27,18 @@
   }
 </script>
 
-<div class="card col">
+<div class="card column">
   <h2><Icon name="plus" />Add</h2>
-  <form class="f" autocomplete="off" onsubmit={search}>
+  <form class="row" autocomplete="off" onsubmit={search}>
     <input
       type="search"
-      class="in g"
+      class="field grow"
       maxlength="80"
       placeholder="Search Modrinth"
       aria-label="Search plugins"
       bind:value={finder.text}
     />
-    <button type="submit" class="btn sq" aria-label="Search">
+    <button type="submit" class="btn square" aria-label="Search">
       {#if finder.isBusy}<Spinner />{:else}<Icon name="send" size={16} />{/if}
     </button>
   </form>
@@ -52,7 +52,7 @@
       {#each finder.results as plugin, index (plugin.id)}
         <li class="in-row" style:animation-delay="{Math.min(index, 14) * 35}ms">
           <Row message={message.for(plugin.id)}>
-            <span class="g" title={plugin.about}>
+            <span class="grow" title={plugin.about}>
               <a href="https://modrinth.com/project/{plugin.slug}" target="_blank" rel="noopener"
                 >{plugin.title}</a
               >
@@ -64,11 +64,11 @@
                 <Icon name="check" size={16} />
               </span>
             {:else if adding.has(plugin.id)}
-              <span class="btn sm sq working"><Spinner /></span>
+              <span class="btn compact square working"><Spinner /></span>
             {:else}
               <button
                 type="button"
-                class="btn sm sq"
+                class="btn compact square"
                 title="Install"
                 aria-label="Install {plugin.title}"
                 onclick={() => oninstall(plugin)}><Icon name="plus" size={16} /></button
@@ -82,6 +82,32 @@
 </div>
 
 <style>
+  .in-row {
+    animation: up 0.35s var(--ease) backwards;
+  }
+
+  .tag {
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--soft);
+    color: var(--accent);
+    font-size: 13px;
+  }
+
+  .tag.ok {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 9px;
+  }
+
+  .tag.new {
+    animation: pop 0.35s ease-out;
+  }
+
   .found {
     position: relative;
     display: grid;

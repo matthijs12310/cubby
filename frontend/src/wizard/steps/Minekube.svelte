@@ -15,9 +15,9 @@
 </script>
 
 <Title text="Pick your address" />
-<label class="f">
+<label class="row">
   <input
-    class={["in g", { badf: form.errorAt("minekubeName") }]}
+    class={["field grow", { wrong: form.errorAt("minekubeName") }]}
     type="text"
     name="minekube"
     maxlength="16"
@@ -26,16 +26,16 @@
     bind:value={form.minekubeName}
     oninput={() => typed("minekubeName")}
   />
-  <span class="m dim">{MINEKUBE_ENDING}</span>
+  <span class="mono dim">{MINEKUBE_ENDING}</span>
 </label>
 <MessageLine message={form.errorAt("minekubeName")} />
 
-<div class="box col">
-  <label class="f switch">
-    <Icon name="lock" size={22} /><b class="g">Whitelist</b>
+<div class="whitelist column">
+  <label class="row on-off">
+    <Icon name="lock" size={22} /><b class="grow">Whitelist</b>
     <input
       type="checkbox"
-      class="sw"
+      class="switch"
       name="whitelist"
       bind:checked={form.whitelist}
       onchange={() => form.save()}
@@ -47,7 +47,7 @@
   </p>
   {#if form.whitelist && !form.isForSettings}
     <input
-      class={["in", { badf: form.errorAt("allowed") }]}
+      class={["field", { wrong: form.errorAt("allowed") }]}
       type="text"
       name="allow"
       maxlength="300"
@@ -61,18 +61,18 @@
     <MessageLine message={form.errorAt("allowed")} />
   {/if}
   {#if !form.whitelist}<p class="warn" transition:openDown>Strangers can join your server</p>{/if}
-  {#if !form.isForSettings}<p class="dim small f">
+  {#if !form.isForSettings}<p class="dim small row">
       <Icon name="gear" size={15} />Change this later in Settings
     </p>{/if}
 </div>
 
 <style>
-  .box {
+  .whitelist {
     padding: 12px;
     border: 1px solid var(--line);
     border-radius: 11px;
   }
-  .switch {
+  .on-off {
     gap: 12px;
     cursor: pointer;
   }

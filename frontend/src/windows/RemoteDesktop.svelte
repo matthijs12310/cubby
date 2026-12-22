@@ -25,17 +25,17 @@
   }
 </script>
 
-<div class="card col" title="An RDP login takes over the desktop from this page">
+<div class="card column" title="An RDP login takes over the desktop from this page">
   <h2><Icon name="link" />Remote Desktop</h2>
   {#if address}
     <div><CopyButton text={address} /></div>
   {:else}
     <p class="dim small">Shown when Windows is on</p>
   {/if}
-  <div class="f">
-    <span class="g dim">Administrator</span>
-    <button type="button" class="btn sm" onclick={copyPassword}>
-      <Icon name="lock" size={16} /><span class="ro"><span>Password</span><span>Copied</span></span>
+  <div class="row">
+    <span class="grow dim">Administrator</span>
+    <button type="button" class="btn compact" onclick={copyPassword}>
+      <Icon name="lock" size={16} /><span class="rolling"><span>Password</span><span>Copied</span></span>
     </button>
   </div>
   <MessageLine message={message.current} />

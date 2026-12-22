@@ -95,7 +95,7 @@
   }
 </script>
 
-<div class="fillv" data-tab-body>
+<div class="whole-page" data-tab-body>
   <header class="head">
     <FolderPath folder={shown ?? folder} {root} {linkTo} />
     <label class="btn primary upload">
@@ -149,7 +149,7 @@
   }
   .drop {
     background: var(--soft);
-    border-color: var(--ac);
+    border-color: var(--accent);
   }
   .nothing {
     display: grid;

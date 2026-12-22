@@ -53,10 +53,10 @@
 <MessageLine message={message.current} />
 
 {#if server.gate_token}
-  <div class="col" transition:openDown>
+  <div class="column" transition:openDown>
     {#if server.gate_address}<div><CopyButton text={server.gate_address} /></div>{/if}
     <Choices
-      class="op3"
+      class="choices-row"
       label="Who can start the server"
       options={WHO}
       picked={who}
@@ -67,7 +67,7 @@
     {#if who === "custom"}
       <div transition:openDown>
         <input
-          class="in"
+          class="field"
           value={(server.gate_names ?? []).join(", ")}
           placeholder="Steve, Alex"
           aria-label="Players who can start it"
@@ -80,7 +80,7 @@
     <Details title="Railway setup" isOpen={!server.gate_address}>
       <RailwaySteps code={server.gate_token} />
       <input
-        class="in"
+        class="field"
         value={server.gate_address ?? ""}
         placeholder="name.proxy.rlwy.net:12345"
         aria-label="Address from Railway"

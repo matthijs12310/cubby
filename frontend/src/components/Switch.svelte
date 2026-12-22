@@ -30,4 +30,4 @@
   }
 </script>
 
-<input type="checkbox" class="sw" aria-label={label} checked={isOn} {disabled} onchange={changed} />
+<input type="checkbox" class="switch" aria-label={label} checked={isOn} {disabled} onchange={changed} />

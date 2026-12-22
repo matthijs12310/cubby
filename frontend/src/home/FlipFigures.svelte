@@ -12,7 +12,7 @@
 {#snippet figures(list)}
   {#each list as { value, label, part }}
     <div class="figure">
-      {#key value === "-"}<b class="cut" in:fadeIn>{value}</b>{/key}
+      {#key value === "-"}<b class="one-line" in:fadeIn>{value}</b>{/key}
       <span class="dim small">{label}</span>
       {#if part != null}
         <div class="bar"><i style:transform="scaleX({Math.min(1, part)})"></i></div>
@@ -57,7 +57,7 @@
   }
   .figure {
     padding: 10px 12px;
-    background: var(--in);
+    background: var(--field);
     border-radius: 10px;
   }
   .figure b {

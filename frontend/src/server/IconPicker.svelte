@@ -9,7 +9,7 @@
   {#each window.serverIcons as name}
     <button
       type="button"
-      class="ki"
+      class="tile"
       aria-label={name || "cube"}
       aria-pressed={name === picked}
       onclick={() => close(name)}>{@html window.serverIcon(name, 22)}</button
@@ -17,7 +17,7 @@
   {/each}
   <button
     type="button"
-    class="ki"
+    class="tile"
     title="Your own picture"
     aria-label="Your own picture"
     aria-pressed={picked.startsWith("own:")}
@@ -32,12 +32,12 @@
     justify-content: center;
     gap: 7px;
   }
-  .ki {
+  .tile {
     width: 44px;
     height: 44px;
   }
   [aria-pressed="true"] {
-    color: var(--ac);
+    color: var(--accent);
     background: var(--soft);
   }
 </style>

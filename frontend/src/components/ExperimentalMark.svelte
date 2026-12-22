@@ -6,4 +6,4 @@
     $props();
 </script>
 
-<span class="exp" role="img" aria-label={text} data-hint={text}><Icon name="flask" {size} /></span>
+<span class="experimental" role="img" aria-label={text} data-hint={text}><Icon name="flask" {size} /></span>

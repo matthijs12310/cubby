@@ -8,16 +8,16 @@
 
 <button
   type="button"
-  class="btn sq"
+  class="btn square"
   title={text}
   aria-label={label}
   onclick={(event) => copyText(text, event.currentTarget, "Address")}
 >
-  <span class="ro"><span><Icon name="copy" /></span><span><Icon name="check" /></span></span>
+  <span class="rolling"><span><Icon name="copy" /></span><span><Icon name="check" /></span></span>
 </button>
 
 <style>
-  .ro > span {
+  .rolling > span {
     display: grid;
     place-items: center;
   }

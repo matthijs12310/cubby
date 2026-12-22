@@ -8,30 +8,30 @@
 
 {#snippet slider(name, icon, label, unit, limits)}
   <label class="slider">
-    <span class="f"><Icon name={icon} /><span class="g">{label}</span><b>{form[name]}{unit}</b></span>
+    <span class="row"><Icon name={icon} /><span class="grow">{label}</span><b>{form[name]}{unit}</b></span>
     <input type="range" {name} {...limits} bind:value={form[name]} oninput={() => form.save()} />
   </label>
 {/snippet}
 
 <Title text="How big?" />
-<div class="players">
+<div class="fits">
   <Icon name="users" size={26} /><b>about {form.players}</b><span class="dim">players</span>
 </div>
 {@render slider("memoryGB", "disk", "Memory", " GB", { min: 8, max: 32, step: 4 })}
 {@render slider("cpu", "bolt", "CPU", "", { min: 4, max: 16, step: 2 })}
 
 <style>
-  .players {
+  .fits {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 10px;
     padding: 8px 0;
   }
-  .players :global(.i) {
-    color: var(--ac);
+  .fits :global(.icon) {
+    color: var(--accent);
   }
-  .players b {
+  .fits b {
     font-size: 28px;
     letter-spacing: -0.01em;
   }

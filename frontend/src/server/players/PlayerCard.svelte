@@ -20,30 +20,31 @@
   } = $props();
 
   const isBusy = (action, name) => busyPlayers.has(`${server.id} ${action} ${name}`);
+  /** Where a message shows. */
+  const rowOf = (name) => `${card.id}:${name}`;
 </script>
 
 {#snippet player(name)}
-  {@const row = `${card.id}:${name}`}
-  <div class="rowi">
-    <Avatar {name} /><span class="g cut">{name}</span>
+  <div class="line">
+    <Avatar {name} /><span class="grow one-line">{name}</span>
     {#each card.buttons(name) as { action, label, icon, text, class: className } (action)}
       <button
         type="button"
-        class={["btn sm", className, { sq: !text, working: isBusy(action, name) }]}
+        class={["btn compact", className, { square: !text, working: isBusy(action, name) }]}
         title={label}
         aria-label="{label} {name}"
         disabled={!canChange}
-        onclick={(event) => onpress(action, name, event.currentTarget, row)}
+        onclick={(event) => onpress(action, name, event.currentTarget, rowOf(name))}
       >
         {#if isBusy(action, name)}<Spinner />{:else if icon}<Icon name={icon} size={16} />{/if}{text}
       </button>
     {/each}
   </div>
-  <MessageLine message={message.for(row)} />
+  <MessageLine message={message.for(rowOf(name))} />
 {/snippet}
 
-<div class="card col">
-  <h2><Icon name={card.icon} /><span class="g">{card.title}</span>{@render extra?.()}</h2>
+<div class="card column">
+  <h2><Icon name={card.icon} /><span class="grow">{card.title}</span>{@render extra?.()}</h2>
   <MessageLine message={message.for(card.id)} />
   {#if card.names.length}
     <List items={card.names} keyOf={(name) => name} item={player} gap={10} />

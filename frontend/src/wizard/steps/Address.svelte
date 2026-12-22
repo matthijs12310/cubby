@@ -27,8 +27,8 @@
     >
       <b class="name">{title}</b>
       <span class="example"><b>{example[0]}</b>{example[1]}</span>
-      {#each good as text}<span class="f good"><Icon name="check" size={16} />{text}</span>{/each}
-      {#each bad as text}<span class="f bad-side"><Icon name="x" size={16} />{text}</span>{/each}
+      {#each good as text}<span class="row good"><Icon name="check" size={16} />{text}</span>{/each}
+      {#each bad as text}<span class="row bad-side"><Icon name="x" size={16} />{text}</span>{/each}
       <span class="by">{name}</span>
     </button>
   {/each}
@@ -47,7 +47,7 @@
     padding: 14px 12px;
     font-size: 14px;
     text-align: left;
-    background: var(--in);
+    background: var(--field);
     border: 1px solid var(--line);
     border-radius: 14px;
     transition:
@@ -77,8 +77,8 @@
     color: var(--dim);
     font: 12px/1.4 var(--mono);
     overflow-wrap: anywhere;
-    background: var(--url);
-    border: 1px solid var(--uline);
+    background: var(--address-bar);
+    border: 1px solid var(--address-line);
     border-radius: 7px;
   }
   .example b {
@@ -87,17 +87,17 @@
     font-size: 14px;
     font-weight: 500;
   }
-  .f {
+  .row {
     gap: 7px;
     align-items: flex-start;
   }
-  .good :global(.i) {
-    color: var(--ac);
+  .good :global(.icon) {
+    color: var(--accent);
   }
   .bad-side {
     color: var(--dim);
   }
-  .bad-side :global(.i) {
+  .bad-side :global(.icon) {
     color: var(--stop);
   }
   .by {

@@ -44,53 +44,71 @@
     if (running) requestAnimationFrame(tick);
   }
 
-  customElements.define("cube-load", class extends HTMLElement {
-    connectedCallback() {
-      if (!this._path) {
-        const size = Number(this.getAttribute("size")) || 34;
-        this.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" overflow="visible" style="display:block" aria-hidden="true"><path d="${draw(0)}"/></svg>`;
-        this._path = this.querySelector("path");
-        if (!this.hasAttribute("role")) { this.setAttribute("role", "img"); this.setAttribute("aria-label", "Loading"); }
+  customElements.define(
+    "cube-load",
+    class extends HTMLElement {
+      connectedCallback() {
+        if (!this._path) {
+          const size = Number(this.getAttribute("size")) || 34;
+          this.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" overflow="visible" style="display:block" aria-hidden="true"><path d="${draw(0)}"/></svg>`;
+          this._path = this.querySelector("path");
+          if (!this.hasAttribute("role")) {
+            this.setAttribute("role", "img");
+            this.setAttribute("aria-label", "Loading");
+          }
+        }
+        if (this.hasAttribute("still")) return;
+        busy.add(this);
+        if (!running) {
+          running = true;
+          requestAnimationFrame(tick);
+        }
       }
-      if (this.hasAttribute("still")) return;
-      busy.add(this);
-      if (!running) { running = true; requestAnimationFrame(tick); }
-    }
-    disconnectedCallback() { busy.delete(this); }
-  });
+      disconnectedCallback() {
+        busy.delete(this);
+      }
+    },
+  );
 
   /* <cube-turn size="560">: the logo turns. With "still" it slows down and stops as the logo. */
-  customElements.define("cube-turn", class extends HTMLElement {
-    connectedCallback() {
-      if (this._path) return;
-      const size = Number(this.getAttribute("size")) || 200;
-      this.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" overflow="visible" style="display:block" aria-hidden="true"><path d="${draw(0)}"/></svg>`;
-      this._path = this.querySelector("path");
-      if (this.hasAttribute("still")) return;
-      this.setAttribute("role", "img");
-      this.setAttribute("aria-label", "Loading");
-      let deg = Number(this.getAttribute("from")) || 0; // goes on from the login page
-      let last = performance.now();
-      const step = (now) => {
-        if (!this.isConnected) return;
-        this.deg = deg;
-        const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
-        last = now;
-        if (this.hasAttribute("still")) {
-          this.setAttribute("aria-hidden", "true");
-          const left = Math.ceil(deg / 90 - 1e-6) * 90 - deg;
-          if (left < 0.3) return this._path.setAttribute("d", draw(0));
-          deg += Math.min(left, Math.max(14, Math.min(170, left * 7)) * dt);
-        } else deg += (calm.matches ? 30 : 170) * dt;
-        this._path.setAttribute("d", draw(deg));
+  customElements.define(
+    "cube-turn",
+    class extends HTMLElement {
+      connectedCallback() {
+        if (this._path) return;
+        const size = Number(this.getAttribute("size")) || 200;
+        this.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" overflow="visible" style="display:block" aria-hidden="true"><path d="${draw(0)}"/></svg>`;
+        this._path = this.querySelector("path");
+        if (this.hasAttribute("still")) return;
+        this.setAttribute("role", "img");
+        this.setAttribute("aria-label", "Loading");
+        let deg = Number(this.getAttribute("from")) || 0; // goes on from the login page
+        let last = performance.now();
+        const step = (now) => {
+          if (!this.isConnected) return;
+          this.deg = deg;
+          const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
+          last = now;
+          if (this.hasAttribute("still")) {
+            this.setAttribute("aria-hidden", "true");
+            const left = Math.ceil(deg / 90 - 1e-6) * 90 - deg;
+            if (left < 0.3) return this._path.setAttribute("d", draw(0));
+            deg += Math.min(left, Math.max(14, Math.min(170, left * 7)) * dt);
+          } else deg += (calm.matches ? 30 : 170) * dt;
+          this._path.setAttribute("d", draw(deg));
+          requestAnimationFrame(step);
+        };
         requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    }
-  });
+      }
+    },
+  );
 
   /* <cube-draw key="..." to="0.4">: the logo as lines, drawn up to there. It goes on from where a cube with the same key was. */
-  const LINES = ["M12 21.500L3.500 16.700V7.300L12 2.500l8.500 4.800v9.400z", "M3.500 7.300L12 12l8.500-4.700", "M12 12v9.500"];
+  const LINES = [
+    "M12 21.500L3.500 16.700V7.300L12 2.500l8.500 4.800v9.400z",
+    "M3.500 7.300L12 12l8.500-4.700",
+    "M12 12v9.500",
+  ];
   const drawn = {}; // key -> how far it is on the screen now
   const drawing = new Set();
   let before = 0;
@@ -100,46 +118,67 @@
     for (const c of drawing) {
       const to = Number(c.getAttribute("to")) || 0;
       const at = drawn[c._key] ?? to;
-      drawn[c._key] = calm.matches || Math.abs(to - at) < 0.002 ? to : at + (to - at) * (1 - Math.exp(-3 * dt));
+      drawn[c._key] =
+        calm.matches || Math.abs(to - at) < 0.002 ? to : at + (to - at) * (1 - Math.exp(-3 * dt));
       c._show(drawn[c._key]);
       if (drawn[c._key] === to) drawing.delete(c);
     }
     if (drawing.size) requestAnimationFrame(pen);
   }
-  customElements.define("cube-draw", class extends HTMLElement {
-    static observedAttributes = ["to"];
-    connectedCallback() {
-      const size = Number(this.getAttribute("size")) || 24;
-      const lines = (cls) => LINES.map((d) => `<path d="${d}" ${cls}/>`).join("");
-      this._key = this.getAttribute("key") || "";
-      this.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block" aria-hidden="true"><g opacity=".22">${lines("")}</g><g class="on">${lines("")}</g></svg>`;
-      const on = this.querySelector(".on");
-      on.style.animationDelay = `${-(performance.now() % 1800)}ms`;
-      this._lines = [...on.children].map((el) => [el, el.getTotalLength()]);
-      if (!(this._key in drawn)) {
-        drawn[this._key] = this._key.endsWith(":true") ? 1 : 0; // Stop starts with the whole cube
-        if (!calm.matches) this.animate([{ opacity: 0, transform: "scale(.6)" }, { opacity: 1, transform: "none" }], { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" });
+  customElements.define(
+    "cube-draw",
+    class extends HTMLElement {
+      static observedAttributes = ["to"];
+      connectedCallback() {
+        const size = Number(this.getAttribute("size")) || 24;
+        const lines = (cls) => LINES.map((d) => `<path d="${d}" ${cls}/>`).join("");
+        this._key = this.getAttribute("key") || "";
+        this.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block" aria-hidden="true"><g opacity=".22">${lines("")}</g><g class="on">${lines("")}</g></svg>`;
+        const on = this.querySelector(".on");
+        on.style.animationDelay = `${-(performance.now() % 1800)}ms`;
+        this._lines = [...on.children].map((el) => [el, el.getTotalLength()]);
+        if (!(this._key in drawn)) {
+          drawn[this._key] = this._key.endsWith(":true") ? 1 : 0; // Stop starts with the whole cube
+          if (!calm.matches)
+            this.animate(
+              [
+                { opacity: 0, transform: "scale(.6)" },
+                { opacity: 1, transform: "none" },
+              ],
+              { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" },
+            );
+        }
+        this._show(drawn[this._key]);
+        this._go();
       }
-      this._show(drawn[this._key]);
-      this._go();
-    }
-    disconnectedCallback() { drawing.delete(this); }
-    attributeChangedCallback() { if (this._lines && this.isConnected) this._go(); }
-    _go() {
-      if (!drawing.size) { before = performance.now(); requestAnimationFrame(pen); }
-      drawing.add(this);
-    }
-    _show(part) {
-      let left = part * this._lines.reduce((sum, [, len]) => sum + len, 0);
-      for (const [el, len] of this._lines) {
-        const d = Math.max(0, Math.min(len, left));
-        left -= len;
-        el.style.strokeDasharray = `${d} 999`;
-        el.style.opacity = d > 0.05 ? 1 : 0;
+      disconnectedCallback() {
+        drawing.delete(this);
       }
-    }
-  });
-  window.cubeForget = (key) => { delete drawn[`${key}:true`]; delete drawn[`${key}:false`]; };
+      attributeChangedCallback() {
+        if (this._lines && this.isConnected) this._go();
+      }
+      _go() {
+        if (!drawing.size) {
+          before = performance.now();
+          requestAnimationFrame(pen);
+        }
+        drawing.add(this);
+      }
+      _show(part) {
+        let left = part * this._lines.reduce((sum, [, len]) => sum + len, 0);
+        for (const [el, len] of this._lines) {
+          const d = Math.max(0, Math.min(len, left));
+          left -= len;
+          el.style.strokeDasharray = `${d} 999`;
+          el.style.opacity = d > 0.05 ? 1 : 0;
+        }
+      }
+    },
+  );
+  window.cubeForget = (key) => {
+    delete drawn[`${key}:true`];
+    delete drawn[`${key}:false`];
+  };
 
   // Every press gives the logo a push. It always stops as the logo.
   const spinning = new WeakMap();
@@ -163,14 +202,21 @@
       if (s.y < 0 || s.fall < 0) {
         s.fall += 150 * dt;
         s.y += s.fall * dt;
-        if (s.y >= 0) { s.y = 0; s.fall = s.fall > 18 ? s.fall * -0.42 : 0; }
+        if (s.y >= 0) {
+          s.y = 0;
+          s.fall = s.fall > 18 ? s.fall * -0.42 : 0;
+        }
         more = true;
       }
       s.speed *= Math.exp(-1.7 * dt);
       const left = Math.ceil(s.deg / 90 - 1e-6) * 90 - s.deg;
-      if (s.speed > 70) { s.deg += s.speed * dt; more = true; }
-      else if (left > 0.05) { s.deg += Math.max(0.05, Math.min(left, 70 * dt * Math.min(1, left / 14 + 0.12))); more = true; }
-      else s.speed = 0;
+      if (s.speed > 70) {
+        s.deg += s.speed * dt;
+        more = true;
+      } else if (left > 0.05) {
+        s.deg += Math.max(0.05, Math.min(left, 70 * dt * Math.min(1, left / 14 + 0.12)));
+        more = true;
+      } else s.speed = 0;
       if (!more) s.deg = 0;
       s.path.setAttribute("d", draw(s.deg, s.y));
       s.on = more;
@@ -178,7 +224,7 @@
     });
   }
   document.addEventListener("click", (e) => {
-    const logo = e.target.closest(".brand, .hb, .logo, #icon");
+    const logo = e.target.closest(".brand, .phone-top, .logo, #icon");
     if (!logo || e.target.closest("button, small")) return;
     const cube = logo.querySelector("cube-load");
     if (cube && busy.has(cube)) return; // it is loading

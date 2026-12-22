@@ -47,8 +47,8 @@
 {/snippet}
 
 {#if !isEmpty}
-  <div class="f foot">
-    <div class="g">
+  <div class="row foot">
+    <div class="grow">
       {#if form.isBusy}
         {#if isUploading}<span class="dim">Keep this page open</span>{/if}
       {:else if step === "summary"}

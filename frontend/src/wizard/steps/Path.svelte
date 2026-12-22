@@ -45,9 +45,9 @@
     flex: none;
     width: 32px;
     height: 32px;
-    color: var(--ac);
+    color: var(--accent);
     font-size: 14px;
-    background: var(--in);
+    background: var(--field);
     border: 1px solid var(--line);
     border-radius: 50%;
   }

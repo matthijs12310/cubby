@@ -5,7 +5,7 @@
 
 <button
   type="button"
-  class="btn sq qm"
+  class="btn square help-button"
   aria-expanded={help.isOpen}
   aria-controls="help"
   title="Help"

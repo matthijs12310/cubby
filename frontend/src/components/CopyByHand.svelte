@@ -3,4 +3,4 @@
   let { what, text } = $props();
 </script>
 
-<b>{what}</b><input class="in m" readonly value={text} aria-label={what} />
+<b>{what}</b><input class="field mono" readonly value={text} aria-label={what} />

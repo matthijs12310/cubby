@@ -1,6 +1,7 @@
 /* Keeps the page of Cubby in the browser: it opens at once, also while Cubby on Modal still wakes up.
    Your servers and settings are never kept here, only the page itself. */
-const PAGE = "cubby-page", FILES = "cubby-files";
+const PAGE = "cubby-page",
+  FILES = "cubby-files";
 
 addEventListener("install", () => skipWaiting());
 addEventListener("activate", (e) => e.waitUntil(clients.claim()));
@@ -23,16 +24,21 @@ async function look() {
   const names = [...html.matchAll(/"(\/static\/[\w.-]+\?v=\w+)"/g)].map((m) => m[1]);
   await Promise.all(names.map(async (n) => (await files.match(n)) || files.add(n)));
   await kept.put("/", r);
-  for (const f of await files.keys()) if (!names.includes(new URL(f.url).pathname + new URL(f.url).search)) await files.delete(f);
+  for (const f of await files.keys())
+    if (!names.includes(new URL(f.url).pathname + new URL(f.url).search)) await files.delete(f);
   return old === undefined ? "same" : "new";
 }
 
 async function page(e) {
   const kept = await (await caches.open(PAGE)).match("/");
   if (!kept) return fetch(e.request);
-  e.waitUntil(look().catch(() => "same").then(async (now) => {
-    if (now !== "same") (await clients.get(e.resultingClientId))?.postMessage(now);
-  }));
+  e.waitUntil(
+    look()
+      .catch(() => "same")
+      .then(async (now) => {
+        if (now !== "same") (await clients.get(e.resultingClientId))?.postMessage(now);
+      }),
+  );
   return kept;
 }
 
@@ -41,7 +47,12 @@ addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   if (e.request.mode === "navigate" && url.pathname === "/") e.respondWith(page(e));
   else if (url.pathname.startsWith("/static/") && url.searchParams.has("v"))
-    e.respondWith(caches.open(FILES).then((c) => c.match(e.request)).then((kept) => kept || fetch(e.request)));
+    e.respondWith(
+      caches
+        .open(FILES)
+        .then((c) => c.match(e.request))
+        .then((kept) => kept || fetch(e.request)),
+    );
 });
 
 addEventListener("message", (e) => {

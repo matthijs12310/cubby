@@ -61,7 +61,7 @@
   }
   [aria-selected="true"],
   [aria-selected="true"]:hover {
-    color: var(--ac);
+    color: var(--accent);
   }
   /* Someone wants to join */
   button::after {
@@ -72,7 +72,7 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--ac);
+    background: var(--accent);
     transform: scale(0);
     transition: transform 0.28s var(--ease);
   }

@@ -33,7 +33,7 @@
 
 {#snippet onOff(name)}<Switch isOn={!!rules[name]} onchange={change(name)} />{/snippet}
 
-<div class="card col">
+<div class="card column">
   <h2><Icon name="gear" />Game</h2>
   <TextField
     value={rules.motd}
@@ -51,7 +51,7 @@
   </Setting>
   <Setting icon="users" name="Max players">
     <TextField
-      class="num"
+      class="short"
       type="number"
       min="1"
       max="200"
@@ -67,7 +67,7 @@
   <Details title="More">
     <Setting icon="eye" name="View distance">
       <TextField
-        class="num"
+        class="short"
         type="number"
         min="3"
         max="32"
@@ -76,7 +76,12 @@
       />
     </Setting>
     <Setting icon="star" name="Seed" title="Only for a new world">
-      <TextField class="num wide" maxlength="60" value={rules["level-seed"]} onchange={type("level-seed")} />
+      <TextField
+        class="short wide"
+        maxlength="60"
+        value={rules["level-seed"]}
+        onchange={type("level-seed")}
+      />
     </Setting>
     <Setting icon="shield" name="Mojang login check" title="Off lets players in without a bought game">
       {@render onOff("online-mode")}

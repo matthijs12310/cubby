@@ -21,21 +21,21 @@
   const isAddress = $derived(!connecting && kind.id !== "modal");
 </script>
 
-<div class="card col">
+<div class="card column">
   <h2><Icon name="link" />Join address</h2>
-  <button type="button" class="adr" onclick={() => wizard.openForAddress(server)}>
+  <button type="button" class="address" onclick={() => wizard.openForAddress(server)}>
     {#if connecting}<Fill part={connecting.part} />{/if}
     <Icon name={kind.icon} size={20} />
     <span>
       <b>{kind.name}</b>
-      <small class={{ m: isAddress }}><FadingText text={connecting ? connecting.text : address} /></small>
+      <small class={{ mono: isAddress }}><FadingText text={connecting ? connecting.text : address} /></small>
     </span>
-    <i class="chev"></i>
+    <i class="arrow"></i>
   </button>
 </div>
 
 <style>
-  .adr {
+  .address {
     position: relative;
     display: flex;
     align-items: center;
@@ -44,28 +44,28 @@
     min-height: 52px;
     padding: 6px 12px;
     overflow: hidden;
-    background: var(--in);
+    background: var(--field);
     border: 1px solid var(--line);
     border-radius: 11px;
     transition:
       border-color 0.15s,
       transform 0.14s;
   }
-  .adr:hover {
+  .address:hover {
     border-color: var(--dim);
   }
-  .adr:active {
+  .address:active {
     transform: scale(0.98);
   }
-  .adr > :global(*) {
+  .address > :global(*) {
     position: relative;
   }
-  .adr > :global(.fill) {
+  .address > :global(.fill) {
     position: absolute;
     inset: 0;
     pointer-events: none;
   }
-  .adr > span {
+  .address > span {
     flex: 1;
     min-width: 0;
   }

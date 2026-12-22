@@ -56,7 +56,7 @@
 {#if now}
   {#key now}
     <div
-      class={["bub", { under: place.isUnder }]}
+      class={["bubble", { under: place.isUnder }]}
       role="alertdialog"
       style="left:{place.left}px;top:{place.top}px;--tip:{place.tip}px"
       bind:this={box}

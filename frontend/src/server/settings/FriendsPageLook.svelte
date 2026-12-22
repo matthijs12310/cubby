@@ -61,8 +61,9 @@
     aria-hidden="true"
   >
     <div>
-      <span class="f"
-        ><span class="ki on"><ServerIcon {server} size={22} /></span><b class="cut">{server.name}</b></span
+      <span class="row"
+        ><span class="tile on"><ServerIcon {server} size={22} /></span><b class="one-line">{server.name}</b
+        ></span
       >
       {#if look.text?.trim()}<p class="dim">{look.text}</p>{/if}
       <span class="start">Start</span>
@@ -77,16 +78,16 @@
         aria-pressed={id === picked}
         onclick={() => change({ theme: id })}
       >
-        <span class="sw3" data-theme={id || undefined}></span>
+        <span class="theme-color" data-theme={id || undefined}></span>
       </button>
     {/each}
   </div>
-  <div class="f">
-    <WorkButton class="g" icon="folder" {message} onclick={changePicture}>Background picture</WorkButton>
+  <div class="row">
+    <WorkButton class="grow" icon="folder" {message} onclick={changePicture}>Background picture</WorkButton>
     {#if photo}
       <button
         type="button"
-        class="btn sq"
+        class="btn square"
         title="No picture"
         aria-label="No picture"
         in:growIn
@@ -150,10 +151,10 @@
   }
   .start {
     padding: 7px;
-    color: var(--on);
+    color: var(--on-accent);
     font-weight: 650;
     text-align: center;
-    background: var(--ac);
+    background: var(--accent);
     border-radius: 8px;
   }
   .themes-row {
@@ -173,14 +174,14 @@
     transform: scale(0.94);
   }
   .themes-row [aria-pressed="true"] {
-    border-color: var(--ac);
+    border-color: var(--accent);
   }
-  .sw3 {
+  .theme-color {
     width: 34px;
     height: 34px;
     border-radius: 8px;
   }
-  .sw3::after {
+  .theme-color::after {
     width: 16px;
     height: 16px;
     border-radius: 5px;

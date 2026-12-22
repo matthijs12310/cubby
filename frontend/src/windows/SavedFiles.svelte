@@ -36,8 +36,8 @@
   }
 </script>
 
-<div class="card col">
-  <div class="f"><Icon name="disk" /><FadingText class="g dim" {text} /></div>
+<div class="card column">
+  <div class="row"><Icon name="disk" /><FadingText class="grow dim" {text} /></div>
   <WorkButton
     class="danger"
     icon="undo"

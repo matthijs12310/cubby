@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "format": "prettier --write src",
-    "check-format": "prettier --check src"
+    "format": "prettier --config .prettierrc --write src \"../web/*.{html,css,js}\"",
+    "check-format": "prettier --config .prettierrc --check src \"../web/*.{html,css,js}\""
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",

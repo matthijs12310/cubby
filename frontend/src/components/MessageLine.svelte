@@ -9,7 +9,7 @@
 
 {#if message}
   <div
-    class={["ln", { bad: message.isError }]}
+    class={["message", { bad: message.isError }]}
     role={message.isError ? "alert" : "status"}
     transition:openDown
   >

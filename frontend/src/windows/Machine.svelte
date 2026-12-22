@@ -38,7 +38,7 @@
   });
 </script>
 
-<div class="card col">
+<div class="card column">
   <Choices
     label="Size"
     options={sizes}
@@ -79,11 +79,11 @@
   <Pane class="dim small effect" position={windowsSettings.keepApps ? 1 : 0}>
     <div class="facts">
       {#if windowsSettings.keepApps}
-        <span class="f"><Icon name="play" size={14} />Starts faster</span>
+        <span class="row"><Icon name="play" size={14} />Starts faster</span>
       {:else}
-        <span class="f"><Icon name="x" size={14} />Apps close when it stops</span>
+        <span class="row"><Icon name="x" size={14} />Apps close when it stops</span>
       {/if}
-      {#if place}<span class="f"><Icon name="eye" size={14} />Runs in {place}</span>{/if}
+      {#if place}<span class="row"><Icon name="eye" size={14} />Runs in {place}</span>{/if}
     </div>
   </Pane>
 </div>
@@ -98,7 +98,7 @@
     gap: 4px 14px;
     padding: 0 0 2px 28px;
   }
-  .facts .f {
+  .facts .row {
     gap: 6px;
   }
 </style>

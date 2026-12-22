@@ -87,32 +87,33 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="veil"
-    id="newVeil"
+    id="wizardVeil"
     out:fadeAway
     onoutroend={() => wizard.gone()}
     onmousedown={(event) => event.target === event.currentTarget && wizard.close()}
   >
     <div class="dlg" role="dialog" aria-modal="true" aria-label="New" out:shrinkAway>
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Enter and Escape work in the whole window) -->
       <form
-        id="mcWiz"
+        id="wizard"
         autocomplete="off"
         bind:this={formElement}
         onsubmit={(event) => event.preventDefault()}
         {onkeydown}
       >
-        <div class="f top">
+        <div class="row top">
           {#if canGoBack}
             <button
               type="button"
-              class="btn sq"
+              class="btn square"
               aria-label="Back"
               disabled={form.isBusy}
               onclick={() => wizard.back()}
             >
-              <i class="chev b"></i>
+              <i class="arrow back"></i>
             </button>
           {:else}
-            <span class="ki on">
+            <span class="tile on">
               <Icon
                 name={form.isForSettings ? "link" : form.step === "service" ? "plus" : "cube"}
                 size={22}
@@ -120,11 +121,13 @@
             </span>
           {/if}
           {#if form.isForSettings || form.step === "service"}
-            <h1 class="g">{form.isForSettings ? "Join address" : "New"}</h1>
+            <h1 class="grow">{form.isForSettings ? "Join address" : "New"}</h1>
           {:else}
-            <div class="bar g"><i style:transform="scaleX({(stepNumber + 1) / form.steps.length})"></i></div>
+            <div class="bar grow">
+              <i style:transform="scaleX({(stepNumber + 1) / form.steps.length})"></i>
+            </div>
           {/if}
-          <button type="button" class="btn sq" aria-label="Close" onclick={() => wizard.close()}
+          <button type="button" class="btn square" aria-label="Close" onclick={() => wizard.close()}
             ><Icon name="x" /></button
           >
         </div>
@@ -190,7 +193,7 @@
   /* The choice that is picked */
   form :global(.flow [aria-pressed="true"]) {
     background: var(--soft);
-    border-color: var(--ac);
+    border-color: var(--accent);
   }
 
   /* The guide stays in sight next to the window */

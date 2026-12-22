@@ -24,7 +24,7 @@
     <b
       >{name}{#if experimental}<ExperimentalMark text={markText} />{/if}</b
     >
-    {#if about}<small class={{ cut: onfile }}>{about}</small>{/if}
+    {#if about}<small class={{ "one-line": onfile }}>{about}</small>{/if}
   </span>
   {#if right}<span class="right">{right}</span>{/if}
 {/snippet}
@@ -55,7 +55,7 @@
     min-height: 68px;
     padding: 10px 17px;
     text-align: left;
-    background: var(--in);
+    background: var(--field);
     border: 1px solid var(--line);
     border-radius: 14px;
     cursor: pointer;
@@ -71,16 +71,16 @@
     transform: scale(0.98);
   }
   .option:has(input:focus-visible) {
-    outline: 2px solid var(--ac);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
   .picked,
   .picked:hover {
     background: var(--soft);
-    border-color: var(--ac);
+    border-color: var(--accent);
   }
-  .picked > :global(.i) {
-    color: var(--ac);
+  .picked > :global(.icon) {
+    color: var(--accent);
   }
   .words {
     min-width: 0;

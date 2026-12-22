@@ -57,7 +57,7 @@
     margin-top: 10px;
     color: var(--dim);
     text-align: center;
-    background: var(--in);
+    background: var(--field);
     border: 1px solid var(--line);
     border-radius: 14px;
     transition:
@@ -68,8 +68,8 @@
   .service:hover:not(:disabled) {
     border-color: var(--dim);
   }
-  .service:hover:not(:disabled) :global(.i) {
-    color: var(--ac);
+  .service:hover:not(:disabled) :global(.icon) {
+    color: var(--accent);
   }
   .service:active:not(:disabled) {
     transform: scale(0.98);

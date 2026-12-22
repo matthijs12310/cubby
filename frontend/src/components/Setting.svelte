@@ -12,6 +12,6 @@
   } = $props();
 </script>
 
-<label class="lb" {title}>
+<label class="setting" {title}>
   {#if icon}<Icon name={icon} />{/if}<span>{name} {@render mark?.()}</span>{@render children()}
 </label>

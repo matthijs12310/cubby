@@ -55,7 +55,7 @@
 
 <Title text="Give it a name" />
 <input
-  class="in"
+  class="field"
   type="text"
   name="name"
   maxlength="40"
@@ -69,13 +69,13 @@
     <button type="button" class={{ "with-address": isAddress }} onclick={() => wizard.edit(step)}>
       <Icon name={icon} />
       <span class="dim">{label}</span>
-      <span class={["value", { m: isAddress }]}>
+      <span class={["value", { mono: isAddress }]}>
         {value}{#if experimental}<ExperimentalMark
             text={experimental === true ? undefined : experimental}
           />{/if}
         {#if note}<small>{note}</small>{/if}
       </span>
-      <i class="chev"></i>
+      <i class="arrow"></i>
     </button>
   {/each}
 </div>
@@ -104,7 +104,7 @@
   button:focus-visible {
     outline-offset: -3px;
   }
-  button > :global(.i) {
+  button > :global(.icon) {
     color: var(--dim);
   }
   .value {
@@ -114,7 +114,7 @@
     text-align: right;
     overflow-wrap: anywhere;
   }
-  .value.m {
+  .value.mono {
     font-size: 13.5px;
     font-weight: 500;
   }
@@ -132,10 +132,10 @@
       gap: 2px 12px;
       padding: 9px 15px;
     }
-    .with-address .chev {
+    .with-address .arrow {
       margin-left: auto;
     }
-    .value.m {
+    .value.mono {
       order: 1;
       width: 100%;
       margin: 0;

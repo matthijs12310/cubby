@@ -12,16 +12,16 @@
     disabled = false,
     /** Draws what is in a button. */
     option,
-    class: className = "col",
+    class: className = "column",
   } = $props();
 </script>
 
 <div class={["choices", className]} role="group" aria-label={label}>
-  <u class="blk" {@attach followPicked("[aria-pressed=true]", () => [picked, options.length])}></u>
+  <u class="picked-block" {@attach followPicked("[aria-pressed=true]", () => [picked, options.length])}></u>
   {#each options as choice (choice.id)}
     <button
       type="button"
-      class="op"
+      class="choice"
       title={choice.title}
       aria-pressed={choice.id === picked}
       {disabled}
@@ -33,14 +33,25 @@
 </div>
 
 <style>
+  .picked-block {
+    position: absolute;
+    left: 0;
+    top: 0;
+    border: 1px solid var(--accent);
+    background: var(--soft);
+    border-radius: 11px;
+    opacity: 0;
+    pointer-events: none;
+  }
+
   .choices {
     position: relative;
   }
-  .op {
+  .choice {
     position: relative;
     background: none;
   }
-  .op[aria-pressed="true"] {
+  .choice[aria-pressed="true"] {
     background: none;
     border-color: transparent;
   }

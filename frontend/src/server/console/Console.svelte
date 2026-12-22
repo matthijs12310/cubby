@@ -59,7 +59,7 @@
 </script>
 
 <div class="split" data-tab-body>
-  <div class="con">
+  <div class="console">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <pre class="log" aria-live="off" bind:this={element}></pre>
     <MessageLine message={message.current} />
@@ -80,24 +80,24 @@
 </div>
 
 <style>
-  .con {
+  .console {
     display: flex;
     flex-direction: column;
     height: calc(100dvh - 170px);
     min-height: 340px;
     overflow: hidden;
-    background: var(--in);
+    background: var(--field);
     border: 1px solid var(--line);
     border-radius: 14px;
   }
-  .con > :global(.ln) {
+  .console > :global(.message) {
     padding: 0 16px 10px;
   }
   .log {
     flex: 1;
     padding: 14px 16px;
     overflow: auto;
-    color: var(--log);
+    color: var(--log-text);
     font: 13px/1.6 var(--mono);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -122,10 +122,10 @@
     display: grid;
     place-items: center;
     width: 52px;
-    color: var(--ac);
+    color: var(--accent);
   }
   @media (max-width: 760px) {
-    .con {
+    .console {
       height: 60dvh;
     }
     input {

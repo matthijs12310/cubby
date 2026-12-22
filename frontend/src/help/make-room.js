@@ -2,7 +2,7 @@
     between the rows. So it changes once, and the browser moves every part from its old place to the new one. */
 import { lessMotion } from "../lib/motion.svelte.js";
 
-const PARTS = ".card,.con,.scr,.addc,.tabs,.head>*,.kinds h2,.stale,.stats>.qm";
+const PARTS = ".card,.console,.screen,.add-server,.tabs,.head>*,.kinds h2,.stale,.stats>.help-button";
 const root = document.documentElement;
 const isWide = matchMedia("(min-width:1101px)");
 
@@ -45,5 +45,5 @@ function isNearScreen(element) {
 /** Parts with a border, see .helpgo in web/style.css. */
 function classOf(part) {
   if (part.matches(".card")) return "box";
-  return part.matches(".con,.scr") ? "box deep" : "";
+  return part.matches(".console,.screen") ? "box deep" : "";
 }

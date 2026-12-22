@@ -58,18 +58,18 @@
         {#if file.path === loadingPath}<Spinner />
         {:else if file.server}<ServerIcon server={file.server} size={20} />
         {:else}<Icon name="folder" size={20} />{/if}
-        <span class="cut">{file.server?.name ?? file.name}</span>
+        <span class="one-line">{file.server?.name ?? file.name}</span>
       </a>
     {:else}
       <span class="open"
-        ><Icon name="file" size={20} /><span class="cut" title={file.name}>{file.name}</span></span
+        ><Icon name="file" size={20} /><span class="one-line" title={file.name}>{file.name}</span></span
       >
       <span class="dim small">{file.size == null ? "" : fileSize(file.size)}</span>
     {/if}
     {#if file.mtime}<span class="dim small when">{dateAndTime(file.mtime)}</span>{/if}
     {#if !file.dir && !file.upload}
       <a
-        class="btn sm sq"
+        class="btn compact square"
         href={downloadUrl(file.path)}
         download
         title="Download"
@@ -79,7 +79,7 @@
     {#if canDelete(file)}
       <button
         type="button"
-        class="btn sm sq danger"
+        class="btn compact square danger"
         title="Delete"
         aria-label="Delete {file.name}"
         onclick={(event) => askDelete(file, event.currentTarget)}><Icon name="x" size={16} /></button
@@ -95,13 +95,13 @@
 {/if}
 
 <style>
-  .rows :global(.row) {
+  .rows :global(.list-row) {
     margin: 0 -8px;
     padding: 0 8px;
     border-radius: 10px;
   }
-  .rows :global(.row:hover) {
-    background: var(--in);
+  .rows :global(.list-row:hover) {
+    background: var(--field);
   }
   .open {
     flex: 1;
@@ -111,8 +111,8 @@
     min-width: 0;
     min-height: 46px;
   }
-  .open > :global(.i) {
-    color: var(--ac);
+  .open > :global(.icon) {
+    color: var(--accent);
   }
   .open > :global(.spin) {
     margin: 0 1px;

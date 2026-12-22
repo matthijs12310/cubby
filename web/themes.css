@@ -1,9 +1,91 @@
-/* The other color themes. The green one is in style.css. The names are also in dashboard/pages.py and frontend/src/lib/theme.svelte.js. */
-[data-theme=ocean]{--bg:#0b1a20;--side:#0f2129;--card:#152b34;--in:#08141a;--line:#254450;--ink:#eaf6f8;--dim:#9bb7c0;--ac:#4fd6e8;--on:#03212a;--soft:#123d49;--ok:#5fe3a1;--stop:#ff9a8c}
-[data-theme=ember]{--bg:#1c1614;--side:#231b18;--card:#2c2320;--in:#151010;--line:#463833;--ink:#faf0ea;--dim:#bfaaa0;--ac:#ff8a5c;--on:#2b0f03;--soft:#4a2a1d;--ok:#9fdc7c;--stop:#ff9d9d}
-[data-theme=berry]{--bg:#1a1420;--side:#201927;--card:#2a2133;--in:#130e18;--line:#43364f;--ink:#f7effb;--dim:#b8a8c4;--ac:#f28fc8;--on:#33091f;--soft:#4a2540;--ok:#8fe0a8;--stop:#ffa08f}
-[data-theme=light]{--bg:#eef1ee;--side:#ffffff;--card:#ffffff;--in:#f3f6f3;--line:#d3dad3;--ink:#141a14;--dim:#566156;--ac:#1f7a35;--on:#ffffff;--soft:#d9efdc;--ok:#1f7a35;--stop:#b3261e}
-[data-theme=sky]{--bg:#e9eff8;--side:#ffffff;--card:#ffffff;--in:#f1f5fb;--line:#cbd6e6;--ink:#111a28;--dim:#51607a;--ac:#2258d6;--on:#ffffff;--soft:#d8e4fd;--ok:#157347;--stop:#b3261e}
-[data-theme]{--log:color-mix(in srgb,var(--ink) 84%,var(--in));--url:var(--in);--uline:var(--line);--pic:var(--in)}
-[data-theme=light],[data-theme=sky]{color-scheme:light;--warn:#8a5a00;--lnk:#1558b0;--veil:#10182480;--shade:#10182430;--kill:#fff}
-[data-theme=light] .bar,[data-theme=sky] .bar{background:var(--line)}
+/* The other color themes. The green one is in style.css, where you also find what every color is for.
+   The names of the themes are also in dashboard/pages.py and frontend/src/lib/theme.svelte.js. */
+[data-theme="ocean"] {
+  --bg: #0b1a20;
+  --side: #0f2129;
+  --card: #152b34;
+  --field: #08141a;
+  --line: #254450;
+  --ink: #eaf6f8;
+  --dim: #9bb7c0;
+  --accent: #4fd6e8;
+  --on-accent: #03212a;
+  --soft: #123d49;
+  --running: #5fe3a1;
+  --stop: #ff9a8c;
+}
+[data-theme="ember"] {
+  --bg: #1c1614;
+  --side: #231b18;
+  --card: #2c2320;
+  --field: #151010;
+  --line: #463833;
+  --ink: #faf0ea;
+  --dim: #bfaaa0;
+  --accent: #ff8a5c;
+  --on-accent: #2b0f03;
+  --soft: #4a2a1d;
+  --running: #9fdc7c;
+  --stop: #ff9d9d;
+}
+[data-theme="berry"] {
+  --bg: #1a1420;
+  --side: #201927;
+  --card: #2a2133;
+  --field: #130e18;
+  --line: #43364f;
+  --ink: #f7effb;
+  --dim: #b8a8c4;
+  --accent: #f28fc8;
+  --on-accent: #33091f;
+  --soft: #4a2540;
+  --running: #8fe0a8;
+  --stop: #ffa08f;
+}
+[data-theme="light"] {
+  --bg: #eef1ee;
+  --side: #ffffff;
+  --card: #ffffff;
+  --field: #f3f6f3;
+  --line: #d3dad3;
+  --ink: #141a14;
+  --dim: #566156;
+  --accent: #1f7a35;
+  --on-accent: #ffffff;
+  --soft: #d9efdc;
+  --running: #1f7a35;
+  --stop: #b3261e;
+}
+[data-theme="sky"] {
+  --bg: #e9eff8;
+  --side: #ffffff;
+  --card: #ffffff;
+  --field: #f1f5fb;
+  --line: #cbd6e6;
+  --ink: #111a28;
+  --dim: #51607a;
+  --accent: #2258d6;
+  --on-accent: #ffffff;
+  --soft: #d8e4fd;
+  --running: #157347;
+  --stop: #b3261e;
+}
+[data-theme] {
+  --log-text: color-mix(in srgb, var(--ink) 84%, var(--field));
+  --address-bar: var(--field);
+  --address-line: var(--line);
+  --picture: var(--field);
+}
+[data-theme="light"],
+[data-theme="sky"] {
+  color-scheme: light;
+  --warn: #8a5a00;
+  --link: #1558b0;
+  --veil: #10182480;
+  --shade: #10182430;
+  --on-stop: #fff;
+}
+[data-theme="light"] .bar,
+[data-theme="sky"] .bar {
+  background: var(--line);
+}

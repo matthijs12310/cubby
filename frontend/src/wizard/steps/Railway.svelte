@@ -21,10 +21,10 @@
       ]}
     />
   {:else if form.draft?.gate_token}
-    <div class="col">
+    <div class="column">
       <RailwaySteps code={form.draft.gate_token} />
       <input
-        class="in"
+        class="field"
         type="text"
         name="gate"
         placeholder="name.proxy.rlwy.net:12345"
@@ -38,7 +38,7 @@
     <div class="waiting">
       {#if form.railwayError}
         <p class="warn">{form.railwayError}</p>
-        <button type="button" class="btn sm" onclick={() => makeRailwayCode(form)}>Try again</button>
+        <button type="button" class="btn compact" onclick={() => makeRailwayCode(form)}>Try again</button>
       {:else}
         <cube-load></cube-load>
       {/if}

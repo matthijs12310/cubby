@@ -8,10 +8,12 @@
 
 <button
   type="button"
-  class={["btn cp", className, { sm: small }]}
+  class={["btn copy-button", className, { compact: small }]}
   title="Copy"
   onclick={(event) => copyText(text, event.currentTarget, what)}
 >
-  <span class="ro cut"><span class={{ "m cut": label === text }}>{label}</span><span>Copied</span></span>
+  <span class="rolling one-line"
+    ><span class={{ "mono one-line": label === text }}>{label}</span><span>Copied</span></span
+  >
   <Icon name="copy" size={16} />
 </button>

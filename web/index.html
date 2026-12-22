@@ -1,44 +1,67 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<script>if (Math.min(screen.width, screen.height) < 600) document.querySelector("[name=viewport]").content = "width=device-width, initial-scale=0.9, viewport-fit=cover"; // phones: everything 10% smaller</script>
-<meta name="theme-color" content="#181818">
-<meta name="color-scheme" content="dark">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Cubby">
-<title>Cubby</title>
-<link rel="manifest" href="/static/app.webmanifest">
-<link rel="apple-touch-icon" href="/static/icon-192.png">
-<link rel="icon" href="/static/cubby.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Onest:wght@400;500;600;700&amp;display=swap">
-<link rel="stylesheet" href="/static/style.css">
-<link rel="stylesheet" href="/static/themes.css">
-<script src="/static/icons.js"></script>
-<script>if (!sessionStorage.cubbySeen) document.documentElement.classList.add("look"); // nothing to show yet: the cube turns until all is there
-for (const f of ["400 14px Onest", "500 14px Onest", "600 14px Onest", "700 14px Onest", '400 14px "JetBrains Mono"', '500 14px "JetBrains Mono"']) document.fonts.load(f).catch(() => {});</script>
-<!-- blocking="render": the browser shows the old page until this one is drawn completely. So a refresh does not flash. -->
-<script src="/static/cube.js" defer blocking="render"></script>
-<script src="/static/dashboard.js" defer blocking="render"></script>
-</head>
-<body>
-<cube-turn id="cubeIn" size="104"></cube-turn>
-<script>
-  try { // just logged in: the cube goes on turning where the login page had it
-    const { t, deg, logo: [x, y, h] } = JSON.parse(sessionStorage.cubbyIn);
-    const el = document.getElementById("cubeIn"), b = el.getBoundingClientRect();
-    if (Date.now() - t < 15000 && b.height) {
-      el.setAttribute("from", deg + 0.17 * (Date.now() - t));
-      el.style.transform = `translate(${x + h / 2 - b.left - b.width / 2}px,${y + h / 2 - b.top - b.height / 2}px) scale(${h / b.height})`;
-    }
-  } catch (_) {}
-  delete sessionStorage.cubbyIn;
-</script>
-<!-- The page itself is made in frontend/src -->
-<div id="app" data-version="{{VERSION}}" data-guides="/static/guides.md"></div>
-
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <script>
+      if (Math.min(screen.width, screen.height) < 600)
+        document.querySelector("[name=viewport]").content =
+          "width=device-width, initial-scale=0.9, viewport-fit=cover"; // phones: everything 10% smaller
+    </script>
+    <meta name="theme-color" content="#181818" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Cubby" />
+    <title>Cubby</title>
+    <link rel="manifest" href="/static/app.webmanifest" />
+    <link rel="apple-touch-icon" href="/static/icon-192.png" />
+    <link rel="icon" href="/static/cubby.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Onest:wght@400;500;600;700&amp;display=swap"
+    />
+    <link rel="stylesheet" href="/static/style.css" />
+    <link rel="stylesheet" href="/static/themes.css" />
+    <script src="/static/icons.js"></script>
+    <script>
+      if (!sessionStorage.cubbySeen) document.documentElement.classList.add("look"); // nothing to show yet: the cube turns until all is there
+      for (const f of [
+        "400 14px Onest",
+        "500 14px Onest",
+        "600 14px Onest",
+        "700 14px Onest",
+        '400 14px "JetBrains Mono"',
+        '500 14px "JetBrains Mono"',
+      ])
+        document.fonts.load(f).catch(() => {});
+    </script>
+    <!-- blocking="render": the browser shows the old page until this one is drawn completely. So a refresh does not flash. -->
+    <script src="/static/cube.js" defer blocking="render"></script>
+    <script src="/static/dashboard.js" defer blocking="render"></script>
+  </head>
+  <body>
+    <cube-turn id="openingCube" size="104"></cube-turn>
+    <script>
+      try {
+        // just logged in: the cube goes on turning where the login page had it
+        const {
+          t,
+          deg,
+          logo: [x, y, h],
+        } = JSON.parse(sessionStorage.cubbyIn);
+        const el = document.getElementById("openingCube"),
+          b = el.getBoundingClientRect();
+        if (Date.now() - t < 15000 && b.height) {
+          el.setAttribute("from", deg + 0.17 * (Date.now() - t));
+          el.style.transform = `translate(${x + h / 2 - b.left - b.width / 2}px,${y + h / 2 - b.top - b.height / 2}px) scale(${h / b.height})`;
+        }
+      } catch (_) {}
+      delete sessionStorage.cubbyIn;
+    </script>
+    <!-- The page itself is made in frontend/src -->
+    <div id="app" data-version="{{VERSION}}" data-guides="/static/guides.md"></div>
+  </body>
 </html>

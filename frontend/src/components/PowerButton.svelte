@@ -46,7 +46,7 @@
 {:else}
   <button
     type="button"
-    class={["btn fillb draw", { off: power === "stopping" }]}
+    class={["btn filling-button draw", { off: power === "stopping" }]}
     disabled
     title={label}
     aria-label={label}

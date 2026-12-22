@@ -68,19 +68,19 @@
   );
 </script>
 
-<header class={["head", { address: isRunning(server) && address }]}>
+<header class={["head", { "has-address": isRunning(server) && address }]}>
   <button
     type="button"
-    class="btn sq back"
+    class="btn square back"
     title="Home"
     aria-label="Home"
     onclick={() => open(linkTo.home())}
   >
-    <i class="chev"></i>
+    <i class="arrow"></i>
   </button>
   <button
     type="button"
-    class="ki icon {color}"
+    class="tile server-icon {color}"
     data-part="icon"
     title="Icon"
     aria-label="Pick an icon"
@@ -89,11 +89,13 @@
     ><ServerIcon {server} size={22} /></button
   >
   <div class="who" data-part="who" bind:this={who}>
-    <h1 class="cut">{server.name}</h1>
-    <i class="dot dot2 {color}"></i>
-    <span class="f dim st"><i class="dot {color}"></i><FadingText class="cut" text={statusText} /></span>
+    <h1 class="one-line">{server.name}</h1>
+    <i class="dot phone-dot {color}"></i>
+    <span class="row dim status"
+      ><i class="dot {color}"></i><FadingText class="one-line" text={statusText} /></span
+    >
   </div>
-  <div class="f act" data-part="act" bind:this={buttons} inert={!data.areServersReal}>
+  <div class="row actions" data-part="act" bind:this={buttons} inert={!data.areServersReal}>
     <PowerButton
       id={server.id}
       {...power}
@@ -103,7 +105,7 @@
     {#if endNow}
       <button
         type="button"
-        class="btn sq danger"
+        class="btn square danger"
         title={endNow.label}
         aria-label={endNow.label}
         onclick={endNow.press}><Icon name="x" size={16} /></button
@@ -112,7 +114,7 @@
   </div>
   {#if connecting}
     <div class="join" data-part="join" transition:openSideways>
-      <button type="button" class="btn fillb" disabled>
+      <button type="button" class="btn filling-button" disabled>
         <i {@attach fillTo(connecting.part)}></i><FadingText text={connecting.text} />
       </button>
     </div>
@@ -124,10 +126,10 @@
 
 <style>
   .back,
-  .dot2 {
+  .phone-dot {
     display: none;
   }
-  .join .fillb {
+  .join .filling-button {
     max-width: 100%;
   }
   .join i {
@@ -142,8 +144,8 @@
       grid-template-columns: auto auto minmax(0, 1fr) auto auto;
       gap: 0 8px;
     }
-    .icon,
-    .st .dot {
+    .server-icon,
+    .status .dot {
       display: none;
     }
     .back {
@@ -151,7 +153,7 @@
       display: grid;
       margin-right: 4px;
     }
-    .back .chev {
+    .back .arrow {
       margin-left: 4px;
       transform: rotate(135deg);
     }
@@ -162,17 +164,17 @@
       grid-area: 1 / 2;
       font-size: 18px;
     }
-    .dot2 {
+    .phone-dot {
       grid-area: 1 / 3;
       display: block;
     }
-    .act {
+    .actions {
       grid-area: 1 / 4 / 3 / 5;
     }
-    .head > :global(.qm) {
+    .head > :global(.help-button) {
       grid-area: 1 / 5 / 3 / 6;
     }
-    .st,
+    .status,
     .join {
       grid-area: 2 / 2 / 3 / 4;
       height: 22px;
@@ -183,8 +185,8 @@
       justify-self: start;
       max-width: 100%;
     }
-    .head.address .st,
-    .head:not(.address) .join {
+    .head.has-address .status,
+    .head:not(.has-address) .join {
       opacity: 0;
       pointer-events: none;
     }
@@ -197,13 +199,13 @@
       border: 0;
       border-radius: 6px;
     }
-    .join :global(.m) {
+    .join :global(.mono) {
       font-size: 12.5px;
     }
-    .join .fillb {
+    .join .filling-button {
       padding: 0 10px;
       font-size: 12.5px;
-      background: var(--in);
+      background: var(--field);
     }
   }
 </style>

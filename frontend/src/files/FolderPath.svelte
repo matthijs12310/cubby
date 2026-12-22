@@ -28,11 +28,11 @@
   });
 </script>
 
-<nav class={["crumbs g", { "in-server": root }]} aria-label="Folder" bind:this={list}>
+<nav class={["crumbs grow", { "in-server": root }]} aria-label="Folder" bind:this={list}>
   {#each steps as { path, name }, index (path)}
     <span class="step" in:fadeFromLeft out:fadeAtPlace>
-      {#if index}<i class="chev"></i>{/if}
-      <a class="cut" href={linkTo(path)} aria-current={path === folder ? "page" : undefined}>{name}</a>
+      {#if index}<i class="arrow"></i>{/if}
+      <a class="one-line" href={linkTo(path)} aria-current={path === folder ? "page" : undefined}>{name}</a>
     </span>
   {/each}
 </nav>

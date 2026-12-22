@@ -48,12 +48,12 @@
   const changeCpu = (cpu) => change({ cpu, cpu_min: Math.min(cpu, server.cpu_min) });
 </script>
 
-<div class="card col">
+<div class="card column">
   <h2><Icon name="bolt" />Size</h2>
   <div class="sizes">
-    <Choices class="op3" label="Size" options={sizes} picked={picked?.id} onpick={pick}>
+    <Choices class="choices-row" label="Size" options={sizes} picked={picked?.id} onpick={pick}>
       {#snippet option({ name, players, price })}
-        <b>{name}</b><span class="f"><Icon name="users" size={15} />{players}</span><span class="dim"
+        <b>{name}</b><span class="row"><Icon name="users" size={15} />{players}</span><span class="dim"
           >{price}</span
         >
       {/snippet}
@@ -84,13 +84,13 @@
 </div>
 
 <style>
-  .sizes :global(.op3) {
+  .sizes :global(.choices-row) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .sizes :global(.op) {
+  .sizes :global(.choice) {
     padding: 10px 8px;
   }
-  .sizes .f {
+  .sizes .row {
     gap: 4px;
     white-space: nowrap;
   }

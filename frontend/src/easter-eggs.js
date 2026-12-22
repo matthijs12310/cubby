@@ -56,7 +56,7 @@ const screen = () => ({
   left: 0,
   top: 0,
   width: innerWidth,
-  height: $(".bn")?.offsetHeight ? $(".bn").getBoundingClientRect().top : innerHeight,
+  height: $(".phone-menu")?.offsetHeight ? $(".phone-menu").getBoundingClientRect().top : innerHeight,
 });
 
 /* ---- Home: cubes shoot out of the menu item */
@@ -500,7 +500,7 @@ function balloons(n, from) {
     }
     return me.things.length;
   });
-  const faces = $$(".lists .av")
+  const faces = $$(".lists .face")
     .map((el) => ({ el, b: el.getBoundingClientRect() }))
     .filter(({ b }) => b.width && b.top > 0 && b.top < innerHeight);
   const area = $(".main").getBoundingClientRect();
@@ -526,8 +526,8 @@ function balloons(n, from) {
 const COLORS = ["#7bf062", "#8ab8ff", "#ffb26b", "#ff8f85", "#d7a6ff", "#ffe08a"];
 const MONITOR = new Path2D("M3 4h18v12H3zM8 20h8M12 16v4");
 function saver(n) {
-  const stage = () => $(".scr").getBoundingClientRect();
-  const icon = $(".scr .off .i");
+  const stage = () => $(".screen").getBoundingClientRect();
+  const icon = $(".screen .off .icon");
   const l = open("saver", stage, (me, g, dt, now, w, h) => {
     const out = now > me.idle;
     me.things = me.things.filter((b) => {
@@ -585,7 +585,9 @@ let where = "";
 document.addEventListener(
   "click",
   (e) => {
-    const b = e.target.closest(".side .it[aria-current], .bn [aria-current], .tabs [aria-selected=true]");
+    const b = e.target.closest(
+      ".side .it[aria-current], .phone-menu [aria-current], .tabs [aria-selected=true]",
+    );
     if (!b || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const page = help.pageName;
     const egg = { home: cubes, console: animals, players: balloons, windows: saver }[page];

@@ -58,32 +58,32 @@
   );
 </script>
 
-<div class="vit">
-  <div class="card g col">
-    <div class="f"><Icon name="users" /><RollingNumber text="{players.length}/{maxPlayers}" /></div>
+<div class="vitals">
+  <div class="card grow column">
+    <div class="row"><Icon name="users" /><RollingNumber text="{players.length}/{maxPlayers}" /></div>
     <div>
       {#each players as name (name)}
-        <div class="rowi"><Avatar {name} /><span class="cut">{name}</span></div>
+        <div class="line"><Avatar {name} /><span class="one-line">{name}</span></div>
       {/each}
     </div>
   </div>
   {#if isOn}
-    <div class="card col" transition:openDown>
+    <div class="card column" transition:openDown>
       {#each figures as { name, icon, part, text } (name)}
-        <div class="col">
-          <div class="f"><Icon name={icon} /><span class="g dim">{name}</span><FadingText {text} /></div>
+        <div class="column">
+          <div class="row"><Icon name={icon} /><span class="grow dim">{name}</span><FadingText {text} /></div>
           <div class="bar"><i style:transform="scaleX({Math.min(1, part)})"></i></div>
         </div>
       {/each}
     </div>
   {/if}
-  <div class="card col facts" bind:this={factsCard}>
+  <div class="card column facts" bind:this={factsCard}>
     {#each facts as { icon, name, value } (icon)}
-      <div class="rowi">
+      <div class="line">
         <Icon name={icon} /><span class="dim">{name}</span><span class="value">{value}</span>
       </div>
     {/each}
-    <div class="rowi">
+    <div class="line">
       <span class="dim">Cost</span><span class="big value">{priceText(server.cost_hour)}</span>
     </div>
   </div>
@@ -93,10 +93,10 @@
   .facts {
     gap: 4px;
   }
-  .facts .rowi {
+  .facts .line {
     min-height: 30px;
   }
-  .facts :global(.i) {
+  .facts :global(.icon) {
     color: var(--dim);
   }
   .value {

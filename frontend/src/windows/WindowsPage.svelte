@@ -52,20 +52,20 @@
   );
 </script>
 
-<div class="fillv">
+<div class="whole-page">
   <header class="head">
-    <span class="ki {color}"><Icon name="monitor" size={22} /></span>
+    <span class="tile {color}"><Icon name="monitor" size={22} /></span>
     <div class="who">
       <h1>Windows</h1>
-      <span class="f dim st"><i class="dot {color}"></i><FadingText class="cut" {text} /></span>
+      <span class="row dim status"><i class="dot {color}"></i><FadingText class="one-line" {text} /></span>
     </div>
-    <div class="f act" bind:this={buttons} inert={!data.isWindowsReal}>
+    <div class="row actions" bind:this={buttons} inert={!data.isWindowsReal}>
       {#if data.windows}
         <PowerButton id="win" {...power} onstart={() => run(startWindows)} onstop={() => run(stopWindows)} />
         {#if endNow}
           <button
             type="button"
-            class="btn sq danger"
+            class="btn square danger"
             title={endNow.label}
             aria-label={endNow.label}
             onclick={endNow.press}><Icon name="x" size={16} /></button
@@ -75,7 +75,7 @@
     </div>
     {#if windows.status === "running"}
       <a
-        class="btn sq new-tab"
+        class="btn square new-tab"
         href="/win/view"
         target="_blank"
         rel="noopener"
@@ -89,7 +89,7 @@
 
   <div class="split" inert={!data.isWindowsReal}>
     <Screen {windows} />
-    <div class="vit">
+    <div class="vitals">
       <Machine {windows} />
       <RemoteDesktop {windows} />
       <SavedFiles {windows} />
@@ -101,11 +101,11 @@
   .new-tab {
     animation: up 0.3s var(--ease);
   }
-  .vit {
+  .vitals {
     height: calc(100dvh - 114px);
   }
   @media (max-width: 760px) {
-    .vit {
+    .vitals {
       height: auto;
     }
   }

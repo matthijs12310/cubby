@@ -29,7 +29,7 @@
   }
 </script>
 
-<div class="duo" data-tab-body>
+<div class="two-columns" data-tab-body>
   <Installed {server} message={installedMessage} oninstall={(plugin) => install(plugin, installedMessage)} />
   <Finder {server} message={finderMessage} oninstall={(plugin) => install(plugin, finderMessage)} />
 </div>

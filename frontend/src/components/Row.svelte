@@ -13,7 +13,7 @@
   } = $props();
 </script>
 
-<div class={["row", { deleting: isDeleting, filling: fill }]} inert={isDeleting}>
+<div class={["list-row", { deleting: isDeleting, filling: fill }]} inert={isDeleting}>
   {#if fill}<Fill {...fill} />{/if}
   {@render children()}
   {#if isDeleting}<u class="sweep"></u>{/if}
@@ -21,7 +21,7 @@
 <MessageLine {message} />
 
 <style>
-  .row {
+  .list-row {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -41,7 +41,7 @@
     inset: 0;
     pointer-events: none;
   }
-  .row + :global(.ln) {
+  .list-row + :global(.message) {
     padding-bottom: 10px;
   }
 </style>

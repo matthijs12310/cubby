@@ -35,7 +35,7 @@
   }
 </script>
 
-<div class="card col">
+<div class="card column">
   <h2><Icon name="users" />Friends can start it</h2>
   <Setting
     name="Friends link"
@@ -49,10 +49,10 @@
   </Setting>
   <MessageLine message={message.current} />
   {#if link}
-    <div class="f link" transition:openDown>
-      {#key link}<span class="g" in:fadeIn><CopyButton text={link} what="Link" /></span>{/key}
+    <div class="row link" transition:openDown>
+      {#key link}<span class="grow" in:fadeIn><CopyButton text={link} what="Link" /></span>{/key}
       <a
-        class="btn sq"
+        class="btn square"
         href={link}
         target="_blank"
         rel="noopener"
@@ -61,7 +61,7 @@
       >
         <Icon name="full" size={16} />
       </a>
-      <button type="button" class="btn sq" title="New link" aria-label="New link" onclick={makeNewLink}>
+      <button type="button" class="btn square" title="New link" aria-label="New link" onclick={makeNewLink}>
         <Icon name="undo" size={16} />
       </button>
     </div>
@@ -76,14 +76,14 @@
   .link {
     gap: 8px;
   }
-  .link .g {
+  .link .grow {
     display: flex;
   }
-  .link :global(.cp) {
+  .link :global(.copy-button) {
     flex: 1;
     min-width: 0;
   }
-  .link :global(.cp .ro) {
+  .link :global(.copy-button .rolling) {
     flex: 1;
     text-align: left;
   }

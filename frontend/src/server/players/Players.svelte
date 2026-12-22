@@ -22,7 +22,7 @@
 
   const operator = (name) =>
     answer.ops.includes(name)
-      ? { action: "deop", label: "Take operator away from", icon: "star", class: "lit" }
+      ? { action: "deop", label: "Take operator away from", icon: "star", class: "is-on" }
       : { action: "op", label: "Make operator:", icon: "star" };
   const BAN = { action: "ban", label: "Ban", icon: "ban", class: "danger" };
 
@@ -107,10 +107,10 @@
 {/snippet}
 
 <div data-tab-body>
-  <form class="f addp" autocomplete="off" onsubmit={(event) => event.preventDefault()}>
+  <form class="row add-player" autocomplete="off" onsubmit={(event) => event.preventDefault()}>
     <input
       type="text"
-      class={["in g", { badf: message.for("")?.isError }]}
+      class={["field grow", { wrong: message.for("")?.isError }]}
       maxlength="20"
       placeholder="Player name"
       aria-label="Player name"
@@ -131,9 +131,9 @@
       >Ban</WorkButton
     >
   </form>
-  <div class="line"><MessageLine message={message.for("")} /></div>
+  <div class="under"><MessageLine message={message.for("")} /></div>
   {#if answer && !canChange}
-    <p class="dim f line" transition:openDown>
+    <p class="dim row under" transition:openDown>
       <Icon name="play" size={16} />Start the server to change players
     </p>
   {/if}
@@ -158,7 +158,7 @@
 </div>
 
 <style>
-  .line:not(:empty) {
+  .under:not(:empty) {
     margin-bottom: 14px;
   }
   .lists {

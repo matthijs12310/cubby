@@ -30,7 +30,7 @@
   }
 </script>
 
-<div class="scr">
+<div class="screen">
   <!-- An open desktop keeps Windows awake, so it is only there while you look at it. -->
   {#if isOn && data.isWindowsReal}
     <iframe title="Windows desktop" src="/win/view?embed=1" transition:fadeIn></iframe>
@@ -51,13 +51,13 @@
 </div>
 
 <style>
-  .scr {
+  .screen {
     position: relative;
     display: flex;
     height: calc(100dvh - 114px);
     min-height: 340px;
     overflow: hidden;
-    background: var(--in);
+    background: var(--field);
     border: 1px solid var(--line);
     border-radius: 14px;
   }
@@ -78,7 +78,7 @@
     text-align: center;
   }
   @media (max-width: 760px) {
-    .scr {
+    .screen {
       height: auto;
       min-height: 0;
       aspect-ratio: 16/10;

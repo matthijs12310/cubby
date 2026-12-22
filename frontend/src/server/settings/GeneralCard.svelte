@@ -77,19 +77,19 @@
 {#snippet kindMark()}{#if kind.experimental}<ExperimentalMark text={kind.experimental} />{/if}{/snippet}
 {#snippet versionMark()}{#if isExperimental(kind.id, server.version)}<ExperimentalMark />{/if}{/snippet}
 
-<div class="card col">
+<div class="card column">
   <h2><Icon name="cube" />General</h2>
-  <div class="f">
+  <div class="row">
     <button
       type="button"
-      class="ki on"
+      class="tile on"
       title="Icon"
       aria-label="Pick an icon"
       onclick={(event) => pickIcon(server, event.currentTarget, nameMessage)}
       ><ServerIcon {server} size={22} /></button
     >
     <TextField
-      class={["in g", { badf: nameMessage.current?.isError }]}
+      class={["field grow", { wrong: nameMessage.current?.isError }]}
       value={server.name}
       maxlength="40"
       aria-label="Name"
