@@ -51,7 +51,6 @@ IS_PUMPKIN = KIND == "pumpkin"
 IS_TERRARIA = KIND in software.TERRARIA_KINDS
 GAME = software.game_of(KIND)
 STOP, SAVE = ("exit", "save") if IS_TERRARIA else ("stop", "save-all flush")  # commands of the server
-GAME_ENV = terraria.ENVIRONMENT if KIND == "tshock" else {}
 RAM_MB = int(os.environ.get("MC_RAM_MB", "2048"))
 IDLE_MIN = float(os.environ.get("MC_IDLE_MIN", "10"))
 PROPS = json.loads(os.environ.get("MC_PROPS", "{}") or "{}")
@@ -1440,7 +1439,7 @@ def main() -> int:
         cmd, more = minekube(base + refused_plugin())
         if not stop_requested.is_set():
             set_state(status="starting", step=f"Starting {GAME}", progress=0.5)
-        proc = subprocess.Popen(cmd, cwd=SRV, env={**os.environ, **GAME_ENV, **more}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(cmd, cwd=SRV, env={**os.environ, **terraria.environment(KIND, SRV), **more}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if stop_requested.is_set():  # pressed just now, before proc was set
             threading.Thread(target=_stop, daemon=True).start()
     except Exception as e:
@@ -1480,7 +1479,7 @@ def main() -> int:
                 cmd, more = base + refused_plugin(), {}
                 set_state(address_problem="Minekube could not be loaded. Until then, use the address shown here.", minekube="")
             set_state(step=f"Starting {GAME}", progress=0.5)
-            proc = subprocess.Popen(cmd, cwd=SRV, env={**os.environ, **GAME_ENV, **more}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            proc = subprocess.Popen(cmd, cwd=SRV, env={**os.environ, **terraria.environment(KIND, SRV), **more}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         except Exception as e:
             log(f"[manager] Restart failed: {e}")
             break

@@ -26,11 +26,18 @@ ENVIRONMENT = {
     # Without the language files that our small machine does not have.
     "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT": "1",
     "DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY": "0",
-    # .NET makes this as big as the cache of the processor. On Modal it can't see that, so it cleaned its memory all the
-    # time: a start took 45 seconds in place of 8. This is 64 MB.
-    "DOTNET_GCgen0size": "0x4000000",
     "DOTNET_gcConcurrent": "0",
 }
+
+
+def environment(kind: str, server: Path) -> dict:
+    """.NET cleans its memory each time it filled this much. On Modal it picks far too little by itself, and a start took
+    45 seconds in place of 8. A new world goes twice as fast with even more, but that is too much for a small server
+    to keep, so only the start that makes the world gets it."""
+    if kind != "tshock":
+        return {}
+    megabytes = 64 if (server / "world" / "world.wld").exists() else 256
+    return {**ENVIRONMENT, "DOTNET_GCgen0size": hex(megabytes * 1024 * 1024)}
 
 
 def prepare(kind: str, package: Path, saved: Path, download) -> Path:
