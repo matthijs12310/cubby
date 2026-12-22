@@ -173,6 +173,7 @@ details[open] summary::before{transform:rotate(45deg)}details.closing summary::b
 /* Server page */
 .tabs{position:relative;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:none}
 .tabs button{position:relative;flex:none;display:flex;align-items:center;gap:8px;height:42px;padding:0 13px;color:var(--dim);transition:color .2s}
+[data-tab=players]::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--ac);position:absolute;left:24px;top:9px;transform:scale(0);transition:transform .28s var(--ease)}[data-tab=players][data-new]::after{transform:none}
 .tabs button:hover{color:var(--ink)}.tabs [aria-selected=true]{color:var(--ac)}
 .tabs u{position:absolute;left:0;top:0;height:42px;width:0;border-radius:9px;background:var(--soft);transition:transform .28s var(--ease),width .28s var(--ease)}
 .split{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;flex:1;min-height:0}
@@ -282,6 +283,7 @@ details[open] summary::before{transform:rotate(45deg)}details.closing summary::b
   .bn button{flex:1;height:52px;display:grid;place-items:center;align-content:center;gap:3px;border-radius:12px;color:var(--dim);font-size:12px;position:relative;transition:transform .14s,color .28s}
   .bn u{position:absolute;left:0;top:6px;width:0;height:52px;border-radius:12px;background:var(--soft);transition:transform .32s var(--ease),width .32s var(--ease)}
   .hb{display:flex;align-items:center;gap:10px;font-size:18px}.hb>.i{color:var(--ac)}.hb strong{font-weight:700}
+  .bn [data-tab=players]::after{left:calc(50% + 7px);top:6px}
   .bn .i{width:21px;height:21px}.bn button:active{transform:scale(.93)}.bn [aria-current]{color:var(--ac)}
   h1{font-size:20px}.big{font-size:19px}
   .btn{height:44px}.btn.sq{width:44px}.btn.sm{height:40px}.btn.sm.sq{width:40px}

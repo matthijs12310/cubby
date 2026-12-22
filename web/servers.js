@@ -877,7 +877,7 @@
   /* ---- "New": one question at a time. Everything else gets a good default. */
   const WIZ_ADDRESSES = [
     { id: "playit", icon: "star", name: "playit.gg", title: "Fast, needs an account", url: ["edu-shipping", ".tun.ply.gg"], good: ["Same address", "Fastest"], bad: ["Free account"] },
-    { id: "minekube", icon: "link", name: "Minekube", title: "No account", url: ["my-server", ".play.minekube.net"], good: ["Same address", "No account", "Nothing to do"], bad: ["Ad in the player list", "Whitelist needed"] },
+    { id: "minekube", icon: "link", name: "Minekube", title: "No account", url: ["my-server", ".play.minekube.net"], good: ["Same address", "No account", "Nothing to do", "Bedrock can join"], bad: ["Ad in the player list", "Whitelist needed"] },
     { id: "modal", icon: "bolt", name: "Modal", title: "Just try it", url: ["r491", ".modal.host:33365"], good: ["Nothing to do"], bad: ["New address each start", "Slower"] },
   ];
   // What a friend does. The picture shows it.
@@ -1684,6 +1684,8 @@
   const mcPl = {}; // server id -> the last answer
   let mcPlayersN = 0;
   // Asks again and again. The server waits with its answer until someone joins or leaves, so you see it at once.
+  // A dot on "Players" when someone wants to join.
+  const mcAskDot = (s) => $$("[data-tab=players]").forEach((b) => b.toggleAttribute("data-new", s.state.status === "running" && !!mcPl[s.id]?.asked?.length));
   async function mcLoadPlayers(first = false) {
     clearTimeout(mcPlayersT);
     const n = ++mcPlayersN;
@@ -1691,6 +1693,7 @@
     mcPlayersStop = new AbortController();
     const s = mcCurrent();
     if (!s || view !== "minecraft") return;
+    mcAskDot(s);
     const list = mcTab === "players";
     if (first && list) mcPl[s.id] ? mcRenderPlayers(mcPl[s.id], s) : put($("#mcPlayerLists"), "");
     let wait = 3000;
@@ -1705,6 +1708,7 @@
           now.state.players = j.online;
           mcRenderDetail();
         }
+        mcAskDot(now);
         if (list) mcRenderPlayers(j, now);
         wait = j.v ? 100 : j.live ? 2500 : 6000;
       } catch (e) {
@@ -1722,10 +1726,14 @@
     const isOp = new Set(j.ops);
     const star = (n) => (isOp.has(n) ? btn("deop", n, "Take operator away from", "star", "lit") : btn("op", n, "Make operator:", "star"));
     const ban = (n) => btn("ban", n, "Ban", "ban", "danger");
-    const list = (key, icon, title, names, row, extra = "") => `<div class="card col" data-item="card:${key}" data-still data-grow="pl:${key}"><h2 data-row="${key}">${ic(icon)}<span class="g">${title}</span>${extra}</h2>
+    const box = $("#mcPlayerLists");
+    const same = !!$('[data-item="card:ask"]', box) === !!j.asked?.length || !box.children.length; // else all cards move to another place
+    const list = (key, icon, title, names, row, extra = "") => `<div class="card col" data-item="card:${key}" ${same ? "data-still" : ""} data-grow="pl:${key}"><h2 data-row="${key}">${ic(icon)}<span class="g">${title}</span>${extra}</h2>
       ${names.length ? names.map((n) => `<div class="rowi" data-item="${key}:${esc(n)}" data-row="${key}:${esc(n)}">${faces(`${s.id}:${key}:${n}`, [n])}<span class="g cut">${esc(n)}</span>${row(n)}</div>`).join("") : `<p class="dim small" data-item="${key}:">Nobody</p>`}</div>`;
     const wl = `<input type="checkbox" class="sw" aria-label="Whitelist" ${(mcWl.busy ? mcWl.want : j.whitelist_on) ? "checked" : ""}>`;
-    const html = list("on", "users", "Online", j.online, (n) => star(n) + btn("kick", n, "Kick", "out") + ban(n))
+    const asked = j.asked || []; // refused by the whitelist
+    const html = (asked.length ? list("ask", "users", "Wants to join", asked, (n) => `<button type="button" class="btn sm primary" data-player="allow" data-name="${esc(n)}">Allow</button>` + btn("refuse", n, "Hide", "x")) : "")
+      + list("on", "users", "Online", j.online, (n) => star(n) + btn("kick", n, "Kick", "out") + ban(n))
       + list("wl", "lock", "Whitelist", j.whitelist, (n) => star(n) + ban(n) + btn("whitelist-remove", n, "Remove", "x"), wl)
       + list("op", "star", "Operators", j.ops, (n) => star(n) + ban(n))
       + list("ban", "ban", "Banned", j.banned, (n) => btn("unban", n, "Unban", "undo"));

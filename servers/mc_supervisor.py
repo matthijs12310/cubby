@@ -308,6 +308,72 @@ def allow_first() -> None:
         done.touch()
 
 
+# "UUID of player Steve is ..." comes first, then "Disconnecting /1.2.3.4:0: You are not whitelisted", mostly without the
+# name. Only lines of the server itself count: a chat message has the name of the player in front.
+UUID_RE = re.compile(r"^\[[\d:]+ INFO\]: UUID of player ([A-Za-z0-9_.]{1,20}) is ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*$")
+REFUSED_RE = re.compile(r"^\[[\d:]+ INFO\]: Disconnecting (\S+).*: You are not white-?listed on this server", re.I)
+coming: dict[str, str] = {}  # name -> UUID, of players who are logging in now
+asked: dict[str, str] = {}  # name -> UUID, refused by the whitelist
+hidden: set[str] = set()  # UUIDs you said no to
+
+
+def whitelist_watch(line: str) -> None:
+    if m := UUID_RE.search(line):
+        with lock:
+            coming.pop(m[1], None)
+            coming[m[1]] = m[2]
+            for old in list(coming)[:-10]:
+                del coming[old]
+    elif (m := REFUSED_RE.search(line)) and coming:
+        with lock:
+            name = m[1] if m[1] in coming else list(coming)[-1]
+            uuid = coming.pop(name)
+            asked.pop(name, None)
+            if uuid not in hidden:
+                asked[name] = uuid
+            for old in list(asked)[:-10]:  # the newest ones: strangers may try too
+                del asked[old]
+
+
+def whitelist_file(change) -> bool:
+    """Changes whitelist.json by UUID. The commands look a name up at Mojang, which does not know Bedrock players."""
+    path = SRV / "whitelist.json"
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        rows = []
+    new = path.with_suffix(".tmp")
+    new.write_text(json.dumps(change(rows), indent=2), encoding="utf-8")
+    new.replace(path)
+    return send("whitelist reload")
+
+
+def allow_asked(name: str) -> tuple[bool, str]:
+    with lock:
+        uuid = asked.get(name)
+    if not uuid:
+        return False, "This player has to try to join again"
+    try:
+        ok = whitelist_file(lambda rows: [e for e in rows if e.get("uuid") != uuid] + [{"uuid": uuid, "name": name}])
+    except Exception as e:
+        return False, f"The whitelist can't be changed: {str(e)[:100]}"
+    if not ok:
+        return False, "The server is not answering"
+    log(f"[manager] {name} is on the whitelist now.")
+    with lock:
+        asked.pop(name, None)
+    return True, "Allowed"
+
+
+def bedrock_uuid(name: str) -> str:
+    """The UUID of a whitelisted player without a Java account (those have version 4)."""
+    try:
+        rows = json.loads((SRV / "whitelist.json").read_text(encoding="utf-8"))
+        return next((e["uuid"] for e in rows if e.get("name") == name and e["uuid"][14] != "4"), "")
+    except Exception:
+        return ""
+
+
 def reader() -> None:
     assert proc and proc.stdout
     for raw in iter(proc.stdout.readline, b""):
@@ -317,6 +383,7 @@ def reader() -> None:
         else:
             log(line)
         log_progress(line)
+        whitelist_watch(line.rstrip())
         if m := DONE_RE.search(line):
             if not ready.is_set():
                 allow_first()
@@ -564,7 +631,7 @@ PLAYER_CMDS = {
 def players_mark() -> str:
     """Another value when someone joins or leaves, or when one of the lists changes."""
     with lock:
-        seen = [state["status"], *state["players"]]
+        seen = [state["status"], *state["players"], "", *asked]
     for name in ("ops.json", "whitelist.json", "banned-players.json", "server.properties"):
         try:
             seen.append(str((SRV / name).stat().st_mtime_ns))
@@ -590,12 +657,21 @@ def player_lists() -> dict:
 
 def player_action(action: str, name: str) -> tuple[bool, str]:
     """Runs one command and returns what the server answered."""
-    if action not in PLAYER_CMDS:
+    if action not in PLAYER_CMDS and action not in ("allow", "refuse"):
         return False, "Unknown action"
-    if "{}" in PLAYER_CMDS[action] and not PLAYER_RE.fullmatch(name):
+    if "{}" in PLAYER_CMDS.get(action, "{}") and not PLAYER_RE.fullmatch(name):
         return False, "This is not a valid player name"
+    if action == "refuse":  # only hides the question
+        with lock:
+            hidden.add(asked.pop(name, ""))
+        return True, "Hidden"
     if not ready.is_set() or stop_requested.is_set():
         return False, "The server is not ready"
+    if action == "allow":
+        return allow_asked(name)
+    if action == "whitelist-remove" and (uuid := bedrock_uuid(name)):
+        ok = whitelist_file(lambda rows: [e for e in rows if e.get("uuid") != uuid])
+        return ok, "Removed" if ok else "The server is not answering"
     cmd = PLAYER_CMDS[action].format(name)
     log(f"> {cmd}")
     with lock:
@@ -658,8 +734,10 @@ class Api(BaseHTTPRequestHandler):
                 time.sleep(0.25)  # the page waits here, so it hears about a join at once
             mark = players_mark()
             with lock:
-                online = list(state["players"])
-            return self._json({"ok": True, "v": mark, "online": online, **player_lists()})
+                online, waiting = list(state["players"]), list(asked)
+            lists = player_lists()
+            waiting = [n for n in reversed(waiting) if n not in online and n not in lists["whitelist"]] if lists["whitelist_on"] else []
+            return self._json({"ok": True, "v": mark, "online": online, "asked": waiting, **lists})
         if self.path.startswith("/api/log"):
             m = re.search(r"since=(\d+)", self.path)
             since = int(m.group(1)) if m else 0
