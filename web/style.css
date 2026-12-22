@@ -35,6 +35,8 @@ h2 .i,.lb .i{color:var(--dim)}
 @media (max-width:760px){#filesAdd{flex:none;font-size:0;gap:0;width:44px;padding:0;justify-content:center}.files{padding:6px 12px}.files .when{display:none}.crumbs{font-size:16px}.crumbs button{max-width:44vw;padding:6px 7px}}
 .files .nil{display:grid;place-items:center;gap:12px;padding:70px 20px;color:var(--dim)}
 
+#mcFilesTab .qm{display:none}#mcFilesTab .crumbs button:first-child{padding-left:0}
+
 /* Sliders */
 input[type=range]{appearance:none;width:100%;height:28px;margin:0;background:none;cursor:pointer;accent-color:var(--ac)}
 input[type=range]::-webkit-slider-runnable-track{height:7px;border-radius:9px;background:var(--line)}input[type=range]::-moz-range-track{height:7px;border-radius:9px;background:var(--line)}

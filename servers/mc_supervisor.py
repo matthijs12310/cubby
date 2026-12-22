@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -24,6 +25,7 @@ import threading
 import time
 import urllib.request
 import zipfile
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from uuid import UUID as uuid_of
@@ -46,6 +48,7 @@ ALLOW = [n for n in os.environ.get("MC_ALLOW", "").split(",") if n]  # goes on t
 PLAYIT_SECRET = os.environ.get("PLAYIT_SECRET", "").strip()
 DEADLINE = float(os.environ.get("MC_DEADLINE", "0") or 0)  # end of "max run time" (epoch), 0 = none
 ADDRESS = os.environ.get("MC_ADDRESS", "modal")
+WAS = os.environ.get("MC_WAS", "")  # the kind it was, when it was changed in the settings
 RESUMED = os.environ.get("MC_RESUMED", "")  # "saved"/"unsaved" when Modal started this server again
 BOOT_ID = f"{time.time():.0f}-{os.getpid()}"
 CONNECT_REPO = "https://github.com/minekube/connect-java/releases"
@@ -305,7 +308,41 @@ def allow_first() -> None:
         done.touch()
 
 
-# "UUID of player Steve is ..." comes first, then "Disconnecting /1.2.3.4:0: You are not whitelisted", mostly without the
+# A very small plugin of our own (source: Refused.java, made with `javac --release 8`). It asks Paper who the whitelist
+# refused. The log does not always say it: a friend who comes in through Minekube has no name there.
+REFUSED_CLASS = """
+eNqlVOtOE0EU/oYCW8qCUEEuohRRLEVYUUS0gHIVsNBabuK/bTuUoctus52S9FH0LfxTgiY+gK9kYjzTLYSL1RibdM/smXP5zjff7PefX74BmMBeAHXw
+aajX0YBGhgHHzRqpYi4npJG3illhG4fmsWms0SNReWdonBa2kLMMvvDwTgB+NGkI6GiGztCSLqZSJSPJ94sFnmFoynK5yd1j7jJ0hodjF8p77mgzWnFD
+Q5uOdgQZ2q9FMLRREa/5ummbWeUavFyrCvVSEFXuQKeGWzq60M3Q/5d4hlaXZ0VBcnfpmNuywDAVvtiEK68RUxE2la/ZP+qx0qvjNvo8CmJOttKhj2BX
++CxKYRkWeYWdNbzdqB93GRqS3MyUAghhQMM9HYO4z9BdK4ehXtj7juLWq2uZtLcpXQqpwBjCQw1hHcOIMMylnSMjwwvSdUoF6eRKjpE389ytTpZ3nX1h
+cSPh2d0DIblF0+5wV+yXKpwwBEXhfGPJNlOWOmUSwgfV65GOUdWo5UIQz2gwGLquwpsvCivD3QDG4PPjCYO/KpqQck3oeIZJ0pqZz3ObWoz+bsBYjaJR
+BWZKxwu8PFOPWeJudTCGcTqGWlycs3AxhbQ0jRkNszpe4TWh+adsBo0wbJhHtOoIX0dNJz/PwEKqyaKOJSyTDihjleYOXlLM9vbqYlTxs6L4Wb1CSzx1
+yNPyj7SM4a2OmBrBLx1vU8MGQ09NnZPEFpwMIfc7tnfgNI5jLxzwdI5hORz7b1GRUEkym9JM59bN/JbXoidZtKU44juiIMgxZ9uONKVwbLqW/ddvZaXQ
+imlnLBqTsOZd4bhClhhCNYIT1QiK1tbjG6tb8STG6drWgWGdvo0+svRJpGec3trJMrINkROwz1A/hsT59lAlHOiNlKGdooUhEjnFTR/ovSd4p4z+s5x3
+SFILlbNHOXVk50fKePARM2RGPmFSZXzF2N4JHgfHy3hK7uenIJS0Ds6dOxaU400Za9XaDJsKHtgPzGGLli3k2qb/Dscu3gO/AP1Ppko=
+"""
+CUBBY_RE = re.compile(r"^(?:\[[^\]]*\] ?)+: \[Cubby\] (Ready|Refused ([A-Za-z0-9_.]{1,20}) ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}))\s*$")
+told = threading.Event()  # that plugin is there, so the log is not needed
+
+
+def refused_plugin() -> list[str]:
+    if software.KINDS[KIND]["folder"] != "plugins":
+        return []
+    try:
+        jar = JARS / "cubby-refused-1.jar"
+        if not jar.exists():
+            tmp = jar.with_suffix(".part")
+            with zipfile.ZipFile(tmp, "w") as z:
+                z.writestr("plugin.yml", 'name: Cubby\nversion: "1"\nmain: cubby.Refused\napi-version: "1.13"\nfolia-supported: true\n')
+                z.writestr("cubby/Refused.class", zlib.decompress(base64.b64decode(REFUSED_CLASS)))
+            tmp.replace(jar)
+        return [f"--add-plugin={jar}"]
+    except Exception as e:  # the server starts without it too
+        log(f"[manager] {e}")
+        return []
+
+
+# Without that plugin: "UUID of player Steve is ..." comes first, then "Disconnecting /1.2.3.4:0: You are not whitelisted", mostly without the
 # name. Only lines of the server itself count: a chat message has the name of the player in front.
 UUID_RE = re.compile(r"^(?:\[[^\]]*\] ?)+: UUID of player ([A-Za-z0-9_.]{1,20}) is ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*$")
 REFUSED_RE = re.compile(r"^(?:\[[^\]]*\] ?)+: Disconnecting (\S+).*: You are not white-?listed on this server", re.I)
@@ -314,7 +351,24 @@ asked: dict[str, str] = {}  # name -> UUID, refused by the whitelist
 hidden: set[str] = set()  # UUIDs you said no to
 
 
+def ask_for(name: str, uuid: str) -> None:
+    """Someone wants to join. Call it with the lock."""
+    asked.pop(name, None)
+    if uuid not in hidden:
+        asked[name] = uuid
+    for old in list(asked)[:-10]:  # the newest ones: strangers may try too
+        del asked[old]
+
+
 def whitelist_watch(line: str) -> None:
+    if m := CUBBY_RE.search(line):
+        told.set()
+        if m[2]:
+            with lock:
+                ask_for(m[2], m[3])
+        return
+    if told.is_set():
+        return
     if m := UUID_RE.search(line):
         with lock:
             coming.pop(m[1], None)
@@ -332,11 +386,7 @@ def whitelist_watch(line: str) -> None:
                 return
             name = m[1] if m[1] in coming else list(coming)[-1]
             uuid = coming.pop(name)
-            asked.pop(name, None)
-            if uuid not in hidden:
-                asked[name] = uuid
-            for old in list(asked)[:-10]:  # the newest ones: strangers may try too
-                del asked[old]
+            ask_for(name, uuid)
 
 
 def whitelist_file(change) -> bool:
@@ -384,6 +434,8 @@ def reader() -> None:
         line = raw.decode("utf-8", errors="replace")
         if own_list.is_set() and LIST_RE.search(line):
             own_list.clear()  # Cubby asked for this, nobody has to see it
+        elif CUBBY_RE.search(line.rstrip()):
+            pass  # only for Cubby
         else:
             log(line)
         log_progress(line)
@@ -926,6 +978,41 @@ def server_command() -> list[str]:
     return [java, f"-Xms{heap}M", f"-Xmx{heap}M", *found["flags"], *run, "--nogui"]
 
 
+# From Minecraft 26 on, Paper keeps these per world. The others keep them once, for all worlds.
+ONCE = ("world_gen_settings.dat", "game_rules.dat", "weather.dat", "scheduled_events.dat")
+
+
+def other_kind() -> None:
+    """The first start as another kind: a backup of the world first, because blocks of mods can disappear."""
+    mark = SRV / ".mcg_kind"
+    last = mark.read_text().strip() if mark.exists() else WAS
+    changed = bool(last) and last != KIND and (SRV / "world" / "level.dat").exists()
+    if changed:
+        log(f"[manager] This server was {software.KINDS.get(last, {}).get('name', last)} and is now {software.KINDS[KIND]['name']}. Making a backup first.")
+        software.find(KIND, pick_version())  # stops here when this kind has no such version
+        set_state(step="Backing up the world", progress=0.2)
+        backup(f"before-{KIND}")
+    if software.KINDS[KIND]["folder"] != "plugins":  # also without a change: the world can be an import or a backup from Paper
+        from_paper = changed and software.KINDS.get(last, {}).get("folder") == "plugins"
+        for name in ONCE:
+            old, new = (SRV / "world" / x / "data" / "minecraft" / name for x in ("dimensions/minecraft/overworld", "."))
+            if old.exists() and (from_paper or not new.exists()):
+                new.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(old, new)
+        for folder, dim in (("world_nether", "DIM-1"), ("world_the_end", "DIM1")):  # before 26: folders of their own
+            old, new = SRV / folder / dim, SRV / "world" / dim
+            if (old / "region").is_dir() and not (new / "region").exists():
+                shutil.rmtree(new, ignore_errors=True)
+                shutil.move(old, new)
+                shutil.rmtree(SRV / folder)  # Paper moves the world back by itself, but only when this is gone
+    elif changed and software.KINDS.get(last, {}).get("folder") != "plugins":  # back to Paper: with the rules of now
+        for name in ONCE[1:3]:
+            now = SRV / "world" / "data" / "minecraft" / name
+            for old in (SRV / "world" / "dimensions" / "minecraft").glob(f"*/data/minecraft/{name}") if now.exists() else []:
+                shutil.copyfile(now, old)
+    mark.write_text(KIND)
+
+
 def main() -> int:
     global proc
     server = ThreadingHTTPServer(("0.0.0.0", 8080), Api)
@@ -939,6 +1026,7 @@ def main() -> int:
     try:
         SRV.mkdir(parents=True, exist_ok=True)
         JARS.mkdir(parents=True, exist_ok=True)
+        other_kind()
         base = server_command()
         write_properties()
         if stop_requested.is_set():
@@ -947,7 +1035,7 @@ def main() -> int:
             set_state(status="stopped", step="Stopped")
             time.sleep(3)  # last state read
             return 0
-        cmd = base + minekube_args()
+        cmd = base + refused_plugin() + minekube_args()
         if not stop_requested.is_set():
             set_state(status="starting", step="Starting Minecraft", progress=0.5)
         proc = subprocess.Popen(cmd, cwd=SRV, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -973,10 +1061,10 @@ def main() -> int:
                 set_state(address_problem=str(e)[:300])
             write_properties()
             try:
-                cmd = base + minekube_args()
+                cmd = base + refused_plugin() + minekube_args()
             except Exception as e:  # the server must come back, also without Minekube
                 log(f"[manager] {e}")
-                cmd = base
+                cmd = base + refused_plugin()
                 set_state(address_problem="Minekube could not be loaded. Until then, use the address shown here.", minekube="")
             set_state(step="Starting Minecraft", progress=0.5)
             proc = subprocess.Popen(cmd, cwd=SRV, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

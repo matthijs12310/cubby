@@ -31,7 +31,7 @@ def build_env(sid: str, run: dict) -> dict:
     """Environment of the supervisor (used for Functions and Sandboxes)."""
     cfg = run["cfg"]
     env = {
-        "MC_ID": sid, "MC_TOKEN": run["token"], "MC_KIND": cfg.get("kind") or "paper",
+        "MC_ID": sid, "MC_TOKEN": run["token"], "MC_KIND": cfg.get("kind") or "paper", "MC_WAS": cfg.get("was") or "",
         "MC_VERSION": cfg["version"], "MC_RAM_MB": str(cfg["ram_mb"]),
         "MC_IDLE_MIN": str(cfg["idle_min"]),
         # accepts-transfers: the Railway listener may send players on to this server.

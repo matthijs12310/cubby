@@ -512,11 +512,11 @@
     return `<button type="button" class="btn fillb ${down ? "off" : ""}" disabled><i data-key="${esc(k)}" data-to="${down ? 1 - done : done}"></i><span data-word="fill:${esc(key)}">${label}</span></button>`;
   }
   // Start and Stop: the cube draws itself as far as the server is. Stop takes the lines away again.
-  function cubeBtn(key, down, label, progress) {
+  function cubeBtn(key, down, label, progress, words = false) {
     const k = `${key}:${down}`;
     delete fillTo[`${key}:${!down}`];
     const done = (fillTo[k] = Math.max(0.03, fillTo[k] || 0, Math.min(1, progress || 0)));
-    return `<button type="button" class="btn fillb draw ${down ? "off" : ""}" disabled title="${esc(label)}" aria-label="${esc(label)}"><cube-draw key="${esc(k)}" to="${down ? 1 - done : done}"></cube-draw></button>`;
+    return `<button type="button" class="btn fillb draw ${down ? "off" : ""}" disabled title="${esc(label)}" aria-label="${esc(label)}"><cube-draw key="${esc(k)}" to="${down ? 1 - done : done}"></cube-draw>${words ? `<span data-word="fill:${esc(key)}">${esc(label)}</span>` : ""}</button>`;
   }
   const fillDone = (key) => { window.cubeForget?.(key); for (const k of [`${key}:true`, `${key}:false`]) { delete fillAt[k]; delete fillTo[k]; } };
 
@@ -715,14 +715,15 @@
   function mcSyncUrl() {
     if (view !== "minecraft") return;
     const sid = mcSel ? `/${mcSel}${mcTab === "console" ? "" : `/${mcTab}`}` : "";
-    history.replaceState(null, "", `#minecraft${sid}`);
+    history.replaceState(null, "", mcSel && mcTab === "files" ? filesUrl(filesIn()) : `#minecraft${sid}`);
   }
 
   // Opens the server and tab from the address. False when the address names no known server.
   function mcOpenFromUrl() {
-    const [page, sid, tab] = location.hash.split("/");
+    const [page, sid, tab, ...rest] = location.hash.split("/");
     if (page !== "#minecraft" || !mcServers.some((s) => s.id === sid && !s.draft && !mcDeleting.has(sid))) return false;
-    mcTab = ["settings", "plugins", "backups", "players"].includes(tab) ? tab : "console";
+    mcTab = ["settings", "plugins", "backups", "players", "files"].includes(tab) ? tab : "console";
+    if (mcTab === "files") files.path = ["servers", sid, ...rest.filter(Boolean).map(decodeURIComponent)].join("/");
     drawStill(() => {
       mcSelect(sid);
       mcSetTab(mcTab);
@@ -791,6 +792,7 @@
     else mcRenderDetail(true);
     if (changed && view === "minecraft") enter($("#mcDetail"));
     if (["plugins", "backups"].includes(mcTab)) mcLoadFiles();
+    if (changed && mcTab === "files") filesOpen();
     mcLoadPlayers(true);
     mcSyncUrl();
   }
@@ -809,6 +811,7 @@
     mcTabBlock();
     if (mcCurrent()) mcStale(mcCurrent());
     if (tab === "plugins" || tab === "backups") mcLoadFiles();
+    if (tab === "files" && mcSel) filesOpen();
     mcLoadPlayers(true);
     if (tab === "console") mcPollLog();
     mcSyncUrl();
@@ -1128,7 +1131,7 @@
     if (w.busy) {
       const n = Number(/(\d+)%/.exec(w.note)?.[1] || 0);
       const far = /^Up/.test(w.note) ? 0.2 + n / 200 : { "Creating": 0.15, "Checking the world": 0.72, "Placing the world": 0.8, "Almost done": 0.92 }[w.note];
-      return [/%/.test(w.note) ? '<span class="dim">Keep this page open</span>' : "", `<div data-wide="make">${fillBtn("make", false, esc(/%/.test(w.note) ? `Uploading ${n}%` : w.note), far)}</div>`];
+      return [/%/.test(w.note) ? '<span class="dim">Keep this page open</span>' : "", `<div data-wide="make">${cubeBtn("make", false, /%/.test(w.note) ? `Uploading ${n}%` : w.note, far, true)}</div>`];
     }
     if (w.step === "name") {
       const x = mcPrice({ ...wizSize(w), mode: w.mode });
@@ -1710,6 +1713,7 @@
     const f = $("#mcForm");
     const d = s;
     f.name.value = d.name;
+    mcKindShow(d);
     mcLatestText();
     mcLoadVersions();
     mcEnsureVersion(d.version);
@@ -1728,6 +1732,39 @@
     });
     mcFormChanged();
     $("#mcAdv").open = !mcPresetOf(mcSizeOf(f));
+  }
+
+  function mcKindShow(s) {
+    const sel = $("#mcKindSel");
+    if (!sel.options.length) for (const k of MC_KINDS) sel.add(new Option(k.name, k.id));
+    sel.value = mcKind(s).id;
+  }
+
+  // Another kind of server for the same world.
+  async function mcKindPick() {
+    const s = mcCurrent();
+    const sel = $("#mcKindSel");
+    const from = mcKind(s), to = MC_KINDS.find((k) => k.id === sel.value);
+    if (!s || from === to) return;
+    const text = ["Your world gets a backup first.",
+      from.add === "mods" && "Blocks and items of mods disappear.",
+      from.add && from.add !== to.add && `Your ${from.add} stay in Files, but do not work on ${to.name}.`,
+      to.id === "folia" && from.add === "plugins" && "Most plugins do not work on Folia.",
+      s.address === "minekube" && !wizMinekube({ soft: to.id }) && "The address changes too: Minekube does not work with it."].filter(Boolean).join(" ");
+    if (!await ask(sel, `Change to ${to.name}?`, text, "Change", "Cancel")) return mcKindShow(mcCurrent());
+    sel.disabled = true;
+    try {
+      await mcFlushSave();
+      const { server } = await api("PATCH", `/api/mc/servers/${s.id}`, { kind: to.id });
+      const i = mcServers.findIndex((x) => x.id === s.id);
+      if (i >= 0) mcServers[i] = { ...mcServers[i], ...server };
+      await mcLoad(); // the newest version of that kind, and does it need a restart
+      if (mcSel === s.id) mcFillForm(mcCurrent());
+    } catch (e) {
+      if (mcSel === s.id) mcKindShow(mcCurrent());
+      say(sel.closest(".lb"), e.message, true);
+    }
+    sel.disabled = false;
   }
 
   function mcEnsureVersion(v) {
@@ -1934,7 +1971,7 @@
           mcRenderDetail();
         }
         mcAskDot(now);
-        if (list) mcRenderPlayers(j, now);
+        if (list && ![...mcPlBusy].some((k) => k.startsWith(`${s.id} `))) mcRenderPlayers(j, now); // a button at work draws the list when it is done
         wait = j.v ? 100 : j.live ? 2500 : 6000;
       } catch (e) {
         if (n !== mcPlayersN) return;
@@ -1947,7 +1984,8 @@
     const on = j.live && s.state.status === "running";
     show($("#mcPlayersHint"), !on);
     $$("#mcPlayerForm button, #mcPlayerForm input").forEach((b) => (b.disabled = !on));
-    const btn = (act, name, label, icon, cls = "") => `<button type="button" class="btn sm sq ${cls}" data-player="${act}" data-name="${esc(name)}" title="${label}" aria-label="${label} ${esc(name)}" ${on ? "" : "disabled"}>${ic(icon, 16)}</button>`;
+    const busy = (act, name) => (mcPlBusy.has(`${s.id} ${act} ${name}`) ? SPIN : "");
+    const btn = (act, name, label, icon, cls = "") => `<button type="button" class="btn sm sq ${cls} ${busy(act, name) && "working"}" data-player="${act}" data-name="${esc(name)}" title="${label}" aria-label="${label} ${esc(name)}" ${on ? "" : "disabled"}>${busy(act, name) || ic(icon, 16)}</button>`;
     const isOp = new Set(j.ops);
     const star = (n) => (isOp.has(n) ? btn("deop", n, "Take operator away from", "star", "lit") : btn("op", n, "Make operator:", "star"));
     const ban = (n) => btn("ban", n, "Ban", "ban", "danger");
@@ -1957,7 +1995,7 @@
       ${names.length ? names.map((n) => `<div class="rowi" data-item="${key}:${esc(n)}" data-row="${key}:${esc(n)}">${faces(`${s.id}:${key}:${n}`, [n])}<span class="g cut">${esc(n)}</span>${row(n)}</div>`).join("") : `<p class="dim small" data-item="${key}:">Nobody</p>`}</div>`;
     const wl = `<input type="checkbox" class="sw" aria-label="Whitelist" ${(mcWl.busy ? mcWl.want : j.whitelist_on) ? "checked" : ""}>`;
     const asked = j.asked || []; // refused by the whitelist
-    const html = (asked.length ? list("ask", "users", "Wants to join", asked, (n) => `<button type="button" class="btn sm primary" data-player="allow" data-name="${esc(n)}">Allow</button>` + btn("refuse", n, "Hide", "x")) : "")
+    const html = (asked.length ? list("ask", "users", "Wants to join", asked, (n) => `<button type="button" class="btn sm primary ${busy("allow", n) && "working"}" data-player="allow" data-name="${esc(n)}">${busy("allow", n)}Allow</button>` + btn("refuse", n, "Hide", "x")) : "")
       + list("on", "users", "Online", j.online, (n) => star(n) + btn("kick", n, "Kick", "out") + ban(n))
       + list("wl", "lock", "Whitelist", j.whitelist, (n) => star(n) + ban(n) + btn("whitelist-remove", n, "Remove", "x"), wl)
       + list("op", "star", "Operators", j.ops, (n) => star(n) + ban(n))
@@ -1987,19 +2025,35 @@
     mcLoadPlayers(true);
   }
 
+  const mcPlBusy = new Set(); // "server action name": the cube turns in that button, also when the list is drawn again
   async function mcPlayerDo(action, name, s, btn) {
     const row = btn?.dataset.name && btn.closest("[data-row]").dataset.row;
     const say2 = (text, bad) => say((row && $$("#mcPlayerLists [data-row]").find((x) => x.dataset.row === row)) || $("#mcPlayerForm"), text, bad);
     name = (name || "").trim();
     if (!/^[A-Za-z0-9_.]{1,20}$/.test(name)) return say($("#mcPlayerName"), "Type a player name", true);
     if (action === "ban" && !await ask(btn, `Ban ${name}?`, "They can't join until you unban them.", "Ban", "Cancel")) return;
-    try {
-      const j = await api("POST", `/api/mc/servers/${s.id}/players`, { action, name });
+    const send = async () => {
+      const [j] = await Promise.all([api("POST", `/api/mc/servers/${s.id}/players`, { action, name }), pause(450)]);
       if (/already|nothing changed|not banned|not whitelisted|^Sent\./i.test(j.text || "")) say2(j.text); // the rest you see in the lists
       if ($("#mcPlayerName").value.trim() === name) $("#mcPlayerName").value = "";
+    };
+    if (!row) {
+      await work(btn || $("#mcPlayerForm [type=submit]"), send);
+      return mcLoadPlayers();
+    }
+    const key = `${s.id} ${action} ${name}`;
+    const draw = () => mcSel === s.id && mcTab === "players" && mcPl[s.id] && mcRenderPlayers(mcPl[s.id], mcCurrent());
+    if (mcPlBusy.has(key)) return;
+    mcPlBusy.add(key);
+    draw();
+    try {
+      await send();
+      mcPl[s.id] = await api("GET", `/api/mc/servers/${s.id}/players`); // so the cube stops together with the change
     } catch (e) {
       say2(e.message, true);
     }
+    mcPlBusy.delete(key);
+    draw();
     mcLoadPlayers();
   }
 
@@ -2421,6 +2475,7 @@
     });
 
     $("#mcForm").addEventListener("change", (e) => {
+      if (e.target.id === "mcKindSel") return void mcKindPick();
       mcFormChanged(e);
       mcQueueSave(300);
       if (e.target.name === "p.white-list" && mcCurrent()?.state.status === "running") mcWhitelist(mcCurrent(), e.target.checked); // works at once
@@ -2674,16 +2729,34 @@
   const files = { path: null, seen: {}, up: new Map(), gone: new Set() }; // seen: folder -> its items, so a folder you know opens at once
   const filesFromUrl = () => location.hash.slice(1).split("/").slice(1).map(decodeURIComponent).join("/");
   const filesApi = (path) => `/api/files?path=${encodeURIComponent(path)}`;
+  // The same list is on the Files page, and in the Files tab of a server. There it starts in the folder of that server.
+  const filesRoot = () => (view === "minecraft" && mcTab === "files" && mcSel ? `servers/${mcSel}` : "");
+  const filesHere = () => view === "files" || !!filesRoot();
+  const filesIn = () => { // the folder that is open in the tab. A folder of another server is not
+    const root = `servers/${mcSel}`;
+    return `${files.path}/`.startsWith(`${root}/`) ? files.path : root;
+  };
+  const filesUrl = (path) => {
+    const way = path.split("/").filter(Boolean).map(encodeURIComponent);
+    if (filesRoot()) return `#minecraft/${[mcSel, "files", ...way.slice(2)].join("/")}`;
+    return `#${["files", ...way].join("/")}`;
+  };
+  function filesOpen() {
+    const home = filesRoot() ? $("#mcFilesTab") : $("#viewFiles .fillv");
+    if ($("#filesPath").closest(".head").parentNode !== home) drawStill(() => home.append($("#filesPath").closest(".head"), $("#filesBox")));
+    return filesLoad(filesRoot() ? filesIn() : filesFromUrl());
+  }
   const inFolder = (path, name) => (path ? `${path}/${name}` : name);
 
   function filesRender() {
     const { path } = files;
-    if (path == null || view !== "files") return;
+    if (path == null || !filesHere()) return;
+    const root = filesRoot();
     const parts = path ? path.split("/") : [];
     // A folder of a server has the name and the icon of that server.
     const server = (at) => (/^servers\/[^/]+$/.test(at) ? mcServers.find((s) => s.id === at.slice(8)) : null);
-    const crumb = (at, name) => `<button type="button" data-folder="${esc(at)}" class="cut" ${at === path ? 'aria-current="page"' : ""}>${esc(server(at)?.name || name)}</button>`;
-    put($("#filesPath"), [crumb("", "Files"), ...parts.map((p, i) => crumb(parts.slice(0, i + 1).join("/"), p))].join('<i class="chev"></i>'));
+    const crumb = (at, name) => `<button type="button" data-folder="${esc(at)}" class="cut" ${at === path ? 'aria-current="page"' : ""}>${esc((at !== root && server(at)?.name) || name)}</button>`;
+    put($("#filesPath"), [crumb(root, "Files"), ...parts.map((p, i) => crumb(parts.slice(0, i + 1).join("/"), p)).slice(root ? 2 : 0)].join('<i class="chev"></i>'));
     $("#filesPath").lastElementChild.scrollIntoView({ block: "nearest", inline: "end" });
     const items = files.seen[path];
     const up = [...files.up.values()].filter((u) => u.folder === path && !items?.some((i) => i.name === u.name));
@@ -2715,14 +2788,18 @@
     } catch (e) {
       clearTimeout(slow);
       if (files.path !== path) return;
-      if (path && !known) return filesGo("");
+      if (path === filesRoot()) { // a server that never started has no files yet
+        files.seen[path] = [];
+        return filesRender();
+      }
+      if (path && !known) return filesGo(filesRoot());
       say($("#filesPath"), e.message, true);
     }
   }
 
   function filesGo(path) {
     if (path === files.path) return;
-    history.pushState(null, "", `#files${path ? `/${path.split("/").map(encodeURIComponent).join("/")}` : ""}`);
+    history.pushState(null, "", filesUrl(path));
     $("#filesBox").scrollTop = 0;
     filesLoad(path);
   }
@@ -2797,7 +2874,7 @@
 
   function initFiles() {
     const box = $("#filesBox");
-    $("#viewFiles").addEventListener("click", (e) => {
+    for (const el of [$("#viewFiles"), $("#mcFilesTab")]) el.addEventListener("click", (e) => {
       const t = e.target.closest("[data-folder], [data-file-del]");
       if (!t) return;
       if (t.dataset.fileDel) filesDelete(t.dataset.fileDel, t);
@@ -3034,7 +3111,7 @@
         return Promise.race([log, pause(1000)]); // an empty log has no answer yet
       });
     } else clearTimeout(mcPollT);
-    if (view === "files") all = Promise.all([filesLoad(), mcReal || mcLoad().then(filesRender)]); // the names of the servers
+    if (view === "files") all = Promise.all([filesOpen(), mcReal || mcLoad().then(filesRender)]); // the names of the servers
     if (view === "windows") all = winLoad().then(winSchedule);
     else {
       clearTimeout(winPollT);

@@ -65,6 +65,7 @@ Press **New** and pick **Minecraft**. It asks for the kind of server, the size, 
 - **Stops by itself** after N minutes with no players (default 10), and at the max run time. The world is saved first.
 - **Backups:** one click (also while the server runs), download as `.zip`, restore when stopped. **Import** a Java world from a `.zip`.
 - **Plugins and mods:** find, install and update them from Modrinth, or upload `.jar` files. They load at the next start.
+- **Another kind:** Settings → Kind keeps the world. The next start makes a backup first.
 - **Friends link:** a link where friends can start the server and see the join address, without your passphrase. It also shows who is playing and when the server stops. You choose this when you make the server.
 - **Join to start:** a sleeping listener on Railway starts the server when a friend joins (setup: [railway/README.md](railway/README.md)). You choose who can start it.
 - **Players:** see who is online, and manage the whitelist, operators and bans. Someone the whitelist refused shows up under **Wants to join**: press **Allow**. This also works for Bedrock players who join through Minekube.
@@ -77,7 +78,7 @@ By starting a server you accept the [Minecraft EULA](https://aka.ms/MinecraftEUL
 
 ## Files
 
-Sidebar → **Files**: everything on your Volume. Open folders, download, upload (also by dropping files on the list) and delete. The files of a running server can't be changed: stop it first.
+Sidebar → **Files**: everything on your Volume. Open folders, download, upload (also by dropping files on the list) and delete. The files of a running server can't be changed: stop it first. Each server also has a **Files** tab with only its own files.
 
 ## Windows VPS
 

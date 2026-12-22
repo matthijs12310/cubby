@@ -122,8 +122,10 @@ def _clean_cfg(body: dict, old: dict | None = None) -> dict:
     cfg = dict(old or {})
     if "name" in body or not old:
         cfg["name"] = (re.sub(r"\s+", " ", str(body.get("name") or "").strip())[:40]) or "Minecraft server"
-    if not old or ("kind" in body and old.get("draft")):  # later it stays: a world of one kind can't always go to another
+    if not old or ("kind" in body and old.get("draft")):
         cfg["kind"] = body.get("kind") if body.get("kind") in software.KINDS else "paper"
+    elif body.get("kind") in software.KINDS and body["kind"] != _kind(old):
+        cfg.update(kind=body["kind"], was=old.get("was") or _kind(old))  # the next start makes a backup first
     if "version" in body or not old:
         v = str(body.get("version") or "latest").strip()
         cfg["version"] = v if v == "latest" or re.fullmatch(r"[0-9][0-9.]{0,15}", v) else "latest"
@@ -337,7 +339,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             p = {**DEFAULT_PROPS, **(c.get("props") or {})}
             return {k: v for k, v in p.items() if k not in ("white-list", "level-seed") and v not in (False, "", None)}
 
-        if any(old.get(k) != cfg.get(k) for k in ("ram_mb", "cpu", "cpu_min", "mode", "max_hours")):
+        if _kind(old) != _kind(cfg) or any(old.get(k) != cfg.get(k) for k in ("ram_mb", "cpu", "cpu_min", "mode", "max_hours")):
             return "all"
         small = (any(old.get(k) != cfg.get(k) for k in ("version", "idle_min")) or game(old) != game(cfg)
                  or bool(old.get("gate_token")) != bool(cfg.get("gate_token"))
@@ -397,15 +399,29 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             return unauthorized()
         if kind not in software.KINDS:
             return err("Unknown kind")
+        try:
+            return {"ok": True, "versions": (await _versions(kind))[:40]}
+        except Exception as e:
+            return err(f"The version list can't be loaded: {str(e)[:120]}", 502)
+
+    async def _versions(kind: str) -> list[str]:
         at, found = versions_cache.get(kind, (0.0, []))
         if time.time() - at > 600:
             try:
-                found = (await asyncio.to_thread(software.versions, kind))[:40]
+                found = await asyncio.to_thread(software.versions, kind)
                 versions_cache[kind] = (time.time(), found)
-            except Exception as e:
+            except Exception:
                 if not found:
-                    return err(f"The version list can't be loaded: {str(e)[:120]}", 502)
-        return {"ok": True, "versions": found}
+                    raise
+        return found
+
+    async def _world_version(sid: str) -> str:
+        """The Minecraft version that opened this world last. "": it never started."""
+        try:
+            last = b"".join([x async for x in volume.read_file.aio(f"/servers/{sid}/.mcg_version")]).decode().strip()
+        except Exception:
+            return ""
+        return last if re.fullmatch(r"[0-9.]+", last) else ""
 
     @fastapi_app.post("/api/mc/servers")
     async def mc_create(req: Request):
@@ -431,6 +447,17 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         if not is_authed(req):
             return unauthorized()
         body = await _body(req)
+        now = (await _servers()).get(sid)
+        if now and body.get("kind") in software.KINDS and body["kind"] != _kind(now) and not now.get("draft"):
+            name = software.KINDS[body["kind"]]["name"]
+            try:
+                found, world = await asyncio.gather(_versions(body["kind"]), _world_version(sid))
+            except Exception as e:
+                return err(f"The versions of {name} can't be loaded: {str(e)[:120]}", 502)
+            if world and software.vtuple(found[0]) < software.vtuple(world):
+                return err(f"{name} is not made for Minecraft {world} yet.")
+            if now["version"] not in found:
+                body["version"] = "latest"
         async with mc_lock:
             servers = await _servers()
             if sid not in servers:
@@ -1301,13 +1328,8 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         """The Minecraft version this server will start with."""
         if cfg["version"] != "latest":
             return cfg["version"]
-        latest = await plugins.latest(_kind(cfg))
-        try:
-            last = b"".join([x async for x in volume.read_file.aio(f"/servers/{sid}/.mcg_version")]).decode().strip()
-        except Exception:
-            return latest
-        newer = [int(x) for x in last.split(".")] > [int(x) for x in latest.split(".")] if re.fullmatch(r"[0-9.]+", last) else False
-        return last if newer else latest
+        latest, last = await asyncio.gather(plugins.latest(_kind(cfg)), _world_version(sid))
+        return last if last and software.vtuple(last) > software.vtuple(latest) else latest
 
     async def _plugin_route(sid: str, req: Request, work):
         if not is_authed(req):
@@ -1334,7 +1356,9 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
     @fastapi_app.get("/api/mc/servers/{sid}/plugins/updates")
     async def mc_plugin_updates(sid: str, req: Request):
         async def work(c, mc, kind):
-            known = await _dget(f"mc_plugins:{sid}", {}) or {}
+            known, found = await asyncio.gather(_dget(f"mc_plugins:{sid}", {}), _list_dir(await _plugin_dir(sid)))
+            here = {Path(e.path).name for e in found}  # another kind of server has another folder
+            known = {n: p for n, p in (known or {}).items() if n in here}
 
             async def one(name, p):
                 v = await plugins.best_version(c, p["id"], mc, kind)

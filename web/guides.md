@@ -78,6 +78,8 @@ The server starts when a friend joins it in Minecraft.
 
 > Paper, Purpur and Folia use plugins. Fabric and NeoForge use mods: your friends often need the same mods. Vanilla has none.
 
+Another kind for the same world: **Settings** → **Kind**. The next start makes a backup first.
+
 ## Backups
 <!-- backups save -->
 1. Press **Back up now**. This also works while people play.
@@ -99,6 +101,8 @@ The server starts when a friend joins it in Minecraft.
 - Press a folder to open it.
 - Drop files on the list to upload them, or press **Upload**.
 - Stop a server before you change its files.
+
+The **Files** tab of a server shows only the files of that server.
 
 ## Windows
 <!-- windows monitor -->
