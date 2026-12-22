@@ -1,11 +1,17 @@
 /** Numbers and states as words. */
 
-const dollars = (amount) => "$" + amount.toFixed(2);
+export const dollars = (amount) => "$" + amount.toFixed(2);
 
 /** {low, high} -> "$0.05/h" or "$0.05-0.20/h" */
 export function priceText({ low, high }) {
   if (dollars(low) === dollars(high)) return `${dollars(low)}/h`;
   return `${dollars(low)}-${high.toFixed(2)}/h`;
+}
+
+export function fileSize(bytes) {
+  if (bytes > 1 << 30) return `${(bytes / (1 << 30)).toFixed(1)} GB`;
+  if (bytes > 1 << 20) return `${(bytes / (1 << 20)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
 /** How long ago a time in seconds is. */

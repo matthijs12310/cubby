@@ -1,0 +1,237 @@
+/** The window for a new server: open and close it, and what its buttons do. The choices are in new-server.svelte.js. */
+import { api } from "../lib/api.js";
+import { lessMotion } from "../lib/motion.svelte.js";
+import { oldPage } from "../lib/old-page.js";
+import { loadVersions } from "../lib/versions.svelte.js";
+import { createServer } from "./create-server.js";
+import { freeName, NewServer } from "./new-server.svelte.js";
+
+/** You see your choice for a moment before the next step comes in. */
+const SHOW_CHOICE_MS = 200;
+
+class Wizard {
+  form = $state.raw(new NewServer());
+  isOpen = $state(false);
+  /** Also while the window fades away. */
+  isVisible = $state(false);
+
+  /** What the window shows the next time. It waits until the window is gone, so you do not see it change. */
+  #nextForm = null;
+  /** The choices for a new server, while the window is used for settings. */
+  #keptForm = null;
+  #nextStepTimer;
+
+  // ---- open and close
+
+  /** `draft`: a server that is not finished. Without it you go on where you were, if you closed the window before. */
+  open(draft = null) {
+    this.#useNextForm();
+    const { form } = this;
+    const isSame = draft ? form.draft?.id === draft.id : !form.draft || form.isBusy;
+    if (!isSame) this.form = new NewServer(draft);
+    if (!this.form.draft) this.form.automaticName = freeName(); // the last one may be taken now
+    this.loadVersions();
+    this.isOpen = this.isVisible = true;
+  }
+
+  /** In the settings of a server: only the join address. */
+  openForAddress(server) {
+    this.#useNextForm();
+    if (!this.form.isForSettings) this.#keptForm = this.form;
+    this.form = NewServer.forSettings(server);
+    this.isOpen = this.isVisible = true;
+  }
+
+  close() {
+    if (!this.isOpen) return;
+    clearTimeout(this.#nextStepTimer);
+    this.isOpen = false; // a server that is being made goes on
+    if (this.form.isForSettings) this.#nextForm = this.#keptForm;
+  }
+
+  /** The window is faded away. */
+  gone() {
+    if (this.isOpen) return;
+    const wasForSettings = this.form.isForSettings;
+    this.isVisible = false;
+    this.#useNextForm();
+    if (wasForSettings) oldPage.refresh();
+    oldPage.wizardClosed();
+  }
+
+  /** This server is finished or deleted: the next one starts empty. */
+  #startOver(form) {
+    if (this.#keptForm === form) this.#keptForm = new NewServer();
+    if (this.form !== form) return;
+    this.#nextForm = new NewServer();
+    this.close();
+    if (!this.isVisible) this.#useNextForm();
+  }
+
+  #useNextForm() {
+    if (this.#nextForm) this.form = this.#nextForm;
+    this.#nextForm = null;
+  }
+
+  isShowing(form) {
+    return this.isOpen && this.form === form;
+  }
+
+  // ---- steps
+
+  next() {
+    const { form } = this;
+    clearTimeout(this.#nextStepTimer);
+    if (form.step === "minekube" && !form.isMinekubeRight()) return;
+    if (form.isForSettings) return this.#nextInSettings();
+    if (!form.before) return form.goTo(form.steps[form.steps.indexOf(form.step) + 1], 1);
+
+    // You came from the last step, so you go back there. Only something that is still needed comes first.
+    const needed = {
+      size: form.size === "huge" && "customSize",
+      address:
+        (form.address === "minekube" && "minekube") ||
+        (form.address === "playit" && !form.isPlayitConnected && "playit"),
+      starter: form.starter === "railway" && !form.isRailwayConnected && "railway",
+    }[form.step];
+    if (needed) return form.goTo(needed, 1);
+    this.#backToSummary(1);
+  }
+
+  back() {
+    const { form } = this;
+    clearTimeout(this.#nextStepTimer);
+    if (form.step === "railway" && form.isRailwayOpened) {
+      form.isRailwayOpened = false;
+      return;
+    }
+    if (form.isForSettings) return form.goTo("address", -1);
+    if (!form.before) return form.goTo(form.steps[form.steps.indexOf(form.step) - 1], -1);
+
+    const belongsTo = { playit: "address", minekube: "address", railway: "starter", customSize: "size" }[
+      form.step
+    ];
+    if (belongsTo) return form.goTo(belongsTo, -1);
+    form.undoChoices();
+    this.#backToSummary(-1);
+  }
+
+  #backToSummary(direction) {
+    this.form.before = null;
+    this.form.save();
+    this.form.goTo("summary", direction);
+  }
+
+  #nextInSettings() {
+    const { form } = this;
+    const needsMore =
+      form.address === "minekube" ||
+      // Pick playit.gg again: its address, and Disconnect.
+      (form.address === "playit" && (!form.isPlayitConnected || form.addressBefore === "playit"));
+    if (form.step === "address" && needsMore) return form.goTo(form.address, 1);
+    return this.#saveAddress(form);
+  }
+
+  /** From the last step: change one thing. */
+  edit(step) {
+    this.form.rememberChoices();
+    this.form.goTo(step, -1);
+  }
+
+  /** The rest gets what needs no account. */
+  skipToSummary() {
+    const { form } = this;
+    clearTimeout(this.#nextStepTimer);
+    if (!form.address || (form.address === "playit" && !form.isPlayitConnected)) form.address = "modal";
+    if (form.starter === "railway" && !form.isRailwayConnected) form.starter = "link";
+    form.save();
+    form.goTo("summary", 1);
+  }
+
+  // ---- choices
+
+  /** `choice` is the name of a field of NewServer, like "kind". */
+  pick(choice, value) {
+    const { form } = this;
+    if (choice === "kind" && form.kind !== value) form.version = "latest"; // the other kind may not have that one
+    form[choice] = value;
+    if (choice === "kind") this.loadVersions(); // so they are there in the next step
+    if (form.address === "minekube" && form.minekubeProblem) form.address = "";
+    if (form.address === "minekube" && !form.minekubeName) form.minekubeName = randomName();
+    if (choice === "world") form.worldFile = null;
+    form.save();
+    clearTimeout(this.#nextStepTimer);
+    this.#nextStepTimer = setTimeout(
+      () => this.isShowing(form) && this.next(),
+      lessMotion.matches ? 0 : SHOW_CHOICE_MS,
+    );
+  }
+
+  pickWorldFile(file) {
+    this.pick("world", "import");
+    this.form.worldFile = file;
+  }
+
+  loadVersions() {
+    const { form } = this;
+    const { kind } = form;
+    loadVersions(kind).catch((error) => {
+      if (this.isShowing(form) && form.step === "version" && form.kind === kind)
+        form.showError("version", error.message);
+    });
+  }
+
+  // ---- the last step
+
+  async create() {
+    const { form } = this;
+    try {
+      await createServer(form);
+    } catch (error) {
+      form.progress = null;
+      form.showError("footer", `Not created yet: ${error.message}`);
+      return;
+    }
+    const isStillHere = this.isShowing(form);
+    this.#startOver(form);
+    if (isStillHere) oldPage.openNewServer(form.draft.id);
+    else oldPage.refresh();
+  }
+
+  async deleteDraft(button) {
+    const { form } = this;
+    if (!(await oldPage.ask(button, "Delete this server?", "", "Delete"))) return;
+    form.stopSaving();
+    this.#startOver(form);
+    oldPage.deleteServer(form.draft);
+  }
+
+  // ---- settings
+
+  async restartNow(button) {
+    const { form } = this;
+    if (!(await oldPage.askRestart(form.draft.id, button))) return;
+    form.restartNow = true;
+    this.next();
+  }
+
+  async #saveAddress(form) {
+    const change = { address: form.address };
+    if (form.address === "minekube") {
+      change.minekube_name = form.minekubeName;
+      change.props = { "white-list": form.whitelist };
+    }
+    try {
+      await oldPage.saveSettings();
+      const { server } = await api("PATCH", `/api/mc/servers/${form.draft.id}`, change);
+      if (this.isShowing(form)) this.close();
+      oldPage.addressChanged(server, { restart: form.restartNow && form.address === "minekube" });
+    } catch (error) {
+      form.showError("footer", error.message);
+    }
+  }
+}
+
+const randomName = () => `mc-${Math.random().toString(36).slice(2, 6).padEnd(4, "0")}`;
+
+export const wizard = new Wizard();

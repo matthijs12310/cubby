@@ -1,0 +1,106 @@
+<script>
+  import ErrorLine from "../../components/ErrorLine.svelte";
+  import ExperimentalMark from "../../components/ExperimentalMark.svelte";
+  import { isExperimental, versionsOf } from "../../lib/versions.svelte.js";
+  import { wizard } from "../wizard.svelte.js";
+  import Option from "./Option.svelte";
+  import Title from "./Title.svelte";
+
+  let { form } = $props();
+
+  const known = $derived(versionsOf(form.kind));
+  const others = $derived(known?.versions.filter((version) => version !== known.latest) ?? []);
+
+  /** 1.21.11 -> 1.21 */
+  const family = (version) => version.split(".").slice(0, 2).join(".");
+  // The newest one of 1.21, of 1.20 and so on gets a button. The list starts with the newest.
+  const newest = $derived(
+    (known?.versions ?? [])
+      .filter((version, index, all) => all.findIndex((other) => family(other) === family(version)) === index)
+      .filter((version) => version !== known.latest),
+  );
+  const rest = $derived(others.filter((version) => !newest.includes(version)));
+
+  const pick = (version) => wizard.pick("version", version);
+</script>
+
+<Title text="Which version?" />
+<ErrorLine error={form.errorAt("version")} />
+<div class="versions">
+  <div class="latest">
+    <Option
+      icon="star"
+      name="Latest"
+      about={known?.latest}
+      experimental={isExperimental(form.kind, "latest")}
+      isPicked={form.version === "latest"}
+      onclick={() => pick("latest")}
+    />
+  </div>
+  {#each newest as version}
+    <button
+      type="button"
+      class="version"
+      aria-pressed={form.version === version}
+      onclick={() => pick(version)}
+    >
+      {version}{#if isExperimental(form.kind, version)}<ExperimentalMark />{/if}
+    </button>
+  {/each}
+</div>
+{#if rest.length}
+  <select
+    name="version"
+    aria-label="Another version"
+    value={rest.includes(form.version) ? form.version : ""}
+    onchange={(event) => pick(event.target.value)}
+  >
+    <option value="" disabled>Another version</option>
+    {#each rest as version}
+      <option value={version}>{version}{isExperimental(form.kind, version) ? " (experimental)" : ""}</option>
+    {/each}
+  </select>
+{/if}
+
+<style>
+  .versions {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 9px;
+  }
+  .latest {
+    grid-column: 1 / -1;
+  }
+  .latest > :global(.option) {
+    min-height: 60px;
+  }
+  .version {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 48px;
+    padding: 6px 10px;
+    font-weight: 650;
+    background: var(--in);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    transition:
+      border-color 0.15s,
+      background-color 0.15s,
+      transform 0.14s;
+  }
+  .version:hover {
+    border-color: var(--dim);
+  }
+  .version:active {
+    transform: scale(0.98);
+  }
+  .version :global(.exp) {
+    margin-left: 0;
+  }
+  select {
+    width: 100%;
+    height: 48px;
+  }
+</style>

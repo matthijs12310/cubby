@@ -1,0 +1,132 @@
+<!-- playit.gg, Minekube or Modal, next to each other. -->
+<script>
+  import Icon from "../../components/Icon.svelte";
+  import { ADDRESSES } from "../../lib/minecraft.js";
+  import { wizard } from "../wizard.svelte.js";
+  import Title from "./Title.svelte";
+
+  let { form } = $props();
+
+  const picked = $derived(form.address || "playit");
+  const addresses = $derived(
+    ADDRESSES.map((address) => {
+      const problem = address.id === "minekube" && form.minekubeProblem;
+      return problem ? { ...address, isOff: true, good: [], bad: [problem] } : address;
+    }),
+  );
+</script>
+
+<Title text="How do friends join?" about="They type an address like this in Minecraft" />
+<div class="addresses">
+  {#each addresses as { id, name, title, example, good, bad, isOff }}
+    <button
+      type="button"
+      disabled={isOff}
+      aria-pressed={picked === id}
+      onclick={() => wizard.pick("address", id)}
+    >
+      <b class="name">{title}</b>
+      <span class="example"><b>{example[0]}</b>{example[1]}</span>
+      {#each good as text}<span class="f good"><Icon name="check" size={16} />{text}</span>{/each}
+      {#each bad as text}<span class="f bad-side"><Icon name="x" size={16} />{text}</span>{/each}
+      <span class="by">{name}</span>
+    </button>
+  {/each}
+</div>
+
+<style>
+  .addresses {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  button {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 14px 12px;
+    font-size: 14px;
+    text-align: left;
+    background: var(--in);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    transition:
+      border-color 0.15s,
+      background-color 0.15s,
+      transform 0.14s;
+  }
+  button:hover {
+    border-color: var(--dim);
+  }
+  button:active {
+    transform: scale(0.98);
+  }
+  button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .name {
+    min-height: 40px;
+    font-size: 16px;
+    line-height: 1.25;
+  }
+  /* Looks like the address field in Minecraft */
+  .example {
+    display: block;
+    padding: 9px 10px;
+    color: var(--dim);
+    font: 12px/1.4 var(--mono);
+    overflow-wrap: anywhere;
+    background: var(--url);
+    border: 1px solid var(--uline);
+    border-radius: 7px;
+  }
+  .example b {
+    display: block;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .f {
+    gap: 7px;
+    align-items: flex-start;
+  }
+  .good :global(.i) {
+    color: var(--ac);
+  }
+  .bad-side {
+    color: var(--dim);
+  }
+  .bad-side :global(.i) {
+    color: var(--stop);
+  }
+  .by {
+    margin-top: auto;
+    padding-top: 9px;
+    color: var(--dim);
+    font-size: 13px;
+    border-top: 1px solid var(--line);
+  }
+
+  @media (max-width: 560px) {
+    .addresses {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    button {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 10px;
+    }
+    .name,
+    .example {
+      grid-column: 1 / -1;
+      min-height: 0;
+    }
+    .example b {
+      display: inline;
+    }
+    .by {
+      display: none;
+    }
+  }
+</style>

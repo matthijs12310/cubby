@@ -11,7 +11,7 @@
   class="btn sq"
   title={text}
   aria-label={label}
-  onclick={(event) => oldPage.copy(text, event.currentTarget)}
+  onclick={(event) => oldPage.copy(text, event.currentTarget, "Address")}
 >
   <span class="ro"><span><Icon name="copy" /></span><span><Icon name="check" /></span></span>
 </button>

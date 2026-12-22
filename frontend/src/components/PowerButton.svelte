@@ -1,5 +1,6 @@
 <!-- Start, Stop, or the cube that draws itself while it starts. While it stops, the lines go away again. -->
 <script>
+  import FadingText from "./FadingText.svelte";
   import Icon from "./Icon.svelte";
 
   let {
@@ -9,6 +10,8 @@
     power,
     /** What it is doing now, for when you hover over it. */
     label = "",
+    /** Also show the label next to the cube. */
+    showLabel = false,
     /** 0 to 1 */
     progress = 0,
     onstart,
@@ -51,5 +54,6 @@
     {#key power}
       <cube-draw key="{id}:{power === 'stopping'}" to={power === "stopping" ? 1 - done : done}></cube-draw>
     {/key}
+    {#if showLabel}<FadingText text={label} />{/if}
   </button>
 {/if}

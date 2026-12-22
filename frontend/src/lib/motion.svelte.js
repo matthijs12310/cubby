@@ -4,7 +4,7 @@ import { cubicIn, linear } from "svelte/easing";
 /** `still`: nothing moves now. */
 export const motion = { still: false };
 
-const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
+export const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const time = (ms) => (motion.still || lessMotion.matches ? 0 : ms);
 
 /** The same curve as --ease in web/style.css, cubic-bezier(.2, .8, .2, 1): fast first, then slow. */
@@ -20,6 +20,9 @@ function ease(x) {
   return curve((low + high) / 2, 0.8, 1);
 }
 
+/** For what goes away: slow first, then fast. */
+const easeAway = (t) => 1 - cubicIn(1 - t);
+
 /** Other words fade in. */
 export const fadeIn = () => ({ duration: time(350), easing: linear, css: (t) => `opacity:${t}` });
 
@@ -29,6 +32,73 @@ export const growIn = () => ({
   easing: ease,
   css: (t) => `opacity:${t};transform:scale(${0.85 + 0.15 * t})`,
 });
+
+/** A message or a field comes in or goes away: the space for it opens or closes. */
+export function openDown(node) {
+  const style = getComputedStyle(node);
+  const gap = parseFloat(getComputedStyle(node.parentElement).rowGap) || 0;
+  const [height, top, bottom] = [
+    node.offsetHeight,
+    parseFloat(style.paddingTop),
+    parseFloat(style.paddingBottom),
+  ];
+  return {
+    duration: time(300),
+    easing: ease,
+    css: (t) =>
+      `height:${height * t}px;min-height:0;padding-top:${top * t}px;padding-bottom:${bottom * t}px;` +
+      `margin-bottom:${-gap * (1 - t)}px;opacity:${t};overflow:hidden`,
+  };
+}
+
+/** The next step comes in from the right (1), the one before from the left (-1). */
+export const slideFrom = (node, side) => ({
+  duration: time(300),
+  easing: ease,
+  css: (t, u) => `opacity:${t};transform:translateX(${50 * side * u}px)`,
+});
+
+/** The same message again: it shakes. */
+export const shake = () => ({
+  duration: time(220),
+  easing: linear,
+  css: (t) => `transform:translateX(${5 * Math.sin(t * Math.PI * 2)}px)`,
+});
+
+/** The New window goes away. It comes in with CSS. */
+export const fadeAway = () => ({ duration: time(180), easing: easeAway, css: (t) => `opacity:${t}` });
+export const shrinkAway = () => ({
+  duration: time(180),
+  easing: easeAway,
+  css: (t) => `transform:scale(${0.93 + 0.07 * t})`,
+});
+/** When something in `watch()` changes, the element goes from its old size to the new one.
+    `side` is "height" or "width". */
+export function smoothSize(getElement, side, watch) {
+  const measure = side === "height" ? "offsetHeight" : "offsetWidth";
+  let before;
+  let running;
+  $effect.pre(() => {
+    watch();
+    before = getElement()?.[measure];
+  });
+  $effect(() => {
+    watch();
+    const element = getElement();
+    running?.cancel();
+    const now = element?.[measure];
+    if (!before || !now || Math.abs(before - now) < 2 || !time(1)) return;
+    element.style.overflow = "hidden";
+    const animation = element.animate([{ [side]: `${before}px` }, { [side]: `${now}px` }], {
+      duration: 300,
+      easing: "cubic-bezier(.2, .8, .2, 1)",
+    });
+    running = animation;
+    animation.onfinish = animation.oncancel = () => {
+      if (running === animation) element.style.overflow = "";
+    };
+  });
+}
 
 /** Opens or closes sideways, together with the space next to it. */
 export function openSideways(node) {
@@ -67,7 +137,7 @@ export function placesIn(getList) {
       const { x, y } = places.get(node) ?? placeOf(node);
       return {
         duration: time(220),
-        easing: (t) => 1 - cubicIn(1 - t),
+        easing: easeAway,
         css: (t) => `left:${x}px;top:${y}px;opacity:${t};transform:scale(${0.85 + 0.15 * t})`,
       };
     },

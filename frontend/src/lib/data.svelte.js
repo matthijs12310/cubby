@@ -7,6 +7,8 @@ export const data = $state({
   servers: [],
   /** Kind of server -> the version that "Latest" is now. */
   latest: {},
+  /** What a CPU and memory cost, for costPerHour() in minecraft.js. */
+  pricing: null,
   /** The Windows VPS, as GET /api/win/status gives it. */
   windows: null,
   /** The size that is picked for the next start of Windows. */

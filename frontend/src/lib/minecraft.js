@@ -1,0 +1,96 @@
+/** What there is to choose for a Minecraft server: kinds, sizes and join addresses. */
+
+/** `adds`: what the kind can have more of: "plugins", "mods" or "" for nothing. */
+export const KINDS = [
+  { id: "paper", name: "Paper", icon: "star", about: "Plugins, good for most servers", adds: "plugins" },
+  { id: "purpur", name: "Purpur", icon: "gear", about: "Paper with more settings", adds: "plugins" },
+  {
+    id: "folia",
+    name: "Folia",
+    icon: "users",
+    about: "For very many players, few plugins",
+    experimental: "Experimental. Most plugins do not work on it.",
+    adds: "plugins",
+  },
+  { id: "fabric", name: "Fabric", icon: "plug", about: "Mods", adds: "mods" },
+  { id: "neoforge", name: "NeoForge", icon: "bolt", about: "Mods, also the big ones", adds: "mods" },
+  { id: "vanilla", name: "Vanilla", icon: "cube", about: "Plain Minecraft", adds: "" },
+];
+export const kindOf = (server) => KINDS.find((kind) => kind.id === server?.kind) || KINDS[0];
+
+/** `cpu_min` is always paid while the server is on, and it can use up to `cpu`. */
+export const SIZES = [
+  { id: "small", name: "Small", players: "1-5", ram_mb: 2048, cpu_min: 0.5, cpu: 2 },
+  { id: "normal", name: "Normal", players: "5-10", ram_mb: 3072, cpu_min: 0.5, cpu: 2 },
+  { id: "large", name: "Large", players: "10-25", ram_mb: 6144, cpu_min: 1, cpu: 4 },
+  { id: "huge", name: "Huge", players: "25-40", ram_mb: 12288, cpu_min: 2, cpu: 8 }, // you choose how big
+];
+export const customSize = (memoryGB, cpu) => ({
+  ram_mb: memoryGB * 1024,
+  cpu,
+  cpu_min: Math.max(1, cpu / 4),
+});
+
+/** How many players fit. Measured on Modal with Paper 1.21.11 and test players, a third of them running into new land,
+    at 20 ticks per second: Small 10, Normal 20, Large 45, Huge 45. Real players do more (farms, plugins), so this is
+    about half of that. One thread runs the world, so from 45 on a bigger machine does not help. */
+export const playersThatFit = (size) =>
+  Math.round(Math.min(45, 20 + size.ram_mb / 1024, 20 + size.cpu * 2) / 5) * 5;
+
+/** The cost per hour of a size, {low, high}. `mode` is "flex" or "steady". `pricing` comes from the server. */
+export function costPerHour(size, mode, pricing) {
+  if (!pricing) return null;
+  const rate = pricing[mode] || pricing.flex;
+  const memory = ((size.ram_mb + pricing.overhead_mb) / 1024) * rate.gib;
+  return { low: size.cpu_min * rate.cpu + memory, high: size.cpu * rate.cpu + memory };
+}
+
+/** How friends can join. `example` is an address in two parts, the first one is shown bigger. */
+export const ADDRESSES = [
+  {
+    id: "playit",
+    name: "playit.gg",
+    icon: "star",
+    title: "Fast, needs an account",
+    example: ["edu-shipping", ".tun.ply.gg"],
+    good: ["Same address", "Fastest"],
+    bad: ["Free account"],
+  },
+  {
+    id: "minekube",
+    name: "Minekube",
+    icon: "link",
+    title: "No account",
+    example: ["my-server", ".play.minekube.net"],
+    good: ["Same address", "No account", "Nothing to do", "Bedrock can join"],
+    bad: ["Ad in the player list", "Whitelist needed"],
+  },
+  {
+    id: "modal",
+    name: "Modal",
+    icon: "bolt",
+    title: "Just try it",
+    example: ["r491", ".modal.host:33365"],
+    good: ["Nothing to do"],
+    bad: ["New address each start", "Slower"],
+  },
+];
+export const MINEKUBE_ENDING = ".play.minekube.net";
+
+const hasPaperPlugins = (kind) => kind === "paper" || kind === "purpur";
+
+/** Why this server can not use Minekube, or "". It is a Paper plugin, and it needs Java 17. */
+export function minekubeProblem(kind, version = "latest") {
+  if (!hasPaperPlugins(kind)) return "Only for Paper and Purpur";
+  if (version !== "latest" && isOlder(version, [1, 17])) return "Needs 1.17 or newer";
+  return "";
+}
+
+function isOlder(version, than) {
+  const numbers = version.split(".").map(Number);
+  for (let i = 0; i < numbers.length; i++) {
+    const difference = numbers[i] - (than[i] || 0);
+    if (difference) return difference < 0;
+  }
+  return false;
+}

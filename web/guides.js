@@ -141,7 +141,7 @@
     if (d) more = !d.open || d.classList.contains("closing");
   }, true);
   document.addEventListener("keydown", (e) => { // the new server window and a bubble close first
-    if (e.key === "Escape" && open && $("#newVeil").hidden) set(false);
+    if (e.key === "Escape" && open && !$("#newVeil")) set(false);
   });
 
   // Another page: an open guide stays, so you can do its steps. The list shows the guides of the new page.
