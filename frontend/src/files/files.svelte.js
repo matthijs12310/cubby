@@ -1,11 +1,13 @@
 /** The files on the Volume: load a folder, upload and delete. */
 import { SvelteSet } from "svelte/reactivity";
 import { api, wait } from "../lib/api.js";
+import { keep } from "../lib/remember.js";
 
 const AT_ONCE = 3;
 
 /** Folder -> its files and folders {name, dir, size, mtime}, so a folder that you know opens at once. */
 export const folders = $state({});
+keep("folders", folders);
 /** What is being uploaded: {path, folder, name, size, part, isDone}. `part` goes from 0 to 1. */
 export const uploads = $state([]);
 /** Paths that are being deleted. */

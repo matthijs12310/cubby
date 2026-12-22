@@ -2,6 +2,7 @@
 import { api, wait } from "./api.js";
 import { data, findServer } from "./data.svelte.js";
 import { refresh } from "./refresh.js";
+import { keep } from "./remember.js";
 import { addUnsaved, saveSettings } from "./settings.svelte.js";
 
 /** Servers that are being deleted stay in sight until they are really gone: id -> {server, index, isHidden} */
@@ -130,6 +131,7 @@ export function forget(id) {
 
 /** What you saw of the console of each server: id -> {text, next, start}. See server/Console.svelte. */
 export const logs = {};
+keep("logs", logs);
 
 // ---- playit.gg
 

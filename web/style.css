@@ -1018,6 +1018,14 @@ button.tile:active {
 .still *::after {
   transition: none !important;
 }
+/* Just after a refresh (holdStill in lib/motion.svelte.js) */
+.refreshed *,
+.refreshed *::before,
+.refreshed *::after {
+  transition: none !important;
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+}
 
 /* ---- A page of the dashboard */
 

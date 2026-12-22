@@ -2,6 +2,7 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { api, wait } from "../../lib/api.js";
 import { data } from "../../lib/data.svelte.js";
+import { keep } from "../../lib/remember.js";
 
 /** {plugins, backups}: the Backups tab uses the same answer. */
 export async function loadServerFiles(id) {
@@ -92,6 +93,7 @@ export async function checkUpdates(serverId) {
 
 /** What was found the last time. It stays while you look at another tab. */
 export const finder = $state({ serverId: "", text: "", results: [], problem: "", isBusy: false, round: 0 });
+keep("finder", finder);
 
 export async function findPlugins(serverId) {
   if (finder.serverId !== serverId) Object.assign(finder, { serverId, text: "", results: [], problem: "" });

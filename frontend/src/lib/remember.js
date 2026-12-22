@@ -1,11 +1,14 @@
 /** After a refresh the page is there at once, as you left it. You can look around, but start or change something only
     after the real state is in (data.areServersReal). It is kept in this browser tab, for ten minutes. */
 import { data } from "./data.svelte.js";
-import { logs } from "./servers.svelte.js";
 
 const MAX_AGE_MS = 10 * 60 * 1000;
 const version = () => document.querySelector("#app").dataset.version;
 const scroller = () => document.querySelector(".main");
+
+const things = {};
+/** Keeps `thing` too, an object of a part of the page. */
+export const keep = (name, thing) => (things[name] = thing);
 
 /** Gives a function that puts the page back at the place where you were, or null when there is nothing to show. */
 export function recall() {
@@ -18,7 +21,7 @@ export function recall() {
   delete sessionStorage.cubbySeen;
   if (!kept?.data?.windows || kept.version !== version() || Date.now() - kept.time > MAX_AGE_MS) return null;
   Object.assign(data, kept.data);
-  Object.assign(logs, kept.logs);
+  for (const name in kept.things) Object.assign(things[name] ?? {}, kept.things[name]);
   return () => {
     if (kept.address === location.hash) scroller().scrollTop = kept.scrollTop;
   };
@@ -42,7 +45,7 @@ export function rememberWhenClosed(canKeep) {
         version: version(),
         address: location.hash,
         scrollTop: scroller().scrollTop,
-        logs,
+        things,
         data: {
           loaded: true,
           servers: data.servers.filter((server) => !server.deleting),

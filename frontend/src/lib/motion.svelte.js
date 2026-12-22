@@ -7,6 +7,23 @@ export const motion = { still: false, isSwitching: false };
 export const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const time = (ms) => (motion.still || lessMotion.matches ? 0 : ms);
 
+/** After a refresh nothing moves, also not what comes from Modal a moment later. */
+export function holdStill() {
+  motion.still = true;
+  document.documentElement.classList.add("refreshed");
+  setTimeout(moveAgain, 4000); // Modal does not answer
+}
+
+export function moveAgain() {
+  if (!document.documentElement.classList.contains("refreshed")) return;
+  void document.body.offsetWidth; // the browser must see the last changes first, or they still move
+  motion.still = false;
+  // Without this, what CSS moves would start now.
+  for (const animation of document.getAnimations())
+    if (animation.effect.getComputedTiming().endTime !== Infinity) animation.finish();
+  document.documentElement.classList.remove("refreshed");
+}
+
 /** cubic-bezier(x1, y1, x2, y2) of CSS, for Svelte. */
 function curveOf(x1, y1, x2, y2) {
   const curve = (t, a, b) => 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t ** 2 * b + t ** 3;
