@@ -3,113 +3,188 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#181818">
+<meta name="theme-color" content="#161716">
 <meta name="color-scheme" content="dark">
 <meta name="robots" content="noindex, nofollow">
-<title>Minecraft server</title>
-<style>
-  :root{--bg:#181818;--card:#232323;--line:#2f2f2f;--line-2:#3a3a3a;--text:#d1d1d1;--hi:#ededed;--sub:#a3a3a3;--accent:#7FEE64;--ink:#0b1a07;--err:#ff8a8a;--wait:#f5c451}
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  [hidden]{display:none!important}
-  body{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--text);font:15px/1.5 "Inter Variable","Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;display:grid;place-items:center;padding:20px;-webkit-font-smoothing:antialiased}
-  main{width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:24px}
-  h1{margin:0;font-size:22px;line-height:1.25;font-weight:600;color:var(--hi);letter-spacing:-.02em;overflow-wrap:anywhere}
-  .meta{margin:4px 0 0;color:var(--sub);font-size:13px}
-  .status{display:flex;align-items:center;gap:10px;margin:22px 0 0;color:var(--hi);font-weight:600}
-  .dot{width:10px;height:10px;border-radius:50%;background:#747474;flex:none}
-  [data-state="on"] .dot{background:var(--accent)}
-  [data-state="wait"] .dot{background:var(--wait);animation:p 1.2s ease-in-out infinite}
-  [data-state="bad"] .dot{background:var(--err)}
-  @keyframes p{50%{opacity:.3}}
-  .hint{margin:4px 0 0;color:var(--sub);font-size:14px}
-  button{height:44px;border:0;border-radius:6px;padding:0 18px;background:var(--accent);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
-  button:hover:not(:disabled){background:#95f57d}
-  button:disabled{opacity:.55;cursor:wait}
-  button:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
-  #start{width:100%;margin-top:20px}
-  .addr{margin-top:20px;padding:14px;border:1px solid var(--line-2);border-radius:6px;background:#141414}
-  .addr span,.who span{display:block;color:var(--sub);font-size:13px}
-  .addr div{display:flex;align-items:center;gap:12px;margin-top:4px}
-  code{flex:1;min-width:0;color:var(--hi);font:15px/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;overflow-wrap:anywhere;user-select:all}
-  .addr button{height:36px;padding:0 14px}
-  .who{margin-top:16px;overflow-wrap:anywhere}
-</style>
+<title>Cubby</title>
+<link rel="icon" href="/static/cubby.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Onest:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/cube.js" defer></script>
 </head>
 <body>
-<main id="box">
-  <h1 id="name">Minecraft server</h1>
-  <p class="meta" id="meta"></p>
-  <div role="status">
-    <p class="status"><i class="dot"></i><span id="status">Loading…</span></p>
-    <p class="hint" id="hint"></p>
+<main class="solo look" id="page"><span class="bgc"><cube-turn size="560"></cube-turn></span>
+  <div class="bx wide" id="box">
+    <div class="f"><span class="ki" id="icon"><cube-load size="34" still></cube-load></span>
+      <div class="g"><h1 id="name"></h1><span class="f dim st" role="status"><i class="dot" id="dot"></i><span id="status"></span></span></div>
+      <span class="dim m" id="version"></span></div>
+    <div class="col" id="body"></div>
   </div>
-  <button type="button" id="start" hidden>Start the server</button>
-  <div class="addr" id="addr" hidden><span>Join address</span><div><code id="address"></code><button type="button" id="copy">Copy</button></div></div>
-  <div class="who" id="who" hidden><span id="count"></span><b id="players"></b></div>
 </main>
 <script>
   const $ = (id) => document.getElementById(id);
-  const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
-  const url = "/api/join/" + location.pathname.split("/")[2];
-  let timer = null, last = null, asked = 0;
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const put = (id, html) => { if ($(id)._html !== html) $(id).innerHTML = $(id)._html = html; };
+  const url = "/api/join/" + (location.pathname.split("/")[2] || "none");
+  const PLAY = '<svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l10.500-6.500z"/></svg>', CLOCK = '<svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18M12 7v5l3 2"/></svg>', MOON = '<svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14A8 8 0 1110 4a7 7 0 0010 10z"/></svg>', COPY = '<svg class="i" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></svg>';
+  let timer = null, last = null, asked = 0, mark = "";
+
+  const note = (icon, text) => `<p class="f dim">${icon}<span>${esc(text)}</span></p>`;
+  // Start and the busy cube are one button: it only changes its color and what is in it.
+  const GO = `<button type="button" class="btn primary go" data-act="start"><span>${PLAY}Start</span><span></span></button><p class="f dim">${CLOCK}<span id="hint"></span></p>`;
+  const go = (kind, hint, to) => {
+    const btn = $("body").querySelector(".go"), was = btn._kind;
+    btn._kind = kind;
+    btn.classList.toggle("wait", !!kind);
+    btn.classList.toggle("off", kind === "Stopping");
+    btn.disabled = !!kind;
+    btn.setAttribute("aria-label", btn.title = kind || "Start");
+    if (kind && kind !== was) btn.lastChild.innerHTML = `<cube-draw size="30" key="join:${kind === "Stopping"}" to="${to}"></cube-draw>`;
+    if (kind) btn.querySelector("cube-draw").setAttribute("to", to);
+    words("hint", hint);
+  };
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const words = (id, t) => { // other words fade in, another number does not
+    const el = $(id), old = el.textContent;
+    if (old === t) return;
+    el.textContent = t;
+    if (old && !calm && old.replace(/\d+/g, "0") !== t.replace(/\d+/g, "0")) el.animate([{ opacity: 0 }, { opacity: 1 }], 300);
+  };
+  // Counts down every second. The server tells the time left again with every answer.
+  let offAt = 0;
+  const offSet = (left) => {
+    const at = left == null ? 0 : Date.now() + left * 1000;
+    if (!at || !offAt || Math.abs(at - offAt) > 2500) offAt = at; // a small difference is only the network
+    offShow();
+  };
+  const offShow = () => {
+    if (!$("off") || !offAt) return;
+    const s = Math.max(0, Math.round((offAt - Date.now()) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60);
+    const latest = last?.players?.length ? " at the latest" : "";
+    $("off").textContent = !s ? "Off any moment" : h ? `Off in ${h} h ${m % 60} min${latest}` : `Off in ${m}:${String(s % 60).padStart(2, "0")}${latest}`;
+  };
+  setInterval(offShow, 1000);
+  const show = (dot, status, html) => {
+    const kind = ["", "busy"].includes(dot) ? "go" : dot; // off and busy are the same part of the page
+    $("dot").className = "dot " + dot;
+    $("icon").className = "ki " + dot;
+    if (!$("name").textContent) $("name").textContent = "Cubby"; // no answer, so no name
+    const first = $("page").classList.contains("look");
+    if (first) { // the big cube goes to its place behind the page, and the page comes up
+      $("page").classList.remove("look");
+      $("box").classList.add("enter", "one");
+      $("page").querySelector("cube-turn").setAttribute("still", "");
+    }
+    words("status", status);
+    const el = $("body");
+    if (el._html === html) return;
+    // The next part fades in, and the page grows or shrinks to it.
+    const from = el.offsetHeight;
+    const spots = new Map([...el.querySelectorAll(".pal")].map((p) => [p.title, p.getBoundingClientRect()]));
+    el._move?.cancel();
+    const old = calm || el._kind === kind ? [] : [...el.children].filter((c) => !c.classList.contains("ghost"));
+    put("body", html);
+    if (old.length) { // what was there fades away under the new part
+      const ghost = document.createElement("div");
+      ghost.className = "col ghost";
+      ghost.inert = true;
+      ghost.append(...old);
+      for (const x of ghost.querySelectorAll("[id]")) x.removeAttribute("id");
+      el.append(ghost);
+      ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" }).onfinish = () => ghost.remove();
+    }
+    fit();
+    if (!calm) for (const p of el.querySelectorAll(".pal")) { // the others make room, a new one pops in
+      const o = spots.get(p.title), b = p.getBoundingClientRect();
+      if (o?.width && b.width) p.animate([{ transform: `translate(${o.left - b.left}px,${o.top - b.top}px)` }, { transform: "none" }], { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" });
+      else if (spots.size || el._kind === kind) p.animate([{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "none" }], { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" });
+    }
+    if (calm || first) return void (el._kind = kind);
+    if (el._kind !== kind) [...el.children].forEach((c, i) => c.matches(".ghost") || c.animate([{ opacity: 0, transform: old.length && !i ? "none" : "translateY(12px)" }, { opacity: 1, transform: "none" }], { duration: 350, easing: "ease-out" }));
+    el._kind = kind;
+    el.style.overflow = "hidden";
+    el._move = el.animate([{ height: `${from}px` }, { height: `${el.offsetHeight}px` }], { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" });
+    el._move.onfinish = () => (el.style.overflow = "");
+  };
+
+  // Who is online, in two lines at most: names, or only the squares when that is too much, and then "+12".
+  function fit() {
+    const el = $("body").querySelector(".crowd");
+    if (!el) return;
+    const pals = [...el.querySelectorAll(".pal")], more = el.querySelector(".more");
+    const full = () => el.scrollHeight > 66;
+    pals.forEach((p) => (p.hidden = false));
+    more.hidden = true;
+    el.classList.remove("small");
+    if (full()) el.classList.add("small");
+    for (let n = pals.length - 1; n > 0 && full(); n--) {
+      pals[n].hidden = true;
+      more.hidden = false;
+      more.textContent = `+${pals.length - n}`;
+      more.title = pals.slice(n).map((p) => p.title).join(", ");
+    }
+  }
+  addEventListener("resize", fit);
+  document.fonts?.ready.then(fit);
 
   function render(s) {
     last = s;
     const waiting = s.status === "wait" || (s.status === "off" && Date.now() - asked < 8000);
     const state = waiting ? "wait" : s.status;
-    $("box").dataset.state = state;
     document.title = s.name;
-    put("name", s.name);
-    put("meta", "Minecraft Java " + (s.version === "latest" ? "(newest version)" : s.version));
-    put("status", { off: "The server is off", wait: s.step || "Starting", on: "The server is on", bad: "The server has a problem" }[state]);
-    put("hint", {
-      off: "Anyone with this link can start it. It takes about a minute.",
-      wait: s.stopping ? "You can start it again in a moment." : "This takes about a minute. The address shows up here.",
-      on: s.idle_min ? `It turns off by itself after ${s.idle_min} minutes without players.` : "",
-      bad: "Ask the owner of the server to look at it.",
-    }[state]);
-    $("start").hidden = state !== "off";
-    $("start").disabled = false;
-    $("addr").hidden = !(state === "on" && s.address);
-    put("address", s.address || "");
-    $("who").hidden = state !== "on";
-    put("count", s.players.length ? `Online (${s.players.length}${s.max_players ? " of " + s.max_players : ""})` : "Nobody is online yet");
-    put("players", s.players.join(", "));
-  }
+    if (state !== "wait") window.cubeForget?.("join");
+    words("name", s.name);
+    words("version", s.version === "latest" ? "" : s.version);
 
-  function fail(text, hint) {
-    $("box").dataset.state = "bad";
-    put("status", text);
-    put("hint", hint);
-    $("start").hidden = $("addr").hidden = $("who").hidden = true;
+    if (state === "off") {
+      show("", "Off", GO);
+      go("", "About a minute");
+    } else if (state === "wait") {
+      const label = s.stopping ? "Stopping" : "Starting";
+      const done = Math.max(0.03, Math.min(1, s.progress || 0)); // as far as the server really is
+      show("busy", s.step || label, GO);
+      go(label, s.stopping ? "You can start it again in a moment" : "About a minute", s.stopping ? 1 - done : done);
+    } else if (state === "on") {
+      const pals = s.players.map((n) => `<span class="pal" title="${esc(n)}"><span class="av a${(n.charCodeAt(0) * 3 + n.charCodeAt(1)) % 4 || 0}">${esc(n[0].toUpperCase())}</span><span>${esc(n)}</span></span>`).join("");
+      show("on", "Running", (s.address ? `<div class="f adr"><code class="m g" id="address">${esc(s.address)}</code><button type="button" class="btn primary" data-act="copy">${COPY}<span class="ro"><span>Copy</span><span>Copied</span></span></button></div>` : "")
+        + (pals ? `<div class="crowd">${pals}<span class="more" hidden></span></div>` : "") + (s.off_in != null ? `<p class="f dim">${MOON}<span id="off"></span></p>` : ""));
+      offSet(s.off_in);
+    } else show("bad", "Problem", note("", "Ask the owner of the server to look at it"));
+    return state;
   }
 
   async function call(method) {
     clearTimeout(timer);
     let again = 5000;
     try {
-      const r = await fetch(url, { method });
-      if (r.status === 404) return fail("This link does not work", "Ask the owner of the server for a new one.");
+      // While it runs, the answer comes when someone joins or leaves.
+      const r = await fetch(url + (method === "GET" && mark ? `?since=${mark}` : ""), { method });
+      if (r.status === 404) return show("bad", "This link does not work", note("", "Ask the owner for a new one"));
       const j = await r.json();
-      if (!j.ok) { asked = 0; fail("The server could not start", "Try again in a minute, or ask the owner."); }
-      else render(j);
-      again = $("box").dataset.state === "wait" ? 2500 : 15000;
+      if (!j.ok) { asked = 0; show("bad", "Could not start", note("", "Trying again. If it stays like this, ask the owner")); }
+      else {
+        mark = j.v || "";
+        again = render(j) === "wait" ? 2500 : mark ? 200 : 8000;
+      }
     } catch (e) {
       asked = 0;
-      fail("No connection", "Trying again…");
+      mark = "";
+      show("bad", "No connection", "");
     }
     if (!document.hidden) timer = setTimeout(() => call("GET"), again);
   }
 
-  $("start").addEventListener("click", () => {
-    asked = Date.now();
-    if (last) render({ ...last, status: "wait", step: "Starting" });
-    call("POST");
-  });
-  $("copy").addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText($("address").textContent); put("copy", "Copied"); }
-    catch (e) { getSelection().selectAllChildren($("address")); put("copy", "Selected"); }
-    setTimeout(() => put("copy", "Copy"), 1500);
+  $("body").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-act]");
+    if (!btn) return;
+    if (btn.dataset.act === "start") {
+      asked = Date.now();
+      if (last) render({ ...last, status: "wait", step: "Starting", progress: 0, stopping: false });
+      return call("POST");
+    }
+    try { await navigator.clipboard.writeText($("address").textContent); btn.classList.add("done"); }
+    catch (e) { getSelection().selectAllChildren($("address")); }
+    setTimeout(() => btn.classList.remove("done"), 1400);
   });
   document.addEventListener("visibilitychange", () => (document.hidden ? clearTimeout(timer) : call("GET")));
   call("GET");

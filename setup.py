@@ -1,310 +1,280 @@
-#!/usr/bin/env python3
-"""One-command setup for Cubby (deploys to your own Modal account and prints your dashboard URL)."""
+"""Cubby setup: `python setup.py` opens a page that logs in to Modal and deploys Cubby there. Run it again to update.
 
-import argparse
-import getpass
+It runs on your own computer, or in your own GitHub Codespace (the button in the README), and only listens there.
+The Modal login goes from Modal to that computer. Nobody else sees it.
+"""
+
 import hashlib
+import importlib.util
+import json
 import os
 import re
 import secrets
-import shutil
 import subprocess
 import sys
 import threading
 import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-LOG_DIR = ROOT / "logs"
-VALID_REGIONS = ("eu", "us", "ap", "any")
+PORT = int(os.environ.get("CUBBY_SETUP_PORT") or 8765)
+APP = os.environ.get("MODAL_APP_NAME") or "modal-cloud-gaming"
+SECRET = os.environ.get("MODAL_SECRET_NAME") or "cloud-gaming-auth"
+REGIONS = ("eu", "us", "ap", "any", "us-west")
+CODESPACE = os.environ.get("CODESPACES") == "true"
+FILES = {"style.css": "text/css", "cube.js": "text/javascript", "cubby.svg": "image/svg+xml", "setup.html": "text/html"}
+
+# Runs `modal ...` without opening a browser itself: the page shows the link.
+NO_BROWSER = """
+import runpy, sys, webbrowser
+def no(*a, **k): raise webbrowser.Error("the setup page shows the link")
+webbrowser.get = no
+sys.argv = ["modal"] + sys.argv[1:]
+runpy.run_module("modal", run_name="__main__")
+"""
+
+# Who is logged in, and is Cubby there already? The name of its function tells the region.
+LOOK = """
+import json, sys, modal
+from modal.exception import NotFoundError
+app, secret = sys.argv[1:]
+out = {"installed": False, "region": "", "url": ""}
+try:
+    modal.Secret.from_name(secret).hydrate()
+    out["installed"] = True
+except NotFoundError:
+    pass
+for web, region in {"eu-west": "eu", "us-east": "us", "us-west": "us-west", "ap-south": "ap"}.items():
+    try:
+        f = modal.Function.from_name(app, f"cubby-{web}")
+        f.hydrate()
+        out.update(region=region, url=f.get_web_url() or "")
+        break
+    except NotFoundError:
+        pass
+print(json.dumps(out))
+"""
+
+lock = threading.Lock()
+state: dict = {"step": "look"}  # look, login, form, busy, done, error
+login_proc: subprocess.Popen | None = None
 
 
-# ── Terminal styling ─────────────────────────────────────────────────────────
+def set_state(**new) -> None:
+    with lock:
+        state.clear()
+        state.update(new)
 
 
-def _enable_ansi() -> bool:
-    if os.environ.get("NO_COLOR") or not sys.stdout.isatty():
-        return False
-    if os.name == "nt":
+def plain(text: str) -> str:
+    return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text)
+
+
+def auth_values(passphrase: str) -> list[str]:
+    """What the dashboard needs to check the passphrase. The passphrase itself is not saved."""
+    salt = os.urandom(16)
+    digest = hashlib.scrypt(passphrase.encode(), salt=salt, n=16384, r=8, p=1, dklen=32)
+    return [f"DASH_PASS_SALT={salt.hex()}", f"DASH_PASS_HASH={digest.hex()}", f"SESSION_SECRET={secrets.token_hex(32)}"]
+
+
+def popen(args: list[str], env: dict | None = None) -> subprocess.Popen:
+    """Starts Python with these arguments. Everything it says comes back as plain lines."""
+    return subprocess.Popen(
+        [sys.executable, "-u", *args], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+        env={**(env or os.environ), "COLUMNS": "500", "NO_COLOR": "1", "TERM": "dumb", "PYTHONIOENCODING": "utf-8"},
+    )
+
+
+def run(args: list[str]) -> tuple[int, str]:
+    p = popen(args)
+    out = p.communicate()[0]
+    return p.returncode, plain(out)
+
+
+def look() -> None:
+    """Goes to the form when a Modal account is logged in, else to the login."""
+    set_state(step="look")
+    rc, out = run(["-m", "modal", "token", "info"])
+    who = re.search(r"Workspace:\s*(\S+)", out)
+    if rc or not who:
+        return login()
+    rc, out = run(["-c", LOOK, APP, SECRET])
+    try:
+        found = json.loads(out.strip().splitlines()[-1]) if rc == 0 else {}
+    except (ValueError, IndexError):
+        found = {}
+    if not found:
+        return set_state(step="error", text="Could not read your Modal account", log=tail(out), back="look")
+    set_state(step="form", workspace=who[1], **found)
+
+
+def login() -> None:
+    """Modal's own login: a link and a code. It waits until the user is done there."""
+    global login_proc
+    stop_login()
+    set_state(step="look")
+    # In a Codespace the login is only needed now, so it ends by itself.
+    p = login_proc = popen(["-c", NO_BROWSER, "token", "new", *(["--expires-in", "12h"] if CODESPACE else [])])
+    url, lines = "", []
+    for line in p.stdout:
+        line = plain(line).strip()
+        lines.append(line)
+        if m := re.search(r"https://modal\.com/token-flow/\S+", line):
+            url = m[0]
+            if login_proc is p:
+                set_state(step="login", url=url, code="")
+        elif url and (m := re.search(r"Enter this code:\s*(\S+)", line)) and login_proc is p:
+            set_state(step="login", url=url, code=m[1])
+    if login_proc is not p:
+        return  # another login was started
+    login_proc = None
+    if p.wait() == 0:
+        return look()
+    set_state(step="error", text="The login did not work", log=tail("\n".join(lines)), back="login")
+
+
+def stop_login() -> None:
+    global login_proc
+    p, login_proc = login_proc, None
+    if p and p.poll() is None:
+        p.kill()
+
+
+def use_token(token_id: str, token_secret: str) -> None:
+    stop_login()
+    set_state(step="look")
+    rc, out = run(["-m", "modal", "token", "set", "--token-id", token_id, "--token-secret", token_secret])
+    if rc:
+        return set_state(step="error", text="Modal did not accept this token", log="", back="login")
+    look()
+
+
+def tail(text: str, lines: int = 12) -> str:
+    return "\n".join([x.rstrip() for x in text.splitlines() if x.strip()][-lines:])
+
+
+def deploy(passphrase: str, region: str) -> None:
+    started = time.time()
+    set_state(step="busy", text="Saving your passphrase" if passphrase else "Uploading", started=started)
+    if passphrase:
+        values = auth_values(passphrase)
+        rc, out = run(["-m", "modal", "secret", "create", "--force", SECRET, *values])
+        if rc:
+            for v in values:
+                out = out.replace(v.split("=", 1)[1], "***")
+            return set_state(step="error", text="Could not save the passphrase", log=tail(out), back="look")
+    set_state(step="busy", text="Uploading", started=started)
+    p = popen(["-m", "modal", "deploy", str(ROOT / "dash_app.py")], {**os.environ, "MODAL_REGION": region})
+    lines = []
+    for line in p.stdout:
+        lines.append(plain(line).rstrip())
+        if re.search(r"Building image|=> Step|Running build", line):
+            set_state(step="busy", text="Building", started=started)
+        elif re.search(r"Created (web )?function|Created .* => ", line):
+            set_state(step="busy", text="Almost done", started=started)
+    out = "\n".join(lines)
+    url = re.search(r"https://[a-zA-Z0-9._-]+\.modal\.run", out)
+    if p.wait() or not url:
+        (ROOT / "logs").mkdir(exist_ok=True)
+        (ROOT / "logs" / "deploy.log").write_text(out, encoding="utf-8")
+        return set_state(step="error", text="The deploy did not work", log=tail(out), back="look")
+    print(f"  Dashboard: {url[0]}\n")
+    set_state(step="done", url=url[0], codespace=CODESPACE)
+
+
+class Page(BaseHTTPRequestHandler):
+    def log_message(self, *a) -> None:
+        pass
+
+    def _send(self, code: int, body: bytes, kind: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, data: dict, code: int = 200) -> None:
+        self._send(code, json.dumps(data).encode(), "application/json")
+
+    def _ours(self) -> bool:
+        """Only this page may talk to us, not another website that is open in the same browser."""
+        host = self.headers.get("Host", "")
+        ok = re.fullmatch(r"(localhost|127\.0\.0\.1)(:\d+)?", host) or (CODESPACE and host.endswith(".app.github.dev"))
+        return bool(ok)
+
+    def do_GET(self) -> None:
+        if not self._ours():
+            return self._json({"ok": False}, 403)
+        if self.path == "/api/state":
+            with lock:
+                return self._json({**state, "now": time.time()})
+        name = "setup.html" if self.path.split("?")[0] == "/" else self.path.split("?")[0].removeprefix("/static/")
+        if name not in FILES:
+            return self._json({"ok": False}, 404)
+        self._send(200, (ROOT / "web" / name).read_bytes(), FILES[name])
+
+    def do_POST(self) -> None:
+        # A page of another site cannot send this header without our permission.
+        if not self._ours() or self.headers.get("X-Cubby") != "1":
+            return self._json({"ok": False}, 403)
         try:
-            import ctypes
-
-            k32 = ctypes.windll.kernel32
-            handle = k32.GetStdHandle(-11)
-            mode = ctypes.c_uint32()
-            if not k32.GetConsoleMode(handle, ctypes.byref(mode)):
-                return False
-            k32.SetConsoleMode(handle, mode.value | 0x0004)  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
-        except Exception:
-            return False
-    return True
-
-
-ANSI = _enable_ansi()
-UNI = "utf" in (getattr(sys.stdout, "encoding", "") or "").lower()
-
-
-def _style(code: str):
-    return (lambda s: f"\x1b[{code}m{s}\x1b[0m") if ANSI else (lambda s: str(s))
-
-
-green = _style("38;5;78")
-red = _style("38;5;203")
-dim = _style("2")
-bold = _style("1")
-
-TICK = "✓" if UNI else "+"
-CROSS = "✗" if UNI else "x"
-LOGO = "◆" if UNI else "*"
-ARROW = "›" if UNI else ">"
-FRAMES = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏") if UNI else ("|", "/", "-", "\\")
-LABEL_W = 22
-FIELD_W = 11
-
-
-def _strip_ansi(text: str) -> str:
-    return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text or "")
-
-
-def _settle(label: str, value: str, up: int = 0) -> None:
-    """Replace the last `up` prompt lines with one tidy summary line."""
-    if not ANSI:
-        return
-    if up:
-        sys.stdout.write(f"\x1b[{up}A\r\x1b[J")
-    print(f"  {green(TICK)} {dim(f'{label:<{FIELD_W}}')}{value}")
-
-
-def _write_log(name: str, text: str) -> Path | None:
-    try:
-        LOG_DIR.mkdir(parents=True, exist_ok=True)
-        path = LOG_DIR / f"{name}.log"
-        path.write_text(text, encoding="utf-8", errors="replace")
-        return path
-    except OSError:
-        return None
-
-
-def step(
-    label: str,
-    cmds: list[list[str]],
-    *,
-    log_name: str,
-    cwd: str | None = None,
-    env: dict | None = None,
-    redact: tuple[str, ...] = (),
-    fatal: bool = True,
-) -> str | None:
-    """Run commands quietly behind one spinner line.
-
-    On error: print the last lines + log path and exit (or return None if not fatal).
-    """
-    t0 = time.monotonic()
-    done = threading.Event()
-    spinner = None
-
-    def _spin() -> None:
-        i = 0
-        while not done.wait(0.08):
-            el = time.monotonic() - t0
-            sys.stdout.write(f"\r\x1b[2K  {green(FRAMES[i % len(FRAMES)])} {label:<{LABEL_W}}{dim(f'{el:.0f}s')}")
-            sys.stdout.flush()
-            i += 1
-
-    if ANSI:
-        sys.stdout.write("\x1b[?25l")
-        spinner = threading.Thread(target=_spin, daemon=True)
-        spinner.start()
-
-    parts: list[str] = []
-    rc = 0
-    try:
-        for cmd in cmds:
-            res = subprocess.run(
-                cmd,
-                cwd=cwd,
-                env=env,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-            )
-            parts.append(res.stdout or "")
-            if res.returncode != 0:
-                rc = res.returncode
-                break
-    finally:
-        done.set()
-        if spinner is not None:
-            spinner.join()
-            sys.stdout.write("\r\x1b[2K\x1b[?25h")
-            sys.stdout.flush()
-
-    output = "".join(parts)
-    for value in redact:
-        if value:
-            output = output.replace(value, "***")
-    elapsed = time.monotonic() - t0
-
-    if rc == 0:
-        print(f"  {green(TICK)} {label:<{LABEL_W}}{dim(f'{elapsed:.1f}s')}")
-        return output
-    if not fatal:
-        return None
-
-    log_path = _write_log(log_name, output)
-    print(f"  {red(CROSS)} {label}\n")
-    tail = [ln.rstrip() for ln in _strip_ansi(output).splitlines() if ln.strip()][-12:]
-    for ln in tail:
-        print(f"    {ln}")
-    if log_path:
-        print(f"\n    {dim('Full log:')} {log_path}")
-    print()
-    raise SystemExit(rc or 1)
-
-
-def fail(msg: str) -> None:
-    raise SystemExit(f"\n  {red(CROSS)} {msg}\n")
-
-
-# ── Modal helpers ────────────────────────────────────────────────────────────
-
-
-def find_modal() -> list[str]:
-    found = shutil.which("modal")
-    if found:
-        return [found]
-    for candidate in (Path.home() / ".local" / "bin" / "modal", Path.home() / ".local" / "bin" / "modal.exe"):
-        if candidate.is_file():
-            return [str(candidate)]
-    probe = subprocess.run([sys.executable, "-m", "modal", "--version"], capture_output=True, text=True)
-    if probe.returncode == 0:
-        return [sys.executable, "-m", "modal"]
-    fail("Modal not found. Install it with: uv sync (or: pip install modal)")
-    return []
-
-
-def ensure_modal_auth(modal_cmd: list[str]) -> None:
-    if step("Checking Modal login", [[*modal_cmd, "app", "list", "--json"]], log_name="login", fatal=False) is not None:
-        return
-    print(f"  {dim('Not signed in. Starting modal setup...')}\n")
-    if subprocess.run([*modal_cmd, "setup"]).returncode != 0:
-        fail("Modal sign-in failed. Try: uv run modal setup")
-    print()
-
-
-# ── Prompts ──────────────────────────────────────────────────────────────────
-
-
-def ask(label: str, default: str, cli_value: str | None = None, hint: str | None = None) -> str:
-    if cli_value:
-        _settle(label, cli_value)
-        return cli_value
-    shown = hint or default
-    val = input(f"  {dim('?')} {label} {dim(f'({shown})')} {dim(ARROW)} ").strip() or default
-    _settle(label, val, up=1)
-    return val
-
-
-def ask_passphrase() -> tuple[str, str]:
-    up = 0
-    while True:
-        pw1 = getpass.getpass("  ? Passphrase > ")
-        up += 1
-        if len(pw1) < 8:
-            print(f"    {red('Use 8 or more characters.')}")
-            up += 1
-            continue
-        pw2 = getpass.getpass("  ? Confirm > ")
-        up += 1
-        if pw1 != pw2:
-            print(f"    {red('No match. Try again.')}")
-            up += 1
-            continue
-        salt = os.urandom(16)
-        digest = hashlib.scrypt(pw1.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=32)
-        _settle("Passphrase", "•" * 8 if UNI else "********", up=up)
-        return salt.hex(), digest.hex()
-
-
-# ── Main ─────────────────────────────────────────────────────────────────────
+            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 10000)) or b"{}")
+        except ValueError:
+            body = {}
+        with lock:
+            step, installed = state["step"], state.get("installed")
+        job = None
+        if self.path == "/api/login" and step in ("login", "form", "error"):
+            job = (login,)
+        elif self.path == "/api/look" and step in ("form", "error", "done"):
+            job = (look,)
+        elif self.path == "/api/token" and step in ("login", "error"):
+            tid, secret = str(body.get("id") or "").strip(), str(body.get("secret") or "").strip()
+            if not re.fullmatch(r"ak-[\w-]{4,80}", tid) or not re.fullmatch(r"as-[\w-]{4,80}", secret):
+                return self._json({"ok": False, "error": "That is not a Modal token"}, 400)
+            job = (use_token, tid, secret)
+        elif self.path == "/api/deploy" and step == "form":
+            pw, region = str(body.get("passphrase") or ""), str(body.get("region") or "")
+            if region not in REGIONS:
+                return self._json({"ok": False, "error": "Pick a region"}, 400)
+            if len(pw) < 8 and (pw or not installed):
+                return self._json({"ok": False, "error": "Use 8 or more characters"}, 400)
+            job = (deploy, pw, region)
+        if not job:
+            return self._json({"ok": False, "error": "Wait a moment"}, 409)
+        set_state(step="look")  # so a second press does nothing
+        threading.Thread(target=job[0], args=job[1:], daemon=True).start()
+        self._json({"ok": True})
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Configure and deploy Cubby to your own Modal account.")
-    ap.add_argument("--app", default=None, help="Dashboard app name (default: modal-cloud-gaming)")
-    ap.add_argument("--region", default=None, help="Broad region (eu, us, ap, any; default: eu)")
-    ap.add_argument("--volume", default=None, help="Modal Volume for the servers (default: cloud-gaming-servers)")
-    ap.add_argument("--secret", default=None, help="Dashboard auth secret name (default: cloud-gaming-auth)")
-    ap.add_argument("--dict", dest="dict_name", default=None, help="Modal Dict name (default: cloud-gaming-state)")
-    ap.add_argument("--no-deploy", action="store_true", help="Create the secret only; do not deploy")
-    args = ap.parse_args()
-
-    if not os.environ.get("MCG_BOOTSTRAPPED"):  # install.sh / install.ps1 already printed the header
-        print(f"\n  {green(LOGO)} {bold('Cubby')}\n")
-
-    modal_cmd = find_modal()
-    ensure_modal_auth(modal_cmd)
-    print()
-
-    app_name = ask("App name", "modal-cloud-gaming", args.app or os.environ.get("MODAL_APP_NAME"))
-    region = ask("Region", "eu", args.region or os.environ.get("MODAL_REGION"), hint="eu · us · ap · any")
-    volume_name = args.volume or os.environ.get("MODAL_SERVERS_VOLUME") or "cloud-gaming-servers"
-    secret_name = args.secret or os.environ.get("MODAL_SECRET_NAME") or "cloud-gaming-auth"
-    dict_name = args.dict_name or os.environ.get("MODAL_DICT_NAME") or "cloud-gaming-state"
-
-    salt_hex, hash_hex = ask_passphrase()
-    session_secret = secrets.token_hex(32)
-    print()
-
-    if region.lower() not in VALID_REGIONS:
-        print(f"  {dim(f'Note: {region} is a narrow region and may cost more.')}\n")
-
-    auth_args = [
-        *modal_cmd, "secret", "create", "--force", secret_name,
-        f"DASH_PASS_SALT={salt_hex}",
-        f"DASH_PASS_HASH={hash_hex}",
-        f"SESSION_SECRET={session_secret}",
-    ]
-    step("Saving password", [auth_args], log_name="secrets", redact=(salt_hex, hash_hex, session_secret))
-
-    if args.no_deploy:
-        print(f"\n  {dim('Deploy skipped.')}\n")
-        return
-
-    env = {
-        **os.environ,
-        "MODAL_APP_NAME": app_name,
-        "MODAL_REGION": region,
-        "MODAL_SERVERS_VOLUME": volume_name,
-        "MODAL_SECRET_NAME": secret_name,
-        "MODAL_DICT_NAME": dict_name,
-    }
-    output = step(
-        "Deploying dashboard",
-        [[*modal_cmd, "deploy", str(ROOT / "dash_app.py")]],
-        log_name="deploy",
-        cwd=str(ROOT),
-        env=env,
-    ) or ""
-
-    m = re.search(r"(https://[a-zA-Z0-9._-]+\.modal\.run)", _strip_ansi(output))
-    if m:
-        url = m.group(1)
+    print("\n  Cubby setup\n")
+    if not importlib.util.find_spec("modal"):
+        raise SystemExit("  This Python has no Modal yet. Install it with: pip install modal\n  Guide: https://modal.com/docs/guide/getting-started\n")
+    ThreadingHTTPServer.allow_reuse_address = os.name != "nt"  # Windows would share the port with another program
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", PORT), Page)
+    except OSError:  # in use: any free port
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=look, daemon=True).start()
+    if CODESPACE:
+        print("  The page opens by itself. If not: open the Ports tab and press the link of Cubby setup.\n")
     else:
-        log_path = _write_log("deploy", output)
-        url = dim(f"see {log_path}")
-    print(f"\n  {bold('Dashboard')}  {green(url)}")
-    print()
+        url = f"http://localhost:{server.server_port}"
+        print(f"  {url}\n  Ctrl+C to stop\n")
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop_login()
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except KeyboardInterrupt:
-        if ANSI:
-            sys.stdout.write("\x1b[?25h")
-        print(f"\n\n  {dim('Cancelled.')}\n")
-        raise SystemExit(130)
+    main()

@@ -20,6 +20,7 @@ import secrets
 import ssl
 import tempfile
 import time
+from urllib.parse import quote
 from pathlib import Path
 
 import modal
@@ -46,7 +47,7 @@ PROP_KINDS = {
     "pvp": "bool", "online-mode": "bool", "white-list": "bool", "hardcore": "bool",
     "allow-flight": "bool", "spawn-protection": "int", "level-seed": "str",
 }
-DEFAULT_PROPS = {"motd": "A Modal Minecraft server", "difficulty": "normal", "gamemode": "survival",
+DEFAULT_PROPS = {"motd": "A Cubby server", "difficulty": "normal", "gamemode": "survival",
                  "max-players": 10, "view-distance": 10, "pvp": True, "online-mode": True, "white-list": False}
 
 
@@ -123,6 +124,8 @@ def _clean_cfg(body: dict, old: dict | None = None) -> dict:
         props = dict(DEFAULT_PROPS if not old else cfg.get("props") or {})
         props.update(_clean_props(body.get("props")))
         cfg["props"] = props
+    if isinstance(body.get("allow"), list):  # put on the whitelist at the first start
+        cfg["allow"] = list(dict.fromkeys(n for n in body["allow"] if isinstance(n, str) and NAME_RE.fullmatch(n)))[:50]
     if "draft" in body:  # still in the "New server" steps; keeps what the page needs to go on
         cfg["draft"] = "playit" if body["draft"] == "playit" else "yes"
         if not body["draft"]:
@@ -257,8 +260,12 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             if r.status_code == 200:
                 s = r.json()
                 if s.get("status") == "stopped":  # the container is still closing: Start would do nothing yet
-                    s.update(status="stopping", step="Almost done")
+                    s.update(status="stopping", step="Almost done", progress=0.95)
                 s["join"] = _join_address(run, cfg)
+                if "minekube" in s:  # the name that is really loaded; servers started before this existed don't tell
+                    on = s["minekube"] and s["minekube"] == cfg.get("minekube_name")
+                    s["join"]["minekube"] = f"{s['minekube']}.play.minekube.net" if on else None
+                s["stale"] = _stale(run, cfg, s)
                 if s.get("address_problem"):
                     s["join"]["minekube"] = None
                 s["started_at"] = run.get("started_at")
@@ -269,10 +276,27 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         if await _run_alive(run):
             # Started, but the supervisor API isn't answering yet.
             step = "Booting container" if run.get("api_host") else "Waiting for a machine"
-            return {**base, "status": "preparing", "step": step, "join": _join_address(run, cfg),
+            return {**base, "status": "preparing", "step": step, "progress": 0.15 if run.get("api_host") else 0.05, "join": _join_address(run, cfg),
                     "started_at": run.get("started_at")}
         await _forget_run(sid)
         return {**base, "moved": None}
+
+    def _stale(run: dict, cfg: dict, s: dict) -> str:
+        """Were settings changed that the running server does not use yet? "minecraft": restarting only Minecraft is
+        enough. "all": it needs another machine (size, longest run), so a stop and a start."""
+        old = _with_defaults(run.get("cfg") or {})
+
+        def game(c: dict) -> dict:  # the whitelist changes at once, and the seed is only for a new world
+            p = {**DEFAULT_PROPS, **(c.get("props") or {})}
+            return {k: v for k, v in p.items() if k not in ("white-list", "level-seed") and v not in (False, "", None)}
+
+        if any(old.get(k) != cfg.get(k) for k in ("ram_mb", "cpu", "cpu_min", "mode", "max_hours")):
+            return "all"
+        small = (any(old.get(k) != cfg.get(k) for k in ("version", "idle_min")) or game(old) != game(cfg)
+                 or bool(old.get("gate_token")) != bool(cfg.get("gate_token"))
+                 or (cfg.get("address") == "minekube" and not s["join"]["minekube"]))
+        # Servers started before restarting existed can only stop and start.
+        return ("minecraft" if "minekube" in s else "all") if small else ""
 
     def _join_address(run: dict, cfg: dict) -> dict:
         out = {"modal": None, "playit": None, "minekube": None}
@@ -285,6 +309,27 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             out["minekube"] = f"{cfg['minekube_name']}.play.minekube.net"
         return out
 
+    async def _real_version(st: dict, cfg: dict) -> str:
+        now = st.get("version") or cfg["version"]
+        return (await _latest() or now) if now == "latest" else now
+
+    async def _latest() -> str:
+        """The version that "Latest" is now. Never makes the page wait: a new look happens in the background."""
+        known = plugins.latest_known()
+        if not known["fresh"] and not latest_tasks:
+            async def look():
+                try:
+                    async with plugins.client() as c:
+                        await state_dict.put.aio("mc_latest", await plugins.latest_paper(c))
+                except Exception:
+                    pass  # PaperMC is not answering: the next page load tries again
+            task = asyncio.create_task(look())
+            latest_tasks.add(task)
+            task.add_done_callback(latest_tasks.discard)
+        return known["version"] or str(await _dget("mc_latest", "") or "")
+
+    latest_tasks: set = set()
+
     @fastapi_app.get("/api/mc/servers")
     async def mc_list(req: Request):
         if not is_authed(req):
@@ -295,7 +340,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         for (sid, cfg), st in zip(servers.items(), states):
             items.append({"id": sid, **_public_cfg(cfg, region), "state": st})
         items.sort(key=lambda x: x.get("created_at") or 0)
-        return {"ok": True, "servers": items, "region": region,
+        return {"ok": True, "servers": items, "region": region, "latest": await _latest(),
                 "pricing": {**pricing.mc_rates(region), "overhead_mb": MC_OVERHEAD_MB}}
 
     @fastapi_app.get("/api/mc/versions")
@@ -387,7 +432,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             except Exception as e:
                 print(f"[mc] playit tunnel not deleted: {e!r}", flush=True)
 
-    async def _playit_live(sid: str, secret: str) -> str:
+    async def _playit_live(sid: str, secret: str, address: str = "") -> str:
         """Gives a running server the new key (or none), so it does not need a restart.
         Returns "live", "next" (old server code: from the next start) or "" (not running)."""
         run = await _running(sid)
@@ -397,7 +442,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         if (started.get("playit_secret") or "") == secret and (started.get("address") == "playit") == bool(secret):
             return "live"
         try:
-            r = await _sup(run, "POST", "/api/playit", {"secret": secret})
+            r = await _sup(run, "POST", "/api/playit", {"secret": secret, "address": address})
         except Exception:
             return "next"
         if r.status_code != 200:
@@ -460,8 +505,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                         await mc_restore_fn.spawn.aio(sid, "", "playit")
                     if time.time() - since < playit.HELLO_S + 20:
                         await _playit_save(sid, playit_problem="")
-                        return {"step": "pending", "problem": "playit.gg meets this server for the first time. "
-                                                              "This takes about a minute."}
+                        return {"step": "pending", "problem": ""}
                     await state_dict.pop.aio(hello, None)
                 text = playit.CREATE_ERRORS.get(e.code) or f"The tunnel could not be made ({e.code})."
                 cfg = await _playit_save(sid, playit_problem=text) or cfg
@@ -470,11 +514,30 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         if t["address"]:
             if t["address"] != cfg.get("playit_address") or cfg.get("playit_problem"):
                 await _playit_save(sid, playit_address=t["address"], playit_problem="")
-            live = await _playit_live(sid, key)
+            live = await _playit_live(sid, key, t["address"])
             return {"step": "ready", "address": t["address"], "problem": t["problem"], "live": live}
         if t["id"]:
-            return {"step": "pending", "problem": t["pending"]}
+            return {"step": "pending", "problem": ""}
         return {"step": "problem", "problem": cfg.get("playit_problem") or "No tunnel yet."}
+
+    claim_tasks: set = set()  # keeps a reference, or Python can drop a running task
+
+    async def _claim_alive(sid: str, code: str) -> None:
+        """playit.gg shows "waiting for agent" until someone asks about the claim, again and again. The page does
+        that too, but a phone stops a page in the background, exactly while the user is on playit.gg."""
+        end = time.time() + 300
+        while time.time() < end:
+            await asyncio.sleep(2)
+            claim = await _dget(f"mc_claim:{sid}")
+            if not claim or claim.get("code") != code:
+                return
+            try:
+                if (await playit.claim_step(code)) in ("UserAccepted", "UserRejected"):
+                    return  # the next check of the page takes the key
+            except playit.PlayitError:
+                return
+            except Exception:
+                pass  # network: ask again
 
     async def _playit_route(sid: str, req: Request, action: str):
         if not is_authed(req):
@@ -484,7 +547,11 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             return err("Server not found", 404)
         try:
             if action == "connect" and not cfg.get("playit_secret"):
-                await state_dict.put.aio(f"mc_claim:{sid}", {"code": playit.new_code(), "at": time.time()})
+                code = playit.new_code()
+                await state_dict.put.aio(f"mc_claim:{sid}", {"code": code, "at": time.time()})
+                task = asyncio.create_task(_claim_alive(sid, code))
+                claim_tasks.add(task)
+                task.add_done_callback(claim_tasks.discard)
             if action == "cancel":
                 await state_dict.pop.aio(f"mc_claim:{sid}", None)
             if action == "disconnect":
@@ -520,19 +587,36 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                     return sid, cfg
         return None, None
 
+    def _off_in(st: dict) -> int | None:
+        """Seconds until the server stops by itself: nobody plays, or the max run time ends."""
+        now = st.get("now") or time.time()
+        idle = float(st.get("idle_min") or 0) * 60
+        ends = [st["deadline"]] if st.get("deadline") else []
+        if idle and not st.get("players") and st.get("last_player_at"):
+            ends.append(st["last_player_at"] + idle)
+        return max(0, round(min(ends) - now)) if ends else None
+
     async def _wake_view(sid: str, cfg: dict) -> dict:
         st = await _mc_state(sid, cfg)
         join = st.get("join") or {}
         status = {"stopped": "off", "running": "on", "error": "bad"}.get(st["status"], "wait")
-        return {"ok": True, "name": cfg["name"], "version": st.get("version") or cfg["version"], "status": status,
-                "step": st.get("step") or "", "stopping": st["status"] == "stopping", "idle_min": cfg["idle_min"],
+        return {"ok": True, "name": cfg["name"], "version": await _real_version(st, cfg), "status": status,
+                "step": st.get("step") or "", "stopping": st["status"] == "stopping", "progress": st.get("progress"),
+                "idle_min": cfg["idle_min"], "off_in": _off_in(st) if status == "on" else None,
                 "address": (join.get(cfg["address"]) or join.get("modal"))
                 if status == "on" else None,
-                "players": st.get("players") or [], "max_players": st.get("max_players")}
+                "players": st.get("players") or [], "max_players": st.get("max_players"),
+                "v": st.get("mark") if status == "on" else None}
 
     @fastapi_app.get("/api/join/{token}")
-    async def wake_state(token: str):
+    async def wake_state(token: str, since: str = ""):
+        """With `since` (the "v" of the last answer) it answers when someone joins or leaves, or after 20 s."""
         sid, cfg = await _by_token("wake_token", token)
+        if sid and re.fullmatch(r"[0-9a-f]{16}", since) and (run := await _run_info(sid)):
+            try:
+                await _sup(run, "GET", f"/api/players?since={since}", timeout=26)
+            except Exception:
+                pass  # it is stopping: the view below tells it
         return await _wake_view(sid, cfg) if sid else err("not found", 404)
 
     @fastapi_app.post("/api/join/{token}")
@@ -695,11 +779,60 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             await state_dict.put.aio(f"mc_run:{sid}", run)
         return {"ok": True}
 
+    restarts: dict = {}  # server id -> the task that starts it again; Stop cancels it
+
+    @fastapi_app.post("/api/mc/servers/{sid}/restart")
+    async def mc_restart(sid: str, req: Request):
+        """Only Minecraft starts again, with the settings of now. Minekube is a plugin, so it needs this."""
+        if not is_authed(req):
+            return unauthorized()
+        cfg = (await _servers()).get(sid)
+        run = await _run_info(sid)
+        if not cfg or not run:
+            return err("The server is not running.", 409)
+        env = mc_host.build_env(sid, {**run, "cfg": cfg})
+        if (await _mc_state(sid, cfg)).get("stale") == "all":
+            try:
+                await _sup(run, "POST", "/api/stop")
+            except Exception as e:
+                return err(f"Server is not answering: {str(e)[:120]}", 502)
+
+            async def again():
+                for _ in range(100):
+                    await asyncio.sleep(1.5)
+                    if not await _running(sid):
+                        await _start_server(sid)
+                        return
+            old = restarts.pop(sid, None)
+            if old:
+                old.cancel()
+            restarts[sid] = asyncio.create_task(again())
+            return {"ok": True}
+        try:
+            r = await _sup(run, "POST", "/api/restart", {
+                "version": env["MC_VERSION"], "idle_min": env["MC_IDLE_MIN"],
+                "props": json.loads(env["MC_PROPS"]), "address": env["MC_ADDRESS"],
+                "name": env.get("CONNECT_ENDPOINT", ""), "secret": env.get("PLAYIT_SECRET", "")})
+        except Exception as e:
+            return err(f"Server is not answering: {str(e)[:120]}", 502)
+        if r.status_code == 200:
+            async with mc_lock:  # a server that Modal moves starts with these settings too
+                raw = await _dget(f"mc_run:{sid}")
+                if isinstance(raw, dict) and raw.get("token") == run.get("token"):
+                    keep = {k: cfg.get(k) for k in ("props", "address", "minekube_name", "playit_secret", "playit_address",
+                                                    "version", "idle_min", "gate_token")}
+                    raw["cfg"] = {**(raw.get("cfg") or {}), **keep}
+                    await state_dict.put.aio(f"mc_run:{sid}", raw)
+        return JSONResponse(r.json(), status_code=r.status_code)
+
     @fastapi_app.post("/api/mc/servers/{sid}/stop")
     async def mc_stop(sid: str, req: Request):
         if not is_authed(req):
             return unauthorized()
         body = await _body(req)
+        task = restarts.pop(sid, None)
+        if task:
+            task.cancel()
         run = await _run_info(sid)
         if not run:
             return {"ok": True}
@@ -722,21 +855,22 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                 return {"ok": True}
             return err(f"Server is not answering ({str(e)[:80]}). Use Force stop.", 502)
 
-    async def _sup_route(sid: str, req: Request, method: str, path: str, body: dict | None = None):
+    async def _sup_route(sid: str, req: Request, method: str, path: str, body: dict | None = None, timeout: float = 6.0):
         if not is_authed(req):
             return unauthorized()
         run = await _run_info(sid)
         if not run:
             return err("Server is not running", 409)
         try:
-            r = await _sup(run, method, path, body)
+            r = await _sup(run, method, path, body, timeout)
             return JSONResponse(r.json(), status_code=r.status_code)
         except Exception as e:
             return err(f"Server is not answering: {str(e)[:120]}", 502)
 
     @fastapi_app.get("/api/mc/servers/{sid}/log")
-    async def mc_log(sid: str, req: Request, since: int = 0):
-        return await _sup_route(sid, req, "GET", f"/api/log?since={int(since)}")
+    async def mc_log(sid: str, req: Request, since: int = 0, wait: int = 0):
+        """With `wait` it answers when there is a new line, or after 20 s."""
+        return await _sup_route(sid, req, "GET", f"/api/log?since={int(since)}{'&wait=1' if wait else ''}", timeout=26 if wait else 6)
 
     @fastapi_app.post("/api/mc/servers/{sid}/cmd")
     async def mc_cmd(sid: str, req: Request):
@@ -751,12 +885,42 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         # Stopped: zip the world in a short function on the Volume.
         if sid not in await _servers():
             return err("Server not found", 404)
-        await mc_restore_fn.spawn.aio(sid, "", "backup")
+        call = await mc_restore_fn.spawn.aio(sid, "", "backup")
+        await state_dict.put.aio(f"mc_backup:{sid}", {"call_id": call.object_id, "percent": 1})
         return {"ok": True, "note": "Backup started"}
+
+    @fastapi_app.get("/api/mc/servers/{sid}/backup")
+    async def mc_backup_state(sid: str, req: Request):
+        """How far a backup is: {"percent": None} when there is none."""
+        if not is_authed(req):
+            return unauthorized()
+        job = await _dget(f"mc_backup:{sid}")
+        if isinstance(job, dict) and job.get("call_id"):  # made by mc_tool, the server was off
+            try:
+                res = await modal.FunctionCall.from_id(job["call_id"]).get.aio(timeout=0)
+            except TimeoutError:
+                share = await _dget(f"mc_backup_at:{sid}")
+                same = isinstance(share, dict) and share.get("call_id") == job["call_id"]
+                return {"ok": True, "percent": share["percent"] if same else 1}
+            except Exception as e:
+                res = {"ok": False, "error": str(e)[:200] or "The backup failed."}
+            await state_dict.pop.aio(f"mc_backup:{sid}", None)
+            await state_dict.pop.aio(f"mc_backup_at:{sid}", None)
+            return {"ok": True, "percent": None, "error": None if (res or {}).get("ok") else (res or {}).get("error")}
+        run = await _run_info(sid)
+        if run:
+            try:
+                s = (await _sup(run, "GET", "/api/state", timeout=4.0)).json()
+                n = s.get("backup")
+                return {"ok": True, "percent": n if isinstance(n, int) else 1 if n else None, "error": s.get("backup_error")}
+            except Exception:
+                pass
+        return {"ok": True, "percent": None}
 
     # ---- players
     @fastapi_app.get("/api/mc/servers/{sid}/players")
-    async def mc_players(sid: str, req: Request):
+    async def mc_players(sid: str, req: Request, since: str = ""):
+        """With `since` (the "v" of the last answer) it answers when something changed, or after 20 s."""
         if not is_authed(req):
             return unauthorized()
         cfg = (await _servers()).get(sid)
@@ -765,7 +929,11 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         run = await _run_info(sid)
         if run:
             try:
-                r = await _sup(run, "GET", "/api/players")
+                r = None
+                if since:
+                    r = await _sup(run, "GET", f"/api/players?since={quote(since)}", timeout=26)
+                if r is None or r.status_code == 404:  # servers started before this existed don't know "since"
+                    r = await _sup(run, "GET", "/api/players")
                 if r.status_code == 404:
                     return err("Restart the server once to manage players here.", 409)
                 return {**r.json(), "live": True}
@@ -1084,7 +1252,8 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
                     pass
             await state_dict.put.aio("win", win.default_state())
             return {"ok": True}
-        await state_dict.put.aio("win_cmd", {"action": "stop", "discard": bool(body.get("discard")), "at": time.time()})
+        await state_dict.put.aio("win_cmd", {"action": "stop", "discard": bool(body.get("discard")), "at": time.time(),
+                                               "call_id": st.get("call_id")})
         return {"ok": True}
 
     @fastapi_app.post("/api/win/reset")

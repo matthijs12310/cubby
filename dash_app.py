@@ -16,7 +16,7 @@ from pathlib import Path
 import modal
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.13.0"  # shown under the name in the dashboard; keep pyproject.toml the same
+VERSION = "0.14.0"  # shown under the name in the dashboard; keep pyproject.toml the same
 
 
 def _setting(name: str, default: str) -> str:
@@ -73,6 +73,9 @@ dash_image = (
     )
     .pip_install("fastapi", "uvicorn[standard]", "httpx")
     .env(DEPLOY_ENV)
+    # Pictures of animals for an easter egg, from Mojang's own Minecraft client. Not in this repo.
+    .add_local_file(str(ROOT / "servers" / "mob_textures.py"), "/opt/mob_textures.py", copy=True)
+    .run_commands("python /opt/mob_textures.py /opt/web")
     .add_local_dir(str(ROOT / "web"), "/opt/web", copy=True)
     .add_local_python_source("servers", copy=True)
 )
@@ -139,10 +142,16 @@ def mc_tool(sid: str, name: str, action: str) -> dict:
         out = bdir / (time.strftime("%Y-%m-%d_%H-%M-%S") + "_manual.zip")
         tmp = out.with_name(out.name + ".part")
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
-            for w in worlds:
-                for f in (srv / w).rglob("*") if (srv / w).exists() else []:
-                    if f.is_file() and f.name != "session.lock":
-                        z.write(f, f.relative_to(srv))
+            files = [f for w in worlds for f in (srv / w).rglob("*") if f.is_file() and f.name != "session.lock"]
+            total = sum(f.stat().st_size for f in files) or 1
+            done, told = 0, 0.0
+            for f in files:
+                z.write(f, f.relative_to(srv))
+                done += f.stat().st_size
+                if time.time() - told > 1:  # for the progress bar on the page
+                    told = time.time()
+                    state_dict[f"mc_backup_at:{sid}"] = {"call_id": modal.current_function_call_id(),
+                                                         "percent": max(1, min(95, int(95 * done / total)))}
         tmp.replace(out)
         servers_volume.commit()
         return {"ok": True, "name": out.name}
@@ -182,12 +191,25 @@ def mc_tool(sid: str, name: str, action: str) -> dict:
     region=SERVERS_REGION,
     routing_region=ROUTING_REGION,
 )
+@modal.concurrent(max_inputs=100)  # one container answers all requests of the page at once, or each one starts its own
 @modal.asgi_app(label="cubby" if APP_NAME == "modal-cloud-gaming" else f"{APP_NAME}-cubby")
 def cubby():
     from fastapi import FastAPI, Request
     from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 
     web_dir = Path("/opt/web")
+    # A page asks for its files with "?v=<hash>". The browser keeps them until a deploy changes them.
+    versions = {f.name: hashlib.sha256(f.read_bytes()).hexdigest()[:12] for f in web_dir.iterdir() if f.is_file()}
+
+    def _page(name: str, headers: dict | None = None):
+        html = (web_dir / name).read_text(encoding="utf-8").replace("{{VERSION}}", VERSION)
+        html = re.sub(r'"/static/([\w.-]+)"', lambda m: f'"/static/{m[1]}?v={versions.get(m[1], "0")}"', html)
+        return HTMLResponse(html, headers=headers)
+
+    def _asset(name: str, media: str, req: Request):
+        keep = req.query_params.get("v") == versions.get(name, "")
+        return FileResponse(web_dir / name, media_type=media,
+                            headers={"Cache-Control": "private, max-age=31536000, immutable"} if keep else None)
     dash_salt_hex = os.environ.get("DASH_PASS_SALT", "").strip()
     dash_hash_hex = os.environ.get("DASH_PASS_HASH", "").strip()
     session_secret = os.environ.get("SESSION_SECRET", "").strip().encode("utf-8")
@@ -206,7 +228,7 @@ def cubby():
         if req.url.path.startswith("/api/"):
             resp.headers["Cache-Control"] = "no-store"
         else:
-            # Revalidate pages and assets so a redeploy never mixes old CSS/JS with new HTML.
+            # Pages always come new. They name the version of every file, so old and new never mix.
             resp.headers.setdefault("Cache-Control", "no-cache")
         return resp
 
@@ -286,7 +308,7 @@ def cubby():
     async def win_view_page(req: Request):
         if not _is_authed(req):
             return RedirectResponse("/login", status_code=302)
-        return FileResponse(web_dir / "win-view.html")
+        return _page("win-view.html")
 
     @fastapi_app.get("/novnc/{path:path}")
     async def novnc_file(path: str, req: Request):
@@ -300,10 +322,11 @@ def cubby():
         return FileResponse(f, media_type=media)
 
     # --- Public routes ---
-    @fastapi_app.get("/join/{token}")
-    async def join_page(token: str):
-        """Friends page of a Minecraft server. The page itself holds nothing private."""
-        return FileResponse(web_dir / "wake.html", headers={"X-Robots-Tag": "noindex, nofollow"})
+    @fastapi_app.get("/join")
+    @fastapi_app.get("/join/{token:path}")
+    async def join_page(token: str = ""):
+        """Friends page of a Minecraft server. The page itself holds nothing private, and tells it when a link is wrong."""
+        return _page("wake.html", {"X-Robots-Tag": "noindex, nofollow"})
 
     @fastapi_app.get("/healthz")
     async def healthz():
@@ -313,7 +336,7 @@ def cubby():
     async def login_page(req: Request):
         if _is_authed(req):
             return RedirectResponse("/", status_code=302)
-        return FileResponse(web_dir / "login.html")
+        return _page("login.html")
 
     @fastapi_app.post("/api/login")
     async def api_login(req: Request):
@@ -350,21 +373,27 @@ def cubby():
     @fastapi_app.get("/static/{name}")
     async def static_file(name: str, req: Request):
         public_assets = {
-            "modal.css": "text/css; charset=utf-8",
-            "modal.webmanifest": "application/manifest+json",
-            "modal-icon-192.png": "image/png",
-            "modal-icon-512.png": "image/png",
+            "style.css": "text/css; charset=utf-8",
+            "app.webmanifest": "application/manifest+json",
+            "cubby.svg": "image/svg+xml",
+            "cube.js": "text/javascript; charset=utf-8",
+            "icon-192.png": "image/png",
+            "icon-512.png": "image/png",
         }
         protected_assets = {
-            "modal.js": "text/javascript; charset=utf-8",
+            "app.js": "text/javascript; charset=utf-8",
             "servers.js": "text/javascript; charset=utf-8",
+            "eggs.js": "text/javascript; charset=utf-8",
+            **{f"mob-{m}.png": "image/png" for m in ("pig", "cow", "chicken", "sheep", "wool")},
         }
         if name in public_assets:
-            return FileResponse(web_dir / name, media_type=public_assets[name])
+            return _asset(name, public_assets[name], req)
         if name in protected_assets:
             if not _is_authed(req):
                 return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
-            return FileResponse(web_dir / name, media_type=protected_assets[name])
+            if not (web_dir / name).is_file():  # the animals are left out when their download failed
+                return JSONResponse({"ok": False, "error": "not found"}, status_code=404)
+            return _asset(name, protected_assets[name], req)
         return JSONResponse({"ok": False, "error": "not found"}, status_code=404)
 
     # --- Protected UI routes ---
@@ -374,6 +403,6 @@ def cubby():
     async def modal_page(req: Request):
         if not _is_authed(req):
             return RedirectResponse("/login", status_code=302)
-        return HTMLResponse((web_dir / "modal.html").read_text(encoding="utf-8").replace("{{VERSION}}", VERSION))
+        return _page("index.html")
 
     return fastapi_app

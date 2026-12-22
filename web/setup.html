@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#181818">
+<meta name="color-scheme" content="dark">
+<title>Cubby setup</title>
+<link rel="icon" href="/static/cubby.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Onest:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/cube.js" defer></script>
+<style>
+  .solo .bx{width:min(400px,100%);gap:18px}
+  #body{display:flex;flex-direction:column;gap:14px;position:relative}
+  #body .btn,#body .in{height:52px;font-size:16px;width:100%}
+  #body .btn.txt{height:auto;width:auto;align-self:flex-start;background:none;border:0;padding:0;color:var(--dim);font-size:14px;font-weight:400}#body .btn.txt:hover{color:inherit}
+  .code{display:flex;align-items:center;justify-content:space-between;background:var(--in);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .code b{font:500 24px var(--mono);letter-spacing:.12em;user-select:all}
+  .who2{display:flex;align-items:center;gap:9px}.who2 .g{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .regs{position:relative;display:grid;grid-template-columns:repeat(4,1fr);background:var(--in);border:1px solid var(--line);border-radius:11px;padding:4px}
+  .regs button{position:relative;text-align:center;height:42px;border-radius:8px;color:var(--dim);transition:color .2s}.regs button[aria-pressed=true]{color:var(--ac)}
+  .regs u{position:absolute;left:4px;top:4px;bottom:4px;width:calc(25% - 2px);border-radius:8px;background:var(--soft);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+  .pw{position:relative}.pw .in{padding-right:52px}#body .pw button{position:absolute;right:6px;top:6px;width:40px;height:40px;display:grid;place-items:center;color:var(--dim)}
+  .out{margin:0;max-height:220px;overflow:auto;background:var(--in);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:12.5px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--dim)}
+  .busyline{display:flex;justify-content:space-between}.busyline span:last-child{font-variant-numeric:tabular-nums}
+  @media (prefers-reduced-motion:reduce){.regs u{transition:none}}
+</style>
+</head>
+<body>
+<main class="solo"><span class="bgc"><svg class="i" width="560" height="560" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8.5 4.8v9.4L12 21.5l-8.5-4.8V7.300zM3.500 7.300L12 12l8.500-4.700M12 12v9.500"/></svg></span>
+  <div class="bx enter one">
+    <span class="logo" id="logo"><cube-turn size="52"></cube-turn></span>
+    <h1>Cubby</h1>
+    <div id="body" role="status"></div>
+  </div>
+</main>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const EASE = { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" };
+  const EYE = '<svg class="i" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9a3 3 0 100 6 3 3 0 000-6"/></svg>';
+  const REGIONS = [["eu", "Europe"], ["us", "US"], ["ap", "Asia"], ["any", "Any"]];
+  const near = () => {
+    const z = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    return /^America/.test(z) ? "us" : /^(Asia|Australia|Pacific|Indian)/.test(z) ? "ap" : "eu";
+  };
+  let key = "", offset = 0, started = 0, region = near(), pasting = false, timer;
+
+  // The next part fades in, and the page grows or shrinks to it.
+  function part(name, html) {
+    if (key === name) return false;
+    key = name;
+    const el = $("#body"), from = el.offsetHeight;
+    el.innerHTML = html;
+    if (calm) return true;
+    el.style.overflow = "hidden";
+    el.animate([{ height: `${from}px` }, { height: `${el.offsetHeight}px` }], EASE).onfinish = () => (el.style.overflow = "");
+    [...el.children].forEach((c, i) => c.animate([{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], { ...EASE, delay: i * 45, fill: "backwards" }));
+    return true;
+  }
+  // The logo turns while something happens.
+  function turn(on) {
+    const now = $("#logo cube-turn");
+    if (on === !now.hasAttribute("still")) return;
+    if (!on) return now.setAttribute("still", "");
+    const cube = document.createElement("cube-turn");
+    cube.setAttribute("size", "52");
+    now.replaceWith(cube);
+  }
+
+  function render(s) {
+    offset = s.now * 1000 - Date.now();
+    turn(["look", "busy"].includes(s.step));
+    if (s.step === "look") return; // short: what was there stays
+    if (s.step === "login") {
+      if (part(`login:${s.url}:${pasting}`, pasting
+        ? `<form id="token"><div class="col"><input class="in" name="id" placeholder="ak-..." aria-label="Token ID" autocomplete="off" required><input class="in" name="secret" type="password" placeholder="as-..." aria-label="Token secret" autocomplete="off" required><button class="btn primary">Use this token</button><p class="err" role="alert"></p></div></form><button type="button" class="btn txt" data-do="paste">Back</button>`
+        : `<div class="code"><span class="dim">Code</span><b id="code"></b></div><a class="btn primary" href="${esc(s.url)}" target="_blank" rel="noopener">Log in with Modal</a><button type="button" class="btn txt" data-do="paste">Use a token</button>`) && pasting) $("#token input").focus();
+      if ($("#code")) $("#code").textContent = s.code || "";
+    } else if (s.step === "form") {
+      if (s.region && REGIONS.some(([id]) => id === s.region)) region = key.startsWith("form") ? region : s.region;
+      const known = s.region && !REGIONS.some(([id]) => id === s.region); // a narrow region stays as it is
+      if (known) region = s.region;
+      if (part(`form:${s.workspace}`, `<div class="who2"><i class="dot on"></i><span class="g">${esc(s.workspace)}</span><button type="button" class="btn txt" data-do="login">Change</button></div>
+        <form id="go"><div class="col"><div class="pw"><input class="in" type="password" name="pw" placeholder="${s.installed ? "Same passphrase" : "Choose a passphrase"}" aria-label="Passphrase" autocomplete="new-password" ${s.installed ? "" : "required"}><button type="button" data-do="eye" aria-label="Show">${EYE}</button></div>
+        ${known ? "" : `<div class="regs" role="group" aria-label="Region"><u></u>${REGIONS.map(([id, name]) => `<button type="button" data-region="${id}">${name}</button>`).join("")}</div>`}
+        <button class="btn primary">${s.installed ? "Update" : "Deploy"}</button><p class="err" role="alert"></p></div></form>`)) {
+        pick(region);
+        $("#go input").focus();
+      }
+    } else if (s.step === "busy") {
+      started = s.started;
+      part("busy", '<div class="busyline"><span id="what"></span><span class="dim" id="clock"></span></div>');
+      const el = $("#what"), old = el.textContent;
+      if (old !== s.text) {
+        el.textContent = s.text;
+        if (old && !calm) el.animate([{ opacity: 0 }, { opacity: 1 }], 300);
+      }
+      clock();
+    } else if (s.step === "done") {
+      part("done", `<a class="btn primary" href="${esc(s.url)}" target="_blank" rel="noopener">Open Cubby</a><code class="m dim" style="overflow-wrap:anywhere;user-select:all">${esc(s.url)}</code>${s.codespace ? '<a class="btn txt" href="https://github.com/codespaces" target="_blank" rel="noopener">You can delete this Codespace now</a>' : ""}`);
+    } else if (s.step === "error") {
+      part(`error:${s.text}`, `<p class="err">${esc(s.text)}</p>${s.log ? `<pre class="out">${esc(s.log)}</pre>` : ""}<button type="button" class="btn primary" data-do="${esc(s.back)}">Try again</button>`);
+    }
+  }
+  function pick(id) {
+    region = id;
+    const all = [...document.querySelectorAll("[data-region]")];
+    all.forEach((b, i) => {
+      b.setAttribute("aria-pressed", b.dataset.region === id);
+      if (b.dataset.region === id) $(".regs u").style.transform = `translateX(${i * 100}%)`;
+    });
+  }
+  function clock() {
+    if (!$("#clock")) return;
+    const s = Math.max(0, Math.floor((Date.now() + offset) / 1000 - started));
+    $("#clock").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }
+  setInterval(clock, 500);
+
+  async function poll() {
+    clearTimeout(timer);
+    try { render(await (await fetch("/api/state")).json()); }
+    catch { turn(true); }
+    timer = setTimeout(poll, 700);
+  }
+  async function send(what, body = {}) {
+    const j = await (await fetch(`/api/${what}`, { method: "POST", headers: { "X-Cubby": "1", "Content-Type": "application/json" }, body: JSON.stringify(body) })).json().catch(() => ({}));
+    const err = $("#body form .err");
+    if (err) err.textContent = j.ok ? "" : j.error || "No connection";
+    poll();
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-do],[data-region]");
+    if (!b) return;
+    if (b.dataset.region) return pick(b.dataset.region);
+    if (b.dataset.do === "eye") {
+      const i = $("#go input");
+      i.type = i.type === "password" ? "text" : "password";
+      return;
+    }
+    if (b.dataset.do === "paste") { pasting = !pasting; return poll(); }
+    pasting = false;
+    send(b.dataset.do);
+  });
+  document.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    if (e.target.id === "token") { pasting = false; send("token", { id: f.get("id"), secret: f.get("secret") }); }
+    else send("deploy", { passphrase: f.get("pw"), region });
+  });
+  document.addEventListener("visibilitychange", () => document.hidden || poll());
+  poll();
+})();
+</script>
+</body>
+</html>

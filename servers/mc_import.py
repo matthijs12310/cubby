@@ -12,7 +12,6 @@ import time
 import zipfile
 from pathlib import Path
 
-WORLDS = ("world", "world_nether", "world_the_end")
 MAX_UNPACKED = 30 * 1024**3
 VERSION_RE = re.compile(rb"\x08\x00\x04Name\x00.([0-9][0-9A-Za-z.\- ]{1,20})")
 

@@ -3,77 +3,52 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#181818">
+<script>if (Math.min(screen.width, screen.height) < 600) document.querySelector("[name=viewport]").content = "width=device-width, initial-scale=0.9, viewport-fit=cover"; // phones: everything 10% smaller</script>
+<meta name="theme-color" content="#161716">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Cubby">
-<title>Sign in · Cubby</title>
-<link rel="manifest" href="/static/modal.webmanifest">
-<link rel="apple-touch-icon" href="/static/modal-icon-192.png">
-<style>
-  :root{--bg:#181818;--card:#232323;--line:#2f2f2f;--line-2:#3a3a3a;--text:#d1d1d1;--hi:#ededed;--sub:#a3a3a3;--dim:#747474;--accent:#7FEE64;--ink:#0b1a07;--err:#ff8a8a}
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:"Inter Variable","Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
-  body{display:grid;place-items:center;padding:20px}
-  .login-card{width:min(360px,100%);display:flex;flex-direction:column;gap:22px}
-  .brand{display:flex;align-items:center;gap:10px}
-  .brand svg{width:24px;height:24px;color:var(--accent);flex:0 0 auto}
-  .brand h1{margin:0;font-size:16px;font-weight:600;color:var(--hi);letter-spacing:-.01em}
-  .panel{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:20px}
-  .panel h2{margin:0 0 4px;font-size:18px;font-weight:600;color:var(--hi);letter-spacing:-.02em}
-  .panel p.lead{margin:0 0 18px;font-size:13px;color:var(--sub)}
-  form{display:flex;flex-direction:column;gap:12px}
-  label{font-size:12.5px;color:var(--sub)}
-  input[type="password"]{
-    width:100%;height:38px;margin-top:6px;padding:0 12px;border-radius:6px;
-    border:1px solid var(--line-2);background:#141414;color:var(--hi);
-    font:inherit;font-size:14px;outline:none;transition:border-color .15s ease,box-shadow .15s ease;
-  }
-  input[type="password"]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(127,238,100,.15)}
-  button{
-    height:38px;border:0;border-radius:6px;background:var(--accent);color:var(--ink);
-    font:inherit;font-size:14px;font-weight:600;cursor:pointer;
-    transition:background-color .15s ease,transform .1s ease,opacity .15s ease;
-  }
-  button:hover:not(:disabled){background:#95f57d}
-  button:active:not(:disabled){transform:scale(.98)}
-  button:disabled{opacity:.55;cursor:wait}
-  .err{margin:0;min-height:1.2em;font-size:12.5px;color:var(--err)}
-  .foot{margin:0;text-align:center;font-size:12px;color:var(--dim)}
-</style>
+<title>Cubby</title>
+<link rel="icon" href="/static/cubby.svg" type="image/svg+xml">
+<link rel="manifest" href="/static/app.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Onest:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/cube.js" defer></script>
 </head>
 <body>
-  <main class="login-card">
-    <div class="brand">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>
-      <h1>Cubby</h1>
-    </div>
-    <div class="panel">
-      <h2>Sign in</h2>
-      <p class="lead">Enter the passphrase you set during setup.</p>
-      <form id="loginForm">
-        <label for="passInput">Passphrase
-          <input id="passInput" type="password" name="password" autocomplete="current-password" required autofocus>
-        </label>
-        <button id="submitBtn" type="submit">Sign in</button>
-        <p id="errMsg" class="err" role="alert" aria-live="polite"></p>
-      </form>
-    </div>
-    <p class="foot">Runs on your own Modal account</p>
-  </main>
+<main class="solo"><span class="bgc"><svg class="i" width="560" height="560" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8.5 4.8v9.4L12 21.5l-8.5-4.8V7.300zM3.500 7.300L12 12l8.500-4.700M12 12v9.500"/></svg></span>
+  <form class="bx enter one" id="loginForm">
+    <span class="logo"><svg class="i" width="52" height="52" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8.5 4.8v9.4L12 21.5l-8.5-4.8V7.300zM3.500 7.300L12 12l8.500-4.700M12 12v9.500"/></svg></span>
+    <h1>Cubby</h1>
+    <input class="in" id="passInput" type="password" name="password" placeholder="Passphrase" aria-label="Passphrase" autocomplete="current-password" required autofocus>
+    <button class="btn primary" id="submitBtn" type="submit"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v9H5zM8 11V8a4 4 0 018 0v3"/></svg>Open</button>
+    <p id="errMsg" class="err" role="alert"></p>
+  </form>
+</main>
 <script>
 (() => {
+  delete sessionStorage.cubbySeen; // what a refresh of the dashboard shows at once
   const form = document.getElementById("loginForm");
   const pass = document.getElementById("passInput");
   const btn = document.getElementById("submitBtn");
   const err = document.getElementById("errMsg");
+  const logo = form.querySelector(".logo svg");
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     err.textContent = "";
+    const label = btn.innerHTML;
     btn.disabled = true;
+    btn.textContent = "Opening";
+    form.querySelector("cube-turn")?.remove();
+    const turn = document.createElement("cube-turn"); // the logo turns, also on the next page until all is there
+    turn.setAttribute("size", "52");
+    logo.style.display = "none";
+    logo.after(turn);
+    let ok = false;
     try {
       const r = await fetch("/api/login", {
         method: "POST",
@@ -81,16 +56,26 @@
         body: JSON.stringify({ password: pass.value }),
       });
       if (r.ok) {
+        ok = true;
+        document.querySelector(".solo").classList.add("leave"); // all but the logo fades while the next page loads
+        // The dashboard goes on with the logo from here (app.js).
+        const at = (el) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.height]; };
+        sessionStorage.cubbyIn = JSON.stringify({ t: Date.now(), logo: at(turn), deg: turn.deg || 0 });
         location.href = "/" + location.hash;
         return;
       }
-      if (r.status === 429) err.textContent = "Too many attempts. Try again later.";
-      else err.textContent = "Invalid passphrase.";
+      if (r.status === 429) err.textContent = "Too many tries, wait a bit";
+      else err.textContent = "Wrong passphrase";
       pass.select();
     } catch (_) {
-      err.textContent = "Connection failed.";
+      err.textContent = "No connection";
     } finally {
-      btn.disabled = false;
+      if (!ok) {
+        btn.disabled = false;
+        btn.innerHTML = label;
+        turn.setAttribute("still", ""); // it stops as the logo
+        setTimeout(() => { if (turn.isConnected) { turn.remove(); logo.style.display = ""; } }, 1200);
+      }
     }
   });
 })();

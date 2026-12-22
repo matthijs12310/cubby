@@ -11,11 +11,12 @@
 Standard library only.
 """
 
+import hashlib
 import json
 import os
 import re
-import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -35,6 +36,7 @@ VERSION = os.environ.get("MC_VERSION", "latest")
 RAM_MB = int(os.environ.get("MC_RAM_MB", "2048"))
 IDLE_MIN = float(os.environ.get("MC_IDLE_MIN", "10"))
 PROPS = json.loads(os.environ.get("MC_PROPS", "{}") or "{}")
+ALLOW = [n for n in os.environ.get("MC_ALLOW", "").split(",") if n]  # goes on the whitelist at the first start
 PLAYIT_SECRET = os.environ.get("PLAYIT_SECRET", "").strip()
 DEADLINE = float(os.environ.get("MC_DEADLINE", "0") or 0)  # end of "max run time" (epoch), 0 = none
 ADDRESS = os.environ.get("MC_ADDRESS", "modal")
@@ -47,6 +49,7 @@ JAVA_DIRS = {25: "/opt/java/25", 21: "/opt/java/21", 17: "/opt/java/17"}
 WORLD_DIRS = ("world", "world_nether", "world_the_end")
 
 lock = threading.Lock()
+log_news = threading.Condition(lock)  # a new line in the log
 log_lines: list[tuple[int, str]] = []
 log_seq = 0
 state = {
@@ -61,16 +64,25 @@ state = {
     "ready_at": None,
     "last_player_at": time.time(),
     "idle_min": IDLE_MIN,
+    "deadline": DEADLINE,  # the end of the max run time
     "error": None,
-    "backup": None,
+    "progress": 0.2,  # 0-1, how far the start or the stop is
+    "backup": None,  # percent while a backup is made
+    "backup_error": None,
     "stop_at": None,  # when Stop was pressed, and after how many seconds the server is ended by force
     "stop_limit": None,
     "killed": False,
     "address_problem": None,
+    "minekube": "",  # the Minekube name that is loaded now
+    "playit_step": "",  # "start" or "test", while playit is being connected to a running server
+    "cpu_used": None,  # cores
+    "mem_used": None,  # MB that Java really uses (it takes all of its memory at the start)
 }
 proc: subprocess.Popen | None = None
 stop_requested = threading.Event()
 ready = threading.Event()  # Minecraft finished loading
+own_list = threading.Event()  # the next answer to "list" is for Cubby itself
+restarting = threading.Event()  # only Minecraft, with new settings
 interrupted = threading.Event()  # by Modal: every second counts
 
 
@@ -85,6 +97,7 @@ def log(line: str) -> None:
         log_lines.append((log_seq, line))
         if len(log_lines) > 3000:
             del log_lines[:500]
+        log_news.notify_all()
     print(line, flush=True)
 
 
@@ -99,11 +112,15 @@ def http_json(url: str):
         return json.loads(r.read().decode())
 
 
-def download(url: str, dest: Path) -> None:
+def download(url: str, dest: Path, on_part=None) -> None:
     tmp = dest.with_suffix(dest.suffix + ".part")
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
-        shutil.copyfileobj(r, f, 1 << 20)
+        total = int(r.headers.get("Content-Length") or 0)
+        while part := r.read(1 << 20):
+            f.write(part)
+            if on_part and total:
+                on_part(f.tell() / total)
     tmp.replace(dest)
 
 
@@ -225,6 +242,12 @@ def minekube_plugin() -> Path:
     return jar
 
 
+def minekube_args() -> list[str]:
+    args = [f"--add-plugin={minekube_plugin()}"] if ADDRESS == "minekube" else []
+    set_state(minekube=os.environ.get("CONNECT_ENDPOINT", "") if args else "")
+    return args
+
+
 def commit_volume() -> None:
     try:
         subprocess.run(["sync", str(DATA)], timeout=120)
@@ -246,16 +269,57 @@ def send(cmd: str) -> bool:
 
 JOIN_RE = re.compile(r"\]: (\w{2,16}) joined the game")
 LEFT_RE = re.compile(r"\]: (\w{2,16}) left the game")
+# Plugins can change or hide the two lines above. Minecraft always writes these.
+LOGIN_RE = re.compile(r"\]: ([^\s\[]{1,40})\[.*?\] logged in with entity id")
+LOST_RE = re.compile(r"\]: (\S{1,40}) lost connection: ")
 LIST_RE = re.compile(r"There are (\d+) of a max of (\d+) players online:?\s*(.*)$")
+# Lines in Minecraft's log that show how far it is. They only count forward.
+START_LOG = (("Downloading mojang", 0.53, None), ("Applying patches", 0.56, None), ("Starting minecraft server version", 0.62, None),
+             ("Preparing level", 0.72, "Loading the world"), ("Preparing start region", 0.8, None))
+STOP_LOG = (("Stopping server", 0.25), ("Saving players", 0.35), ("Saving worlds", 0.45), ("All dimensions are saved", 0.65))
+SPAWN_RE = re.compile(r"Preparing spawn area: (\d+)%")
+
+
+def log_progress(line: str) -> None:
+    if stop_requested.is_set():
+        found = [(p, None) for text, p in STOP_LOG if text in line]
+    elif ready.is_set():
+        return
+    elif m := SPAWN_RE.search(line):
+        found = [(0.8 + 0.17 * min(100, int(m[1])) / 100, None)]
+    else:
+        found = [(p, step) for text, p, step in START_LOG if text in line]
+    for p, step in found:
+        with lock:
+            state["progress"] = max(state["progress"], p)
+            if step:
+                state["step"] = step
+
+
 DONE_RE = re.compile(r"\]: Done \(([0-9.]+)s\)!")
+
+
+def allow_first() -> None:
+    """Names from the "New server" steps. Only once, so a player you remove later stays removed."""
+    done = SRV / ".mcg_allowed"
+    if ALLOW and not done.exists():
+        for name in ALLOW:
+            send(f"whitelist add {name}")
+        done.touch()
 
 
 def reader() -> None:
     assert proc and proc.stdout
     for raw in iter(proc.stdout.readline, b""):
         line = raw.decode("utf-8", errors="replace")
-        log(line)
+        if own_list.is_set() and LIST_RE.search(line):
+            own_list.clear()  # Cubby asked for this, nobody has to see it
+        else:
+            log(line)
+        log_progress(line)
         if m := DONE_RE.search(line):
+            if not ready.is_set():
+                allow_first()
             ready.set()
             if not stop_requested.is_set():  # a stop during the start stays "stopping"
                 set_state(status="running", step="Running", ready_at=time.time(), last_player_at=time.time())
@@ -263,12 +327,12 @@ def reader() -> None:
             why = "is not allowed" if "invalid" in m[0] else "belongs to someone else"
             set_state(address_problem=f"This Minekube name {why}. Pick another name in the settings, "
                                       "then restart the server. Until then, use the address shown here.")
-        elif m := JOIN_RE.search(line):
+        elif m := LOGIN_RE.search(line) or JOIN_RE.search(line):
             with lock:
                 if m.group(1) not in state["players"]:
                     state["players"].append(m.group(1))
                 state["last_player_at"] = time.time()
-        elif m := LEFT_RE.search(line):
+        elif m := LOST_RE.search(line) or LEFT_RE.search(line):
             with lock:
                 if m.group(1) in state["players"]:
                     state["players"].remove(m.group(1))
@@ -282,13 +346,69 @@ def reader() -> None:
                     state["last_player_at"] = time.time()
 
 
+def java_heap_mb(pid: int, tmp: str = "/tmp") -> int | None:
+    """Asks Java how much memory the game uses. The image has no jcmd, so this talks to Java's own socket."""
+    sock = Path(tmp, f".java_pid{pid}")
+    if not sock.exists():
+        ask = Path(tmp, f".attach_pid{pid}")
+        ask.touch()  # with this file there, SIGQUIT opens the socket (without it: a thread dump in the log)
+        try:
+            os.kill(pid, signal.SIGQUIT)
+            for _ in range(50):
+                if sock.exists():
+                    break
+                time.sleep(0.1)
+        finally:
+            ask.unlink(missing_ok=True)
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(5)
+        s.connect(str(sock))
+        s.sendall(b"1\0jcmd\0GC.heap_info\0\0\0")
+        out = b""
+        while part := s.recv(4096):
+            out += part
+    m = re.search(rb"heap.*?used (\d+)K", out, re.S)
+    return int(m.group(1)) // 1024 if m else None
+
+
+def usage_watch(pid: int) -> None:
+    """CPU and memory for the dashboard. Must never disturb the server: memory stops after one failure."""
+    ready.wait()
+    mine = proc
+    tick = os.sysconf("SC_CLK_TCK")
+    last = None
+    ask_java = True
+    while not stop_requested.is_set() and mine and proc is mine and mine.poll() is None:
+        try:
+            f = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+            now = (time.time(), (int(f[11]) + int(f[12])) / tick)
+            if last:
+                set_state(cpu_used=round((now[1] - last[1]) / (now[0] - last[0]), 2))
+            last = now
+        except Exception:
+            set_state(cpu_used=None)
+        if ask_java:
+            try:
+                set_state(mem_used=java_heap_mb(pid))
+            except Exception as e:
+                ask_java = False
+                set_state(mem_used=None)
+                log(f"[manager] Memory use is not available: {str(e)[:100]}")
+        stop_requested.wait(5)
+
+
 def idle_watch() -> None:
+    wait = 30.0
     while not stop_requested.is_set():
-        time.sleep(30)
+        time.sleep(wait)
         with lock:
             running = state["status"] == "running"
             players = len(state["players"])
             idle_for = time.time() - state["last_player_at"]
+        # The pages count down to this moment, so do not look 30 s too late.
+        left = [IDLE_MIN * 60 - idle_for] if players == 0 and IDLE_MIN > 0 else []
+        left += [DEADLINE - time.time()] if DEADLINE else []
+        wait = min([30.0, *(max(1.0, x + 0.2) for x in left)])
         if running and DEADLINE and time.time() > DEADLINE:
             log("[manager] Max run time reached. Saving and stopping.")
             send("say The max run time is reached. The server saves the world and stops.")
@@ -296,6 +416,7 @@ def idle_watch() -> None:
             request_stop()
             return
         if running:
+            own_list.set()
             send("list")  # keeps the player list exact
             if players == 0 and IDLE_MIN > 0 and idle_for > IDLE_MIN * 60:
                 log(f"[manager] No players for {IDLE_MIN:g} min. Stopping to save credit.")
@@ -307,8 +428,45 @@ def request_stop() -> None:
     if stop_requested.is_set():
         return
     stop_requested.set()
-    set_state(status="stopping", step="Saving world and stopping")
+    set_state(status="stopping", step="Saving the world", progress=0.1)
     threading.Thread(target=_stop, daemon=True).start()
+
+
+def restart(body: dict) -> bool:
+    """Only Minecraft starts again, in the same container: much faster than stop and start. main() starts it."""
+    global PROPS, ADDRESS, VERSION, IDLE_MIN
+    with lock:
+        if stop_requested.is_set() or restarting.is_set() or not ready.is_set() or state["backup"]:
+            return False
+        restarting.set()
+        ready.clear()
+        state.update(status="starting", step="Restarting", progress=0.1, players=[], ready_at=None,
+                     address_problem=None, cpu_used=None, mem_used=None)
+    PROPS = body.get("props") or PROPS
+    VERSION = str(body.get("version") or VERSION)
+    IDLE_MIN = float(body.get("idle_min") or 0)
+    set_state(idle_min=IDLE_MIN)
+    start_playit(str(body.get("secret") or ""))
+    ADDRESS = str(body.get("address") or "modal")
+    os.environ["CONNECT_ENDPOINT"] = str(body.get("name") or "")  # read by the Minekube plugin
+    log("[manager] Restarting Minecraft with the new settings.")
+
+    def work():
+        old = proc
+        send("kick @a The server restarts. Join again in a minute.")
+        end = time.time() + 90
+        next_try = 0.0
+        while old.poll() is None and time.time() < end:
+            if time.time() >= next_try:
+                send("stop")
+                next_try = time.time() + 5
+            time.sleep(0.3)
+        if old.poll() is None:
+            log("[manager] Server did not stop in 90 s, killing it.")
+            old.kill()
+
+    threading.Thread(target=work, daemon=True).start()
+    return True
 
 
 def interrupt() -> None:
@@ -319,7 +477,7 @@ def interrupt() -> None:
     interrupted.set()
     with lock:
         players = len(state["players"])
-    set_state(status="stopping", step="Modal needs this machine. Saving the world")
+    set_state(status="stopping", step="Modal needs this machine. Saving the world", progress=0.1)
     log("[manager] Modal interrupts this machine (not a crash). Saving the world; the server starts again by itself.")
     if not proc:
         commit_volume()
@@ -364,7 +522,7 @@ def _stop(limit: float = 90) -> None:
 def backup(label: str = "") -> str:
     """Zip the world folders into backups/. Pauses saving while the server runs."""
     running = proc is not None and proc.poll() is None and state["status"] == "running"
-    set_state(backup="running")
+    set_state(backup=1, backup_error=None)
     try:
         if running:
             send("save-off")
@@ -375,21 +533,24 @@ def backup(label: str = "") -> str:
         name = time.strftime("%Y-%m-%d_%H-%M-%S") + (f"_{label}" if label else "") + ".zip"
         tmp = bdir / (name + ".part")
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
-            for d in WORLD_DIRS:
-                base = SRV / d
-                if not base.exists():
-                    continue
-                for f in base.rglob("*"):
-                    if f.is_file() and f.name != "session.lock":
-                        z.write(f, f.relative_to(SRV))
+            files = [f for d in WORLD_DIRS for f in (SRV / d).rglob("*") if f.is_file() and f.name != "session.lock"]
+            total = sum(f.stat().st_size for f in files) or 1
+            done = 0
+            for f in files:
+                z.write(f, f.relative_to(SRV))
+                done += f.stat().st_size
+                set_state(backup=max(1, min(95, int(95 * done / total))))
         tmp.replace(bdir / name)
         log(f"[manager] Backup saved: {name}")
         return name
+    except Exception as e:
+        set_state(backup_error=str(e)[:200])
+        raise
     finally:
         if running:
             send("save-on")
-        set_state(backup=None)
         commit_volume()
+        set_state(backup=None)  # last: the page looks for the new file now
 
 
 PLAYER_RE = re.compile(r"[A-Za-z0-9_.]{1,20}")
@@ -398,6 +559,18 @@ PLAYER_CMDS = {
     "whitelist-add": "whitelist add {}", "whitelist-remove": "whitelist remove {}",
     "whitelist-on": "whitelist on", "whitelist-off": "whitelist off",
 }
+
+
+def players_mark() -> str:
+    """Another value when someone joins or leaves, or when one of the lists changes."""
+    with lock:
+        seen = [state["status"], *state["players"]]
+    for name in ("ops.json", "whitelist.json", "banned-players.json", "server.properties"):
+        try:
+            seen.append(str((SRV / name).stat().st_mtime_ns))
+        except OSError:
+            seen.append("")
+    return hashlib.sha1("|".join(seen).encode()).hexdigest()[:16]
 
 
 def player_lists() -> dict:
@@ -476,18 +649,26 @@ class Api(BaseHTTPRequestHandler):
         if self.path.startswith("/api/state"):
             with lock:
                 s = dict(state, players=list(state["players"]), now=time.time())
+            s["mark"] = players_mark()
             return self._json(s)
-        if self.path == "/api/players":
+        if self.path.split("?")[0] == "/api/players":
+            m = re.search(r"since=([0-9a-f]+)", self.path)
+            end = time.time() + 20
+            while m and players_mark() == m.group(1) and time.time() < end and not stop_requested.is_set():
+                time.sleep(0.25)  # the page waits here, so it hears about a join at once
+            mark = players_mark()
             with lock:
                 online = list(state["players"])
-            return self._json({"ok": True, "online": online, **player_lists()})
+            return self._json({"ok": True, "v": mark, "online": online, **player_lists()})
         if self.path.startswith("/api/log"):
             m = re.search(r"since=(\d+)", self.path)
             since = int(m.group(1)) if m else 0
-            with lock:
+            with log_news:
+                if "wait=1" in self.path and log_news.wait_for(lambda: log_seq != since, timeout=20):
+                    log_news.wait_for(lambda: False, timeout=0.05)  # lines come in groups: send them together
                 lines = [(n, t) for n, t in log_lines if n > since][-1000:]
                 last = log_seq
-            return self._json({"seq": last, "lines": lines, "boot": BOOT_ID})
+            return self._json({"seq": last, "lines": lines, "boot": BOOT_ID, "live": True})
         self._json({"ok": False, "error": "not found"}, 404)
 
     def do_POST(self):
@@ -508,14 +689,21 @@ class Api(BaseHTTPRequestHandler):
             secret = str(body.get("secret") or "").strip()
             if secret and not re.fullmatch(r"[A-Za-z0-9_-]{16,200}", secret):
                 return self._json({"ok": False, "error": "bad key"}, 400)
-            threading.Thread(target=start_playit, args=(secret,), daemon=True).start()
+            address = str(body.get("address") or "")[:120]
+            if secret and address:
+                set_state(playit_step="start")
+            threading.Thread(target=start_playit, args=(secret, address), daemon=True).start()
             return self._json({"ok": True})
+        if self.path == "/api/restart":
+            ok = restart(body)
+            return self._json({"ok": ok, "error": "" if ok else "The server is busy. Try again in a moment."}, 200 if ok else 409)
         if self.path == "/api/stop":
             request_stop()
             return self._json({"ok": True})
         if self.path == "/api/backup":
             if state["backup"]:
                 return self._json({"ok": False, "error": "backup already running"}, 409)
+            set_state(backup=1, backup_error=None)  # now, so the page never sees "no backup" first
             threading.Thread(target=backup, args=(str(body.get("label") or "")[:30],), daemon=True).start()
             return self._json({"ok": True})
         self._json({"ok": False, "error": "not found"}, 404)
@@ -525,12 +713,54 @@ playit_proc = None
 playit_lock = threading.Lock()
 
 
-def start_playit(secret: str | None = None) -> None:
+def srv_target(host: str) -> tuple[str, int]:
+    """Where Minecraft really connects for an address without a port."""
+    if ":" in host:
+        name, port = host.rsplit(":", 1)
+        return name, int(port)
+    try:
+        for a in http_json(f"https://dns.google/resolve?name=_minecraft._tcp.{host}&type=SRV").get("Answer") or []:
+            if a.get("type") == 33:
+                _, _, port, name = a["data"].split()
+                return name.rstrip("."), int(port)
+    except Exception:
+        pass
+    return host, 25565
+
+
+def answers(host: str, port: int) -> bool:
+    """Asks for the server list entry, the same as Minecraft does."""
+    name = host.encode()
+    hello = b"\x00\xff\xff\xff\xff\x0f" + bytes([len(name)]) + name + port.to_bytes(2, "big") + b"\x01"
+    try:
+        with socket.create_connection((host, port), timeout=4) as c:
+            c.settimeout(4)
+            c.sendall(bytes([len(hello)]) + hello + b"\x01\x00")
+            return bool(c.recv(1))
+    except OSError:
+        return False
+
+
+def test_playit(address: str) -> None:
+    """Until friends can really join, at most a minute."""
+    set_state(playit_step="test")
+    end = time.time() + 60
+    while time.time() < end and PLAYIT_SECRET and not stop_requested.is_set():
+        if answers(*srv_target(address)):
+            log(f"[manager] {address} works.")
+            break
+        time.sleep(1)
+    set_state(playit_step="")
+
+
+def start_playit(secret: str | None = None, address: str = "") -> None:
     """Starts the agent; with a new secret, the old agent stops first ("" only stops it)."""
     global PLAYIT_SECRET, ADDRESS, playit_proc
     with playit_lock:
         if secret is not None:
             if secret == PLAYIT_SECRET and playit_proc and playit_proc.poll() is None:
+                ADDRESS = "playit"
+                set_state(playit_step="")
                 return
             if playit_proc and playit_proc.poll() is None:
                 playit_proc.terminate()
@@ -539,6 +769,8 @@ def start_playit(secret: str | None = None) -> None:
             PLAYIT_SECRET, ADDRESS = secret, ("playit" if secret else "modal")
         if PLAYIT_SECRET:
             _start_playit()
+    if address and PLAYIT_SECRET:
+        test_playit(address)
 
 
 def _start_playit() -> None:
@@ -569,6 +801,24 @@ def _start_playit() -> None:
         log(f"[manager] playit.gg agent failed: {e}")
 
 
+def paper_command() -> list[str]:
+    """Downloads Paper when it is not there yet, and gives the command that starts it."""
+    set_state(step="Finding Paper build", progress=0.25)
+    version, build, url, java_min, flags = resolve_paper()
+    set_state(version=version, build=build)
+    jar = JARS / f"paper-{version}-{build}.jar"
+    if not jar.exists():
+        set_state(step=f"Downloading Paper {version}", progress=0.3)
+        log(f"[manager] Downloading Paper {version} build {build}...")
+        download(url, jar, lambda share: set_state(progress=0.3 + 0.2 * share))
+    (SRV / ".mcg_version").write_text(version)
+    (SRV / "eula.txt").write_text("# Accepted via the dashboard (https://aka.ms/MinecraftEULA)\neula=true\n")
+    java = pick_java(java_min)
+    heap = max(512, RAM_MB)
+    log(f"[manager] Starting Paper {version} #{build} with {Path(java).parent.parent.name} java, {heap} MB heap")
+    return [java, f"-Xms{heap}M", f"-Xmx{heap}M", *flags, "-jar", str(jar), "--nogui"]
+
+
 def main() -> int:
     global proc
     server = ThreadingHTTPServer(("0.0.0.0", 8080), Api)
@@ -582,16 +832,7 @@ def main() -> int:
     try:
         SRV.mkdir(parents=True, exist_ok=True)
         JARS.mkdir(parents=True, exist_ok=True)
-        set_state(step="Finding Paper build")
-        version, build, url, java_min, flags = resolve_paper()
-        set_state(version=version, build=build)
-        jar = JARS / f"paper-{version}-{build}.jar"
-        if not jar.exists():
-            set_state(step=f"Downloading Paper {version} #{build}")
-            log(f"[manager] Downloading Paper {version} build {build}...")
-            download(url, jar)
-        (SRV / ".mcg_version").write_text(version)
-        (SRV / "eula.txt").write_text("# Accepted via the dashboard (https://aka.ms/MinecraftEULA)\neula=true\n")
+        base = paper_command()
         write_properties()
         if stop_requested.is_set():
             log("[manager] Stopped before Minecraft started.")
@@ -599,14 +840,9 @@ def main() -> int:
             set_state(status="stopped", step="Stopped")
             time.sleep(3)  # last state read
             return 0
-        java = pick_java(java_min)
-        heap = max(512, RAM_MB)
-        cmd = [java, f"-Xms{heap}M", f"-Xmx{heap}M", *flags, "-jar", str(jar), "--nogui"]
-        if ADDRESS == "minekube":
-            cmd.append(f"--add-plugin={minekube_plugin()}")
-        log(f"[manager] Starting Paper {version} #{build} with {Path(java).parent.parent.name} java, {heap} MB heap")
+        cmd = base + minekube_args()
         if not stop_requested.is_set():
-            set_state(status="starting", step="Starting server")
+            set_state(status="starting", step="Starting Minecraft", progress=0.5)
         proc = subprocess.Popen(cmd, cwd=SRV, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if stop_requested.is_set():  # pressed just now, before proc was set
             threading.Thread(target=_stop, daemon=True).start()
@@ -619,9 +855,35 @@ def main() -> int:
     start_playit()
     threading.Thread(target=reader, daemon=True).start()
     threading.Thread(target=idle_watch, daemon=True).start()
+    threading.Thread(target=usage_watch, args=(proc.pid,), daemon=True).start()
     rc = proc.wait()
+    while restarting.is_set() and not stop_requested.is_set():
+        try:
+            try:
+                base = paper_command()
+            except Exception as e:  # for example an older version than the world: go on with the one it had
+                log(f"[manager] {e}")
+                set_state(address_problem=str(e)[:300])
+            write_properties()
+            try:
+                cmd = base + minekube_args()
+            except Exception as e:  # the server must come back, also without Minekube
+                log(f"[manager] {e}")
+                cmd = base
+                set_state(address_problem="Minekube could not be loaded. Until then, use the address shown here.", minekube="")
+            set_state(step="Starting Minecraft", progress=0.5)
+            proc = subprocess.Popen(cmd, cwd=SRV, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        except Exception as e:
+            log(f"[manager] Restart failed: {e}")
+            break
+        restarting.clear()
+        if stop_requested.is_set():
+            threading.Thread(target=_stop, daemon=True).start()
+        threading.Thread(target=reader, daemon=True).start()
+        threading.Thread(target=usage_watch, args=(proc.pid,), daemon=True).start()
+        rc = proc.wait()
     log(f"[manager] Server exited with code {rc}.")
-    set_state(status="stopping", step="Saving to volume")
+    set_state(status="stopping", step="Saving to volume", progress=0.8)
     commit_volume()
     set_state(status="stopped", step="Stopped")
     if not interrupted.is_set():

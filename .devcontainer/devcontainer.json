@@ -1,0 +1,13 @@
+// The "Deploy Cubby" button in the README opens this: a small computer from GitHub that runs the setup page.
+{
+  "name": "Cubby setup",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "onCreateCommand": "pip install -q --disable-pip-version-check modal",
+  "postAttachCommand": "python setup.py",
+  "forwardPorts": [8765],
+  "portsAttributes": { "8765": { "label": "Cubby setup", "onAutoForward": "openPreview" } },
+  "otherPortsAttributes": { "onAutoForward": "ignore" },
+  "customizations": {
+    "vscode": { "settings": { "workbench.startupEditor": "none", "python.terminal.activateEnvironment": false } }
+  }
+}

@@ -14,6 +14,7 @@ Dict keys: "win" (live state), "win_cmd" (stop request), "win_disk" (saved disk)
 import secrets
 import socket
 import ssl
+import threading
 import time
 
 import modal
@@ -26,9 +27,9 @@ SETUP_VERSION = 3  # bump when SETUP_PS changes so old saved disks get the new s
 
 # (cpu, memory MiB) presets; prices from Modal's Windows Sandbox docs.
 SIZES = {
-    "s": {"cpu": 2, "memory": 4096, "label": "2 CPU · 4 GiB"},
-    "m": {"cpu": 4, "memory": 8192, "label": "4 CPU · 8 GiB"},
-    "l": {"cpu": 8, "memory": 16384, "label": "8 CPU · 16 GiB"},
+    "s": {"cpu": 2, "memory": 4096, "label": "2 CPU, 4 GB"},
+    "m": {"cpu": 4, "memory": 8192, "label": "4 CPU, 8 GB"},
+    "l": {"cpu": 8, "memory": 16384, "label": "8 CPU, 16 GB"},
 }
 CPU_HOUR = 0.2129
 GIB_HOUR = 0.0240
@@ -54,7 +55,17 @@ def default_state() -> dict:
         "max_hours": None,
         "last_active_at": None,
         "error": None,
+        "progress": None,  # 0-1, how far the start or the stop is
     }
+
+
+# How far each step is, for the Start and Stop button.
+START_AT = {"Starting": 0.05, "Waiting": 0.15, "Resuming": 0.4, "Booting": 0.45, "Setting": 0.55, "Saving": 0.9}
+STOP_AT = {"Saving disk": 0.3, "Saving memory": 0.6, "Stopping": 0.9}
+
+
+class Aborted(Exception):
+    """Stop was pressed before Windows was ready."""
 
 
 def new_creds() -> dict:
@@ -193,13 +204,52 @@ def run_session(state_dict, call_id: str, size: str, idle_min: float, max_hours:
               idle_min=idle_min, max_hours=max_hours, last_active_at=time.time(), fast_resume=fast_resume)
     t0 = time.time()
 
+    # A start can wait long for a machine. Stop must work then too, so a thread listens until Windows is up.
+    # After such a stop this session writes nothing any more: a new one may already be running.
+    lock = threading.Lock()
+    aborted = threading.Event()
+    up = threading.Event()
+    box: dict = {}
+
     def publish(**kw):
-        st.update(kw)
-        state_dict["win"] = dict(st)
+        with lock:
+            if aborted.is_set():
+                return
+            st.update(kw)
+            if "step" in kw:
+                step = str(kw["step"])
+                st["progress"] = (0.75 if step == "Waiting for the desktop" else START_AT.get(step.split()[0])
+                                  if st["status"] == "starting" else STOP_AT.get(step))
+            state_dict["win"] = dict(st)
         print(f"[win {time.time() - t0:5.1f}s] {st['status']}: {st['step']}", flush=True)
 
-    publish()
-    state_dict.pop("win_cmd", None)
+    def stop_early():
+        while not up.wait(2):
+            try:
+                cmd = state_dict.get("win_cmd")
+            except Exception:
+                continue
+            if isinstance(cmd, dict) and cmd.get("call_id") == call_id:
+                with lock:
+                    aborted.set()
+                    state_dict["win"] = default_state()
+                    state_dict.pop("win_cmd", None)
+                print("[win] stopped before Windows was ready", flush=True)
+                end_sandbox(box.get("sb"))
+                return
+
+    def got(new_sb):
+        """Every new sandbox passes here, so none is left running after an early stop."""
+        box["sb"] = new_sb
+        if aborted.is_set():
+            raise Aborted
+        return new_sb
+
+    publish(step="Starting")
+    old_cmd = state_dict.get("win_cmd")
+    if isinstance(old_cmd, dict) and old_cmd.get("call_id") != call_id:
+        state_dict.pop("win_cmd", None)
+    threading.Thread(target=stop_early, daemon=True).start()
 
     creds = state_dict.get("win_creds")
     if not isinstance(creds, dict) or not creds.get("vnc_pw"):
@@ -223,17 +273,15 @@ def run_session(state_dict, call_id: str, size: str, idle_min: float, max_hours:
         if mem_ok:
             publish(step="Resuming Windows")
             try:
-                sb = modal.Sandbox._experimental_from_snapshot(modal.SandboxSnapshot.from_id(disk["mem_id"]))
+                sb = got(modal.Sandbox._experimental_from_snapshot(modal.SandboxSnapshot.from_id(disk["mem_id"])))
                 sb.tunnels(timeout=90)  # fails fast if the restored sandbox died
                 resumed = True
                 chain_base = disk.get("mem_base") or ""
             except Exception as e:
+                if aborted.is_set():
+                    raise Aborted from e
                 print(f"[win] memory snapshot restore failed, booting the disk: {e!r}", flush=True)
-                if sb is not None:
-                    try:
-                        sb.terminate()
-                    except Exception:
-                        pass
+                end_sandbox(sb)
                 sb = None
                 disk = {k: v for k, v in disk.items() if not k.startswith("mem_")}
                 state_dict["win_disk"] = disk
@@ -250,14 +298,16 @@ def run_session(state_dict, call_id: str, size: str, idle_min: float, max_hours:
             )
             publish(step=f"Waiting for a Windows machine{'' if fast_resume and keep_disk else f' ({region})' if region else ''}")
             if fast_resume and keep_disk:
-                sb = modal.Sandbox.create(app=app, _experimental_enable_snapshot=True, **kwargs)
+                sb = got(modal.Sandbox.create(app=app, _experimental_enable_snapshot=True, **kwargs))
             else:
                 try:
-                    sb = modal.Sandbox.create(app=app, region=region, **kwargs) if region else None
+                    sb = got(modal.Sandbox.create(app=app, region=region, **kwargs)) if region else None
+                except Aborted:
+                    raise
                 except Exception as e:
                     print(f"[win] region {region} failed, using any region: {e!r}", flush=True)
                 if sb is None:
-                    sb = modal.Sandbox.create(app=app, **kwargs)
+                    sb = got(modal.Sandbox.create(app=app, **kwargs))
         publish(sandbox_id=sb.object_id, step="Resuming Windows" if resumed else "Booting saved disk" if disk else "Booting Windows")
 
         needs_setup = not disk or int(disk.get("setup_version") or 0) < SETUP_VERSION
@@ -285,6 +335,7 @@ def run_session(state_dict, call_id: str, size: str, idle_min: float, max_hours:
             p.wait()
         except Exception:
             pass
+        up.set()  # from here on _watch looks for a stop
         if needs_setup and keep_disk and not resumed:
             # Save the disk right away, so the next boot skips the install even if this session crashes.
             publish(step="Saving disk")
@@ -306,18 +357,25 @@ def run_session(state_dict, call_id: str, size: str, idle_min: float, max_hours:
                 _save_memory(state_dict, sb, size, chain_base, inherited=resumed)
         publish(step="Stopping")
     except Exception as e:
-        print(f"win_session error: {e!r}", flush=True)
+        if not aborted.is_set():
+            print(f"win_session error: {e!r}", flush=True)
         publish(status="error", step="Failed", error=str(e)[:300])
     finally:
-        if sb is not None:
-            try:
-                sb.terminate()
-            except Exception:
-                pass
-        state_dict.pop("win_cmd", None)
+        up.set()
+        end_sandbox(box.get("sb"))
+        if not aborted.is_set():
+            state_dict.pop("win_cmd", None)
     if st["status"] != "error":
         publish(**{**default_state(), "step": "Stopped"})
     return dict(st)
+
+
+def end_sandbox(sb) -> None:
+    if sb is not None:
+        try:
+            sb.terminate()
+        except Exception:
+            pass
 
 
 def _watch(state_dict, sb, st, publish, idle_min, max_hours) -> str:

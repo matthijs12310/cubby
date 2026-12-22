@@ -35,6 +35,10 @@ def client():
     return httpx.AsyncClient(timeout=20, headers={"User-Agent": UA}, follow_redirects=False)
 
 
+def latest_known() -> dict:
+    return {"version": _latest["version"], "fresh": bool(_latest["version"]) and time.time() - _latest["at"] < 1800}
+
+
 async def latest_paper(c) -> str:
     """The version that "Latest" means: the newest one with a stable Paper build."""
     if time.time() - _latest["at"] < 1800 and _latest["version"]:

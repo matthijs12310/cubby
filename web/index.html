@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>if (Math.min(screen.width, screen.height) < 600) document.querySelector("[name=viewport]").content = "width=device-width, initial-scale=0.9, viewport-fit=cover"; // phones: everything 10% smaller</script>
+<meta name="theme-color" content="#181818">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cubby">
+<title>Cubby</title>
+<link rel="manifest" href="/static/app.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<link rel="icon" href="/static/cubby.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Onest:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<script>if (!sessionStorage.cubbySeen) document.documentElement.classList.add("look"); // nothing to show yet: the cube turns until all is there
+for (const f of ["400 14px Onest", "500 14px Onest", "600 14px Onest", "700 14px Onest", '400 14px "JetBrains Mono"', '500 14px "JetBrains Mono"']) document.fonts.load(f).catch(() => {});</script>
+<!-- blocking="render": the browser shows the old page until this one is drawn completely. So a refresh does not flash. -->
+<script src="/static/cube.js" defer blocking="render"></script>
+<script src="/static/eggs.js" defer blocking="render"></script>
+<script src="/static/app.js" defer blocking="render"></script>
+<script src="/static/servers.js" defer blocking="render"></script>
+</head>
+<body>
+<svg hidden><defs><symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/></symbol><symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2.5l8.5 4.8v9.4L12 21.5l-8.5-4.8V7.300zM3.500 7.300L12 12l8.500-4.700M12 12v9.500"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8M12 16v4"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.500v13l10.500-6.500z"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M9 11a3.500 3.500 0 100-7 3.500 3.500 0 000 7M2.500 20c0-8 13-8 13 0M16 4.300a3.500 3.500 0 010 6.500M18 14.500c2.300.7 3.500 2.700 3.500 5.500"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol><symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4"/></symbol><symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 01-12 0zM12 18v3"/></symbol><symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><path d="M5 11h14v9H5zM8 11V8a4 4 0 018 0v3"/></symbol><symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18 9 9 0 000-18M12 7v5l3 2"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 1110 4a7 7 0 0010 10z"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4l2.400 5 5.600.7-4.100 3.800 1.100 5.500-5-2.700-5 2.700 1.100-5.500L4 9.700 9.600 9z"/></symbol><symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1"/></symbol><symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9"/></symbol><symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M4 9h11a5 5 0 010 10H9M8 5L4 9l4 4"/></symbol><symbol id="i-code" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM7 9l3 3-3 3M12.500 15H17"/></symbol><symbol id="i-disk" viewBox="0 0 24 24"><path d="M4 6c0-4 16-4 16 0v12c0 4-16 4-16 0zM4 6c0 4 16 4 16 0M4 12c0 4 16 4 16 0"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12c5-9 15-9 20 0-5 9-15 9-20 0M12 9a3 3 0 100 6 3 3 0 000-6"/></symbol></defs></svg>
+<cube-turn id="cubeIn" size="104"></cube-turn>
+<script>
+  try { // just logged in: the cube goes on turning where the login page had it
+    const { t, deg, logo: [x, y, h] } = JSON.parse(sessionStorage.cubbyIn);
+    const el = document.getElementById("cubeIn"), b = el.getBoundingClientRect();
+    if (Date.now() - t < 15000 && b.height) {
+      el.setAttribute("from", deg + 0.17 * (Date.now() - t));
+      el.style.transform = `translate(${x + h / 2 - b.left - b.width / 2}px,${y + h / 2 - b.top - b.height / 2}px) scale(${h / b.height})`;
+    }
+  } catch (_) {}
+  delete sessionStorage.cubbyIn;
+</script>
+<div class="shell">
+  <nav class="side" aria-label="Main">
+    <div class="brand"><svg class="i" width="26" height="26" aria-hidden="true"><use href="#i-cube"/></svg><strong>Cubby</strong><small>{{VERSION}}</small></div>
+    <button type="button" class="it" data-act="nav" data-val="home"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></button>
+    <button type="button" class="it" data-home="new" id="navNew"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-plus"/></svg><span>New</span></button>
+    <div class="gr">Games</div>
+    <div id="navServers" data-list data-grow="nav"></div>
+    <div class="gr">Desktops</div>
+    <button type="button" class="it" data-act="nav" data-val="windows"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-monitor"/></svg><span>Windows</span><i class="dot" id="navWinDot"></i></button>
+    <span class="g"></span>
+    <button type="button" class="it dim" data-act="logout"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-out"/></svg><span>Log out</span></button>
+  </nav>
+
+  <main class="main">
+    <section class="view" id="viewHome" data-view="home">
+      <h1 class="sr">Home</h1>
+      <div class="hb"><svg class="i" width="24" height="24" aria-hidden="true"><use href="#i-cube"/></svg><strong class="g">Cubby</strong><button type="button" class="btn sq" data-act="logout" title="Log out" aria-label="Log out"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-out"/></svg></button></div>
+      <div class="stats">
+        <div class="card f" title="On"><svg class="i" width="22" height="22" aria-hidden="true"><use href="#i-bolt"/></svg><span class="big" id="statOn"></span></div>
+        <div class="card f" title="Players online"><svg class="i" width="22" height="22" aria-hidden="true"><use href="#i-users"/></svg><span class="big" id="statPlayers"></span></div>
+        <div class="card f" title="Cost now"><span class="big" id="statCost"></span></div>
+      </div>
+      <div class="kinds" id="homeList" data-list></div>
+    </section>
+
+    <section class="view" id="viewMinecraft" data-view="minecraft" hidden>
+      <div class="fillv" id="mcDetail" hidden>
+        <header class="head">
+          <button type="button" class="btn sq back" data-act="nav" data-val="home" title="Home" aria-label="Home"><i class="chev"></i></button>
+          <span class="ki" id="mcIcon"><svg class="i" width="22" height="22" aria-hidden="true"><use href="#i-cube"/></svg></span>
+          <div class="who"><h1 class="cut" id="mcName">Server</h1><i class="dot dot2" id="mcDot2"></i><span class="f dim st"><i class="dot" id="mcDot"></i><span id="mcState" class="cut"></span></span></div>
+          <div class="f" id="mcAct" data-wide="mc"></div>
+          <div id="mcJoin" data-grow="join" data-wide="join"></div>
+        </header>
+        <p class="note" id="mcNotice" role="status" hidden></p>
+        <div class="tabs" role="tablist" id="mcTabs"><u aria-hidden="true"></u>
+          <button type="button" role="tab" data-tab="console" aria-selected="true"><svg class="i" width="17" height="17" aria-hidden="true"><use href="#i-code"/></svg><span>Console</span></button><button type="button" role="tab" data-tab="players" aria-selected="false"><svg class="i" width="17" height="17" aria-hidden="true"><use href="#i-users"/></svg><span>Players</span></button><button type="button" role="tab" data-tab="plugins" aria-selected="false"><svg class="i" width="17" height="17" aria-hidden="true"><use href="#i-plug"/></svg><span>Plugins</span></button><button type="button" role="tab" data-tab="backups" aria-selected="false"><svg class="i" width="17" height="17" aria-hidden="true"><use href="#i-save"/></svg><span>Backups</span></button><button type="button" role="tab" data-tab="settings" aria-selected="false"><svg class="i" width="17" height="17" aria-hidden="true"><use href="#i-gear"/></svg><span>Settings</span></button>
+        </div>
+
+        <div class="split" data-tab-body="console">
+          <div class="con">
+            <pre class="log" id="mcConsole" aria-live="off"></pre>
+            <form id="mcCmdForm" autocomplete="off"><input type="text" id="mcCmd" placeholder="Command" aria-label="Command" spellcheck="false"><button type="submit" aria-label="Send"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-send"/></svg></button></form>
+          </div>
+          <div class="vit">
+            <div class="card g col"><div class="f"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-users"/></svg><span class="big" id="mcCount"></span></div><div id="mcPlayers"></div></div>
+            <div class="card col" id="mcUse"><div class="col" id="mcCpu"><div class="f"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-bolt"/></svg><span class="g dim">CPU</span><span></span></div><div class="bar"><i></i></div></div><div class="col" id="mcMem"><div class="f"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-disk"/></svg><span class="g dim">Memory</span><span></span></div><div class="bar"><i></i></div></div></div>
+            <div class="card col facts" id="mcFacts" data-grow="facts"></div>
+          </div>
+        </div>
+
+        <div data-tab-body="players" hidden>
+          <form class="f addp" id="mcPlayerForm" autocomplete="off">
+            <input type="text" class="in g" id="mcPlayerName" maxlength="20" placeholder="Player name" aria-label="Player name" spellcheck="false">
+            <button type="submit" class="btn" data-player="whitelist-add"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-plus"/></svg>Whitelist</button>
+            <button type="button" class="btn" data-player="op"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-star"/></svg>Operator</button>
+            <button type="button" class="btn danger" data-player="ban"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-ban"/></svg>Ban</button>
+          </form>
+          <p class="dim f" id="mcPlayersHint" hidden><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-play"/></svg>Start the server to change players</p>
+          <div class="sets" id="mcPlayerLists" data-list></div>
+        </div>
+
+        <div class="duo" data-tab-body="plugins" hidden>
+          <div class="card col"><h2 class="wr"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-plug"/></svg><span class="g">Installed</span><button type="button" class="btn sm" id="mcPluginUpdates">Updates</button>
+            <label class="btn sm" title="Upload your own .jar"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-folder"/></svg>.jar<input type="file" id="mcPluginInput" accept=".jar" multiple hidden></label></h2>
+            <ul class="list" id="mcPlugins" data-grow="plugins" data-list></ul>
+            <p class="dim f small"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-shield"/></svg>Plugins can read all your servers. Only add ones you trust.</p></div>
+          <div class="card col"><h2><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-plus"/></svg>Add</h2>
+            <form class="f" id="mcFindForm" autocomplete="off"><input type="search" class="in g" id="mcFindText" maxlength="80" placeholder="Search Modrinth" aria-label="Search plugins"><button type="submit" class="btn sq" aria-label="Search"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-send"/></svg></button></form>
+            <ul class="list" id="mcFound" data-grow="found"></ul></div>
+        </div>
+
+        <div class="duo rev" data-tab-body="backups" hidden>
+          <div class="card col"><h2><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-save"/></svg><span class="g">Backups</span><button type="button" class="btn sm" id="mcBackupBtn"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-plus"/></svg>Back up now</button></h2>
+            <div class="bar" id="mcBackupBar" hidden><i></i></div>
+            <ul class="list" id="mcBackups" data-grow="backups" data-list></ul></div>
+          <div class="card col"><h2><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-folder"/></svg>Import a world</h2>
+            <label class="btn" id="mcImportBtn"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-folder"/></svg>Choose .zip<input type="file" id="mcImportInput" accept=".zip,application/zip" hidden></label>
+            <p class="dim small" id="mcImportNote" role="status">A Java world. It appears in the backups, then press Restore.</p></div>
+        </div>
+
+        <form class="cols" data-tab-body="settings" id="mcForm" hidden autocomplete="off">
+          <div class="scol">
+          <div class="card col"><h2><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-cube"/></svg>General</h2>
+            <input class="in" name="name" maxlength="40" required aria-label="Name">
+            <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-cube"/></svg><span>Version</span><select name="version" id="mcVersionSel"><option value="latest">Latest</option></select></label>
+            <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-moon"/></svg><span>Stop when empty</span><select name="idle_min" ><option value="5">5 min</option><option value="10">10 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="0">Never</option></select></label>
+            <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-clock"/></svg><span>Longest run</span><select name="max_hours" ><option value="2">2 h</option><option value="4">4 h</option><option value="8">8 h</option><option value="12">12 h</option><option value="23">23 h</option></select></label>
+          </div>
+          <div class="card col"><h2><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-bolt"/></svg>Size</h2>
+            <div class="op3" id="mcPresets" data-slide="size" role="group" aria-label="Size"></div>
+            <label class="lb" title="Modal can move a cheap server to another machine. That is rare, the world is saved first, and it is back in 1-2 minutes."><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-shield"/></svg><span>Never interrupted, 3x price</span><input type="checkbox" class="sw" name="mode" value="steady"></label>
+            <details id="mcAdv"><summary>Exact size</summary>
+              <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-disk"/></svg><span>Memory</span><select name="ram_mb" ><option value="2048">2 GB</option><option value="3072">3 GB</option><option value="4096">4 GB</option><option value="6144">6 GB</option><option value="8192">8 GB</option><option value="12288">12 GB</option></select></label>
+              <label class="lb" title="You always pay for this part"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-bolt"/></svg><span>CPU, always yours</span><select name="cpu_min" ><option value="0.5">Half</option><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option></select></label>
+              <label class="lb" title="You pay extra only while the server uses it"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-bolt"/></svg><span>CPU, at most</span><select name="cpu" ><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option></select></label>
+            </details></div>
+          </div><div class="scol">
+          <div class="card col"><h2><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-gear"/></svg>Game</h2>
+            <input class="in" name="p.motd" maxlength="120" aria-label="Message in the server list" title="Message in the server list" placeholder="Message in the server list">
+            <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-bolt"/></svg><span>Difficulty</span><select name="p.difficulty" ><option value="peaceful">Peaceful</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+            <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-cube"/></svg><span>Game mode</span><select name="p.gamemode" ><option value="survival">Survival</option><option value="creative">Creative</option><option value="adventure">Adventure</option><option value="spectator">Spectator</option></select></label>
+            <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-users"/></svg><span>Max players</span><input class="num" name="p.max-players" type="number" min="1" max="200"></label>
+            <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-bolt"/></svg><span>PvP</span><input type="checkbox" class="sw" name="p.pvp"></label>
+            <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-lock"/></svg><span>Whitelist</span><input type="checkbox" class="sw" name="p.white-list"></label>
+            <details><summary>More</summary>
+              <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-eye"/></svg><span>View distance</span><input class="num" name="p.view-distance" type="number" min="3" max="32"></label>
+              <label class="lb" title="Only for a new world"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-star"/></svg><span>Seed</span><input class="num wide" name="p.level-seed" maxlength="60"></label>
+              <label class="lb" title="Off lets players in without a bought game"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-shield"/></svg><span>Mojang login check</span><input type="checkbox" class="sw" name="p.online-mode"></label>
+              <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-moon"/></svg><span>Hardcore</span><input type="checkbox" class="sw" name="p.hardcore"></label>
+              <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-send"/></svg><span>Allow flight</span><input type="checkbox" class="sw" name="p.allow-flight"></label>
+            </details>
+          </div>
+          </div><div class="scol">
+          <div class="card col"><h2><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-link"/></svg>Join address</h2>
+            <div id="mcAddrRow" data-grow="addr"></div>
+          </div>
+          <div class="card col" id="mcWakeFld"><h2><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-users"/></svg>Friends can start it</h2>
+            <div class="col" id="mcWake"><label class="lb" title="A page where friends press Start and see the address. They can't stop or change anything."><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-link"/></svg>Friends link<input type="checkbox" class="sw" id="mcWakeSw"></label><div class="f lk" id="mcWakeRow" hidden></div></div>
+            <div class="col" id="mcGate"><label class="lb" title="Friends join one fixed address in Minecraft and the server starts. Needs a free Railway account. Minecraft older than 1.20.5 shows the real address instead."><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-bolt"/></svg>Join to start<input type="checkbox" class="sw" id="mcGateSw"></label><div class="col" id="mcGateBody" data-grow="gate" hidden></div></div>
+          </div>
+          <div class="card col"><button type="button" class="btn danger" id="mcDeleteBtn"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-x"/></svg>Delete server</button></div></div>
+        </form>
+        <div class="stale" id="mcStale" role="status" hidden><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-undo"/></svg><span class="g">New settings need a restart</span><button type="button" class="btn primary" id="mcRestartBtn">Restart now</button></div>
+      </div>
+    </section>
+
+    <section class="view" id="viewWindows" data-view="windows" hidden>
+      <div class="fillv">
+        <header class="head">
+          <span class="ki" id="winIcon"><svg class="i" width="22" height="22" aria-hidden="true"><use href="#i-monitor"/></svg></span>
+          <div class="who"><h1>Windows</h1><span class="f dim st"><i class="dot" id="winDot"></i><span class="cut" id="winState"></span></span></div>
+          <div class="f" id="winAct" data-wide="win"></div>
+          <button type="button" class="btn sq" id="winPopout" title="Open in a new tab" aria-label="Open in a new tab" hidden><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-full"/></svg></button>
+        </header>
+        <div class="split">
+          <div class="scr">
+            <iframe id="winFrame" title="Windows desktop" hidden></iframe>
+            <div class="off" id="winOff"><svg class="i" width="48" height="48" aria-hidden="true"><use href="#i-monitor"/></svg><span id="winLabel" role="status"></span></div>
+          </div>
+          <div class="vit">
+            <div class="card col"><div class="col" id="winSizes" data-slide="win" role="group" aria-label="Size"></div>
+              <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-moon"/></svg><span>Stop unused</span><select id="winIdle" ><option value="10">10 min</option><option value="15" selected>15 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="0">Never</option></select></label>
+              <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-clock"/></svg><span>Longest run</span><select id="winMaxH" ><option value="2">2 h</option><option value="4">4 h</option><option value="8" selected>8 h</option><option value="23">23 h</option></select></label>
+              <label class="lb"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-save"/></svg><span>Keep my files</span><input type="checkbox" class="sw" id="winKeepSw" checked></label>
+              <label class="lb" title="Saves the memory too, for 7 days. Runs in US East."><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-bolt"/></svg><span>Keep apps open</span><input type="checkbox" class="sw" id="winFastSw"></label><div class="dim small" id="winFastNote"></div></div>
+            <div class="card col" title="An RDP login takes over the desktop from this page"><h2><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-link"/></svg>Remote Desktop</h2>
+              <div id="winRdp" data-grow="rdp"></div>
+              <div class="f"><span class="g dim">Administrator</span><button type="button" class="btn sm" id="winCopyPw"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-lock"/></svg><span class="ro"><span>Password</span><span>Copied</span></span></button></div>
+              <a class="btn" id="winRdpFile" href="/api/win/rdp-file" hidden><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-save"/></svg>.rdp file</a></div>
+            <div class="card col"><div class="f"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-disk"/></svg><span class="g dim" id="winDiskText"></span></div>
+              <button type="button" class="btn danger" id="winResetBtn"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-undo"/></svg>Clean Windows</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bn" aria-label="Phone menu"><u aria-hidden="true"></u>
+    <div>
+      <button type="button" class="" data-act="nav" data-val="home"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></button>
+      <button type="button" data-home="new"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-plus"/></svg><span>New</span></button>
+      <button type="button" class="" data-act="nav" data-val="windows"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#i-monitor"/></svg><span>Windows</span></button>
+    </div>
+    <div id="bnServer" hidden>
+      <button type="button" data-tab="console" aria-current=page><svg class="i" width="17" height="17" aria-hidden="true"><use href="#i-code"/></svg><span>Console</span></button>
+      <button type="button" data-tab="players"><svg class="i" width="17" height="17" aria-hidden="true"><use href="#i-users"/></svg><span>Players</span></button>
+      <button type="button" data-tab="plugins"><svg class="i" width="17" height="17" aria-hidden="true"><use href="#i-plug"/></svg><span>Plugins</span></button>
+      <button type="button" data-tab="backups"><svg class="i" width="17" height="17" aria-hidden="true"><use href="#i-save"/></svg><span>Backups</span></button>
+      <button type="button" data-tab="settings"><svg class="i" width="17" height="17" aria-hidden="true"><use href="#i-gear"/></svg><span>Settings</span></button>
+    </div>
+  </nav>
+</div>
+
+<div class="veil" id="newVeil" hidden><div class="dlg" role="dialog" aria-modal="true" aria-label="New">
+  <form id="mcWiz" autocomplete="off"></form>
+</div></div>
+
+</body>
+</html>

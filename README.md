@@ -8,35 +8,27 @@ Minecraft servers and a Windows VPS on your own [Modal](https://modal.com) accou
 
 ## Quick Start
 
-Paste one line into a terminal. It checks what you have, offers to install what is missing ([git](https://git-scm.com), [uv](https://docs.astral.sh/uv/) — which brings its own Python and Modal), signs you in to Modal, and deploys.
+[<img src="docs/deploy.svg" alt="Deploy Cubby" height="48">](https://codespaces.new/matthijs12310/modal-cloud-gaming?quickstart=1)
 
-**Linux / macOS / WSL / Cloud Shell**
+1. Press the button and then **Create codespace**. This is a small free computer from GitHub, only for the setup.
+2. The setup page opens after a minute. Log in with Modal, choose a passphrase and press **Deploy**. The first time takes a few minutes.
+3. Open your dashboard. You can delete the codespace now.
+
+Do the same to update. Your Modal login stays between you, GitHub and Modal, and ends after 12 hours.
+
+### Or from your own computer
+
+[Install Modal](https://modal.com/docs/guide/getting-started), then:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/matthijs12310/modal-cloud-gaming/main/install.sh)
+git clone https://github.com/matthijs12310/modal-cloud-gaming.git
+cd modal-cloud-gaming
+python setup.py
 ```
 
-**Windows (PowerShell)**
+The same page opens in your browser. Run `git pull` and `python setup.py` again to update.
 
-```powershell
-irm https://raw.githubusercontent.com/matthijs12310/modal-cloud-gaming/main/install.ps1 | iex
-```
-
-Already cloned? Run `bash install.sh` or `powershell -ExecutionPolicy Bypass -File install.ps1` in the folder.
-
-Setup asks for an app name, a region and a passphrase. The first deploy takes a few minutes, later ones about 10 seconds.
-
-Open the printed `https://<you>--cubby.<region>.modal.run` URL. In Chrome you can install it as an app.
-
-### Options
-
-All prompts can be passed as flags (`uv run setup.py --help`):
-
-| Flag | Default | Notes |
-|---|---|---|
-| `--region` | `eu` | Broad regions (`eu`, `us`, `ap`, `any`) avoid higher pricing |
-| `--volume` | `cloud-gaming-servers` | Modal Volume for the Minecraft servers |
-| `--no-deploy` | | Save the passphrase only |
+In Chrome you can install the dashboard as an app.
 
 ## How It Works
 
@@ -89,7 +81,7 @@ Sidebar → **Windows VPS**. Windows Server 2025 in a [Modal Windows Sandbox](ht
 Backups of a world are in the dashboard. To copy all server files to your PC:
 
 ```bash
-uv run modal volume get cloud-gaming-servers /servers ./backup
+modal volume get cloud-gaming-servers /servers ./backup
 ```
 
 ## License
