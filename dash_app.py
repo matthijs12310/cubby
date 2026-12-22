@@ -3,6 +3,7 @@
 `cubby` is the web app (small, CPU, stops when idle). It starts the other functions; their code is in servers/.
 """
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -209,7 +210,7 @@ def mc_tool(sid: str, name: str, action: str) -> dict:
     image=dash_image,
     cpu=0.25,
     memory=256,
-    scaledown_window=60,
+    scaledown_window=300,  # opening Cubby again within 5 minutes is quick. Costs less than $0.002 each time
     secrets=[auth_secret],
     region=SERVERS_REGION,
     routing_region=ROUTING_REGION,
@@ -231,13 +232,21 @@ def cubby():
     theme_now = {"id": "", "at": -1e9}
 
     async def _theme() -> str:
-        """The theme of this Cubby. Kept for a moment, so pages do not wait for it."""
-        if time.monotonic() - theme_now["at"] > 15:
+        """The theme of this Cubby. Only the first page waits for it, later it is read again behind the page."""
+        async def read():
             try:
                 found = await state_dict.get.aio("theme", "")
-                theme_now.update(id=found if found in themes else "", at=time.monotonic())
+                theme_now.update(id=found if found in themes else "")
             except Exception:
                 pass  # the green one, or what it was
+
+        first, old = theme_now["at"] < 0, time.monotonic() - theme_now["at"] > 15
+        if old:
+            theme_now["at"] = time.monotonic()
+        if first:
+            await read()
+        elif old:
+            theme_now["task"] = asyncio.create_task(read())
         return theme_now["id"]
 
     async def _page(name: str, headers: dict | None = None, theme: str | None = None):

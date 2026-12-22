@@ -275,9 +275,17 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         if not run.get("api_host"):
             raise RuntimeError("still waiting for a machine")
         url = f"https://{run['api_host']}{'' if run.get('api_port', 443) == 443 else ':' + str(run['api_port'])}{path}"
-        async with httpx.AsyncClient(timeout=timeout) as c:
-            r = await c.request(method, url, json=body, headers={"Authorization": f"Bearer {run['token']}"})
-        return r
+        # One client for all calls, so the line to a server stays open and not every question starts with a new handshake.
+        if not lines:
+            lines.append(httpx.AsyncClient(limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=60)))
+        try:
+            return await lines[0].request(method, url, json=body, timeout=timeout, headers={"Authorization": f"Bearer {run['token']}"})
+        except httpx.RemoteProtocolError:  # the other side closed the old line just now
+            if method != "GET":
+                raise
+            return await lines[0].request(method, url, timeout=timeout, headers={"Authorization": f"Bearer {run['token']}"})
+
+    lines: list = []
 
     async def _mc_state(sid: str, cfg: dict) -> dict:
         run = await _run_info(sid)
@@ -371,13 +379,14 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
         if not is_authed(req):
             return unauthorized()
         servers = await _servers()
-        states = await asyncio.gather(*[_mc_state(sid, cfg) for sid, cfg in servers.items()])
+        kinds = sorted({_kind(cfg) for cfg in servers.values()})
+        states, newest = await asyncio.gather(asyncio.gather(*[_mc_state(sid, cfg) for sid, cfg in servers.items()]),
+                                              asyncio.gather(*[_latest(k) for k in kinds]))
         items = []
         for (sid, cfg), st in zip(servers.items(), states):
             items.append({"id": sid, **_public_cfg(cfg, region), "state": st})
         items.sort(key=lambda x: x.get("created_at") or 0)
-        kinds = sorted({_kind(cfg) for cfg in servers.values()})
-        latest = dict(zip(kinds, await asyncio.gather(*[_latest(k) for k in kinds])))
+        latest = dict(zip(kinds, newest))
         return {"ok": True, "servers": items, "region": region, "latest": latest,
                 "pricing": {**pricing.mc_rates(region), "overhead_mb": MC_OVERHEAD_MB}}
 
@@ -1296,7 +1305,7 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
 
     # ------------------------------------------------------------------ Windows VPS
     async def _win_state() -> dict:
-        st = await _dget("win")
+        st, disk = await asyncio.gather(_dget("win"), _dget("win_disk"))
         st = st if isinstance(st, dict) else win.default_state()
         if st.get("status") in ("starting", "running", "saving") and st.get("call_id"):
             try:
@@ -1310,7 +1319,6 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
             if not alive:
                 st = {**win.default_state(), "error": st.get("error")}
                 await state_dict.put.aio("win", st)
-        disk = await _dget("win_disk")
         if isinstance(disk, dict) and disk.get("image_id"):
             st["disk"] = {"saved_at": disk.get("saved_at"), "mem_size": disk.get("mem_size"),
                           "mem_expires": disk.get("mem_expires") if disk.get("mem_id") else None}
