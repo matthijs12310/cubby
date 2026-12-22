@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { Sandbox } from "@vercel/sandbox";
+import { isOwner } from "../owner.js";
 import { hasTooManyMachines, visitorOf } from "../visitors.js";
 
 const REPO = "https://github.com/matthijs12310/cubby.git";
@@ -24,7 +25,7 @@ export async function POST(request) {
   let machine;
   try {
     const visitor = visitorOf(request);
-    if (await hasTooManyMachines(visitor))
+    if (!isOwner(request) && (await hasTooManyMachines(visitor)))
       return answer({ error: "You already have two setups open. Finish one, or wait 20 minutes." }, 429);
     machine = await Sandbox.create({
       name: id,
