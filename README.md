@@ -45,6 +45,8 @@ Everything runs in **your own Modal account**:
 
 The code of the servers is in `servers/`. Some names still say "cloud-gaming": this project started as a cloud gaming setup, which was removed (it is still in the Git history).
 
+Pick a color theme with **Theme** in the menu. It is for all your devices, the login page and the friends pages.
+
 ## Minecraft servers
 
 Press **New** and pick **Minecraft**. It asks for the kind of server, the size, the world (new or a `.zip`), the join address, who can start it and a name. Each server runs in its own Modal container. The kinds: Paper, Purpur and Folia (plugins), Fabric and NeoForge (mods), and Vanilla.

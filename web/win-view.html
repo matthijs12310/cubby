@@ -7,13 +7,14 @@
 <title>Windows VPS</title>
 <link rel="icon" href="/static/cubby.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Onest:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="/static/themes.css">
 <style>
-  :root{--bg:#121312;--card:#222422;--line:#343734;--text:#f1f4f0;--sub:#a5aca3;--accent:#7bf062;--danger:#ff8f85;
+  :root{--bg:#121312;--card:#222422;--line:#343734;--side:#1b1c1b;--text:var(--ink,#f1f4f0);--sub:var(--dim,#a5aca3);--accent:var(--ac,#7bf062);--danger:var(--stop,#ff8f85);
     --font:Onest,"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:500 14px var(--font);overflow:hidden}
   #screen{position:absolute;inset:0 0 50px 0}
   .bar{position:absolute;left:0;right:0;bottom:0;height:50px;display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;
-    background:#1b1c1b;border-top:1px solid var(--line)}
+    background:var(--side);border-top:1px solid var(--line)}
   button{height:34px;padding:0 13px;border:1px solid var(--line);border-radius:9px;background:none;color:var(--text);
     font:600 14px var(--font);cursor:pointer;transition:background-color .15s,border-color .15s,transform .14s}
   button:active{transform:scale(.97)}
@@ -21,7 +22,7 @@
   .bar .fill{flex:1}
   #state{color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #state.ok{color:var(--accent)}#state.bad{color:var(--danger)}
-  #clip{position:absolute;right:8px;bottom:58px;animation:up .25s ease-out;width:min(360px,calc(100% - 16px));background:#1b1c1b;border:1px solid var(--line);
+  #clip{position:absolute;right:8px;bottom:58px;animation:up .25s ease-out;width:min(360px,calc(100% - 16px));background:var(--side);border:1px solid var(--line);
     border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px}
   #clip textarea{height:90px;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:8px;font:13px "JetBrains Mono",ui-monospace,monospace}
   @keyframes up{from{opacity:0;transform:translateY(12px)}}

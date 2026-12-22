@@ -285,6 +285,39 @@
     if (old && !still && !calm.matches && old.replace(/\d+/g, "0") !== t.replace(/\d+/g, "0")) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
   }
 
+  /* ---- themes. The colors are in themes.css */
+  const THEMES = [["", "Cubby"], ["ocean", "Ocean"], ["ember", "Ember"], ["berry", "Berry"], ["light", "Light"], ["sky", "Sky"]];
+  const themeTiles = (now, more = "") => `<div class="themes">${more}${THEMES.map(([id, name]) => `<button type="button" data-v="t:${id}" aria-pressed="${id === now}"><span class="sw3" data-theme="${id || "cubby"}"></span>${name}</button>`).join("")}</div>`;
+  // The page fades from the old colors to the new ones.
+  function themeShow(id) {
+    const change = () => {
+      const root = document.documentElement;
+      if (id) root.dataset.theme = id;
+      else delete root.dataset.theme;
+      const css = getComputedStyle(root);
+      $('meta[name="theme-color"]').content = css.getPropertyValue("--bg").trim();
+      $('meta[name="color-scheme"]').content = css.colorScheme.includes("light") ? "light" : "dark";
+    };
+    if (document.startViewTransition && !calm.matches) document.startViewTransition(change);
+    else change();
+  }
+  async function themePick(at) {
+    const old = document.documentElement.dataset.theme || "";
+    const v = await bubble(at, themeTiles(old));
+    if (!v?.startsWith("t:") || v.slice(2) === old) return;
+    themeShow(v.slice(2));
+    try {
+      await api("POST", "/api/theme", { theme: v.slice(2) });
+    } catch (e) {
+      themeShow(old);
+      say(at, e.message, true);
+    }
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest('[data-act="theme"]');
+    if (b) themePick(b);
+  });
+
   // Takes a bubble away.
   function bye(el) {
     if (!el || el.classList.contains("bye")) return;

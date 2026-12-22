@@ -215,8 +215,30 @@ def cubby():
     # A page asks for its files with "?v=<hash>". The browser keeps them until a deploy changes them.
     versions = {f.name: hashlib.sha256(f.read_bytes()).hexdigest()[:12] for f in web_dir.iterdir() if f.is_file()}
 
-    def _page(name: str, headers: dict | None = None):
+    # Color themes: background (for the browser's own bar) and light or dark. The colors are in web/themes.css.
+    themes = {"": ("#161716", "dark"), "ocean": ("#0b1a20", "dark"), "ember": ("#1c1614", "dark"), "berry": ("#1a1420", "dark"),
+              "light": ("#eef1ee", "light"), "sky": ("#e9eff8", "light")}
+    theme_now = {"id": "", "at": -1e9}
+
+    async def _theme() -> str:
+        """The theme of this Cubby. Kept for a moment, so pages do not wait for it."""
+        if time.monotonic() - theme_now["at"] > 15:
+            try:
+                found = await state_dict.get.aio("theme", "")
+                theme_now.update(id=found if found in themes else "", at=time.monotonic())
+            except Exception:
+                pass  # the green one, or what it was
+        return theme_now["id"]
+
+    async def _page(name: str, headers: dict | None = None, theme: str | None = None):
+        """`theme`: None is the theme of this Cubby. The page comes with its colors, so it never flashes."""
         html = (web_dir / name).read_text(encoding="utf-8").replace("{{VERSION}}", VERSION)
+        theme = theme if theme in themes else await _theme()
+        if theme:
+            bg, scheme = themes[theme]
+            html = html.replace('<html lang="en">', f'<html lang="en" data-theme="{theme}">', 1)
+            html = re.sub(r'(<meta name="theme-color" content=)"[^"]*"', rf'\1"{bg}"', html, count=1)
+            html = html.replace('<meta name="color-scheme" content="dark">', f'<meta name="color-scheme" content="{scheme}">', 1)
         html = re.sub(r'"/static/([\w.-]+)"', lambda m: f'"/static/{m[1]}?v={versions.get(m[1], "0")}"', html)
         return HTMLResponse(html, headers=headers)
 
@@ -322,7 +344,7 @@ def cubby():
     async def win_view_page(req: Request):
         if not _is_authed(req):
             return RedirectResponse("/login", status_code=302)
-        return _page("win-view.html")
+        return await _page("win-view.html")
 
     @fastapi_app.get("/novnc/{path:path}")
     async def novnc_file(path: str, req: Request):
@@ -340,7 +362,7 @@ def cubby():
     @fastapi_app.get("/join/{token:path}")
     async def join_page(token: str = ""):
         """Friends page of a Minecraft server. The page itself holds nothing private, and tells it when a link is wrong."""
-        return _page("wake.html", {"X-Robots-Tag": "noindex, nofollow"})
+        return await _page("wake.html", {"X-Robots-Tag": "noindex, nofollow"})
 
     @fastapi_app.get("/healthz")
     async def healthz():
@@ -350,7 +372,7 @@ def cubby():
     async def login_page(req: Request):
         if _is_authed(req):
             return RedirectResponse("/", status_code=302)
-        return _page("login.html")
+        return await _page("login.html")
 
     @fastapi_app.post("/api/login")
     async def api_login(req: Request):
@@ -384,10 +406,25 @@ def cubby():
         resp.delete_cookie(key=SESSION_COOKIE, path="/")
         return resp
 
+    @fastapi_app.post("/api/theme")
+    async def api_theme(req: Request):
+        if not _is_authed(req):
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        try:
+            theme = (await req.json()).get("theme")
+        except Exception:
+            theme = None
+        if theme not in themes:
+            return JSONResponse({"ok": False, "error": "Unknown theme"}, status_code=400)
+        await state_dict.put.aio("theme", theme)
+        theme_now.update(id=theme, at=time.monotonic())
+        return {"ok": True}
+
     @fastapi_app.get("/static/{name}")
     async def static_file(name: str, req: Request):
         public_assets = {
             "style.css": "text/css; charset=utf-8",
+            "themes.css": "text/css; charset=utf-8",
             "app.webmanifest": "application/manifest+json",
             "cubby.svg": "image/svg+xml",
             "cube.js": "text/javascript; charset=utf-8",
@@ -417,6 +454,6 @@ def cubby():
     async def modal_page(req: Request):
         if not _is_authed(req):
             return RedirectResponse("/login", status_code=302)
-        return _page("index.html")
+        return await _page("index.html")
 
     return fastapi_app
