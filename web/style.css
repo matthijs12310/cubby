@@ -92,7 +92,7 @@ label.lb{cursor:pointer}details .lb+.lb{margin-top:10px}
 cube-load{display:inline-block;flex:none;color:var(--ac)}
 
 #mcFound li.find{grid-column:1/-1;display:grid;place-items:center;height:110px;border:0}.brand .i,.hb>.i,.logo,#icon{user-select:none;-webkit-tap-highlight-color:transparent}
-.op3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.op3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#mcPresets{grid-template-columns:repeat(4,minmax(0,1fr))}
 .op3 .op{flex-direction:column;align-items:flex-start;gap:4px;font-size:14px}.op3 .op .f{gap:6px}.op3 .op .dim{margin:0;text-align:left}
 details summary{cursor:pointer;color:var(--dim);min-height:32px;display:flex;align-items:center}
 details summary::before{content:"";width:7px;height:7px;margin:0 11px 0 4px;border:solid;border-width:0 1.8px 1.8px 0;transform:rotate(-45deg);transition:transform .2s}

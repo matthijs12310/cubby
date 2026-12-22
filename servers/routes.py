@@ -127,9 +127,9 @@ def _clean_cfg(body: dict, old: dict | None = None) -> dict:
         v = str(body.get("version") or "latest").strip()
         cfg["version"] = v if v == "latest" or re.fullmatch(r"[0-9][0-9.]{0,15}", v) else "latest"
     if "ram_mb" in body or not old:
-        cfg["ram_mb"] = max(1024, min(16384, int(body.get("ram_mb") or 3072) // 512 * 512))
+        cfg["ram_mb"] = max(1024, min(32768, int(body.get("ram_mb") or 3072) // 512 * 512))
     if "cpu" in body or not old:
-        cfg["cpu"] = max(1.0, min(8.0, float(body.get("cpu") or 2)))
+        cfg["cpu"] = max(1.0, min(16.0, float(body.get("cpu") or 2)))
     if "cpu_min" in body or not old:
         cfg["cpu_min"] = max(0.25, min(8.0, float(body.get("cpu_min") or 0.5)))
     if "mode" in body or not old:
