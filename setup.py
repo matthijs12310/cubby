@@ -23,8 +23,10 @@ CLOUD = os.environ.get("WEB_HOST", "")  # Google Cloud Shell: a port is at https
 PORT = int(os.environ.get("CUBBY_SETUP_PORT") or (8080 if CLOUD else 8765))
 APP = os.environ.get("MODAL_APP_NAME") or "modal-cloud-gaming"
 SECRET = os.environ.get("MODAL_SECRET_NAME") or "cloud-gaming-auth"
+DICT = os.environ.get("MODAL_DICT_NAME") or "cloud-gaming-state"
+THEMES = ("", "ocean", "ember", "berry", "light", "sky")
 REGIONS = ("eu", "us", "ap", "any", "us-west")
-FILES = {"style.css": "text/css", "cube.js": "text/javascript", "cubby.svg": "image/svg+xml", "setup.html": "text/html"}
+FILES = {"style.css": "text/css", "themes.css": "text/css", "cube.js": "text/javascript", "cubby.svg": "image/svg+xml", "setup.html": "text/html"}
 
 # Runs `modal ...` without opening a browser itself: the page shows the link.
 NO_BROWSER = """
@@ -39,8 +41,8 @@ runpy.run_module("modal", run_name="__main__")
 LOOK = """
 import json, sys, modal
 from modal.exception import NotFoundError
-app, secret = sys.argv[1:]
-out = {"installed": False, "region": "", "url": ""}
+app, secret, state = sys.argv[1:]
+out = {"installed": False, "region": "", "url": "", "theme": ""}
 try:
     modal.Secret.from_name(secret).hydrate()
     out["installed"] = True
@@ -54,12 +56,23 @@ for web, region in {"eu-west": "eu", "us-east": "us", "us-west": "us-west", "ap-
         break
     except NotFoundError:
         pass
+try:
+    out["theme"] = modal.Dict.from_name(state).get("theme") or ""
+except NotFoundError:
+    pass
 print(json.dumps(out))
+"""
+
+SAVE_THEME = """
+import sys, modal
+modal.Dict.from_name(sys.argv[1], create_if_missing=True)["theme"] = sys.argv[2]
 """
 
 lock = threading.Lock()
 state: dict = {"step": "look"}  # look, login, form, busy, done, error
 login_proc: subprocess.Popen | None = None
+theme = {"id": "", "error": ""}
+theme_lock = threading.Lock()
 
 
 def set_state(**new) -> None:
@@ -101,13 +114,15 @@ def look() -> None:
     who = re.search(r"Workspace:\s*(\S+)", out)
     if rc or not who:
         return login()
-    rc, out = run(["-c", LOOK, APP, SECRET])
+    rc, out = run(["-c", LOOK, APP, SECRET, DICT])
     try:
         found = json.loads(out.strip().splitlines()[-1]) if rc == 0 else {}
     except (ValueError, IndexError):
         found = {}
     if not found:
         return set_state(step="error", text="Could not read your Modal account", log=tail(out), back="look")
+    now = found.pop("theme", "")
+    theme.update(id=now if now in THEMES else "", error="")
     set_state(step="form", workspace=who[1], **found)
 
 
@@ -156,6 +171,13 @@ def tail(text: str, lines: int = 12) -> str:
     return "\n".join([x.rstrip() for x in text.splitlines() if x.strip()][-lines:])
 
 
+def save_theme() -> None:
+    """Saves the last theme you picked. Two at once wait for each other."""
+    with theme_lock:
+        rc, _ = run(["-c", SAVE_THEME, DICT, theme["id"]])
+        theme["error"] = "The theme is not saved. Pick it in Cubby." if rc else ""
+
+
 def deploy(passphrase: str, region: str) -> None:
     started = time.time()
     set_state(step="busy", text="Saving your passphrase" if passphrase else "Uploading", started=started)
@@ -181,6 +203,8 @@ def deploy(passphrase: str, region: str) -> None:
         (ROOT / "logs").mkdir(exist_ok=True)
         (ROOT / "logs" / "deploy.log").write_text(out, encoding="utf-8")
         return set_state(step="error", text="The deploy did not work", log=tail(out), back="look")
+    with theme_lock:  # a theme that was picked just now is saved first
+        pass
     print(f"  Dashboard: {url[0]}\n")
     set_state(step="done", url=url[0])
 
@@ -212,7 +236,7 @@ class Page(BaseHTTPRequestHandler):
             return self._json({"ok": False}, 403)
         if self.path == "/api/state":
             with lock:
-                return self._json({**state, "now": time.time()})
+                return self._json({**state, "now": time.time(), "theme": theme["id"], "theme_error": theme["error"]})
         name = "setup.html" if self.path.split("?")[0] == "/" else self.path.split("?")[0].removeprefix("/static/")
         if name not in FILES:
             return self._json({"ok": False}, 404)
@@ -228,6 +252,12 @@ class Page(BaseHTTPRequestHandler):
             body = {}
         with lock:
             step, installed = state["step"], state.get("installed")
+        if self.path == "/api/theme":
+            if step not in ("busy", "done") or body.get("theme") not in THEMES:
+                return self._json({"ok": False}, 409)
+            theme.update(id=body["theme"], error="")
+            threading.Thread(target=save_theme, daemon=True).start()
+            return self._json({"ok": True})
         job = None
         if self.path == "/api/login" and step in ("login", "form", "error"):
             job = (login,)

@@ -656,6 +656,30 @@
     }
   }
 
+  // Grey when there is nothing to delete, like on a new server. A server that is on has something, and says "Stop first".
+  let mcCanFor = "";
+  async function mcCan() {
+    const s = mcCurrent();
+    if (!s || mcTab !== "settings" || view !== "minecraft") return void (mcCanFor = "");
+    const off = ["stopped", "error"].includes(s.state.status);
+    const key = `${s.id} ${off}`;
+    if (mcCanFor === key) return;
+    const other = !mcCanFor.startsWith(`${s.id} `);
+    mcCanFor = key;
+    const set = (world, all) => [["#mcWorldBtn", world], ["#mcResetBtn", all]].forEach(([b, on]) => {
+      $(b).disabled = !on;
+      $(b).title = on ? "" : "Nothing to delete yet";
+    });
+    if (!off) return set(true, true);
+    if (other) set(false, false); // until we know
+    try {
+      const j = await api("GET", `/api/mc/servers/${s.id}/reset`);
+      if (mcCanFor === key) set(j.world, j.all);
+    } catch {
+      if (mcCanFor === key) set(true, true);
+    }
+  }
+
   // Deletes the world, or all but the settings and the backups.
   async function mcReset(btn, s, all) {
     if (!["stopped", "error"].includes(s.state.status)) return say(btn, "Stop the server first", true);
@@ -664,6 +688,7 @@
     await mcFlushSave();
     if (!await work(btn, () => api("POST", `/api/mc/servers/${s.id}/reset`, { what: all ? "all" : "world" }))) return;
     if (all) mcForget(s.id);
+    setTimeout(() => { mcCanFor = `${s.id} again`; mcCan(); }, 1700); // after the check mark
     say(btn, all ? "The next start is like the first one" : "The next start makes a new world");
     mcLoad();
   }
@@ -880,6 +905,7 @@
     });
     slideBlocks($("#mcDetail"));
     mcTabBlock();
+    mcCan();
     if (mcCurrent()) mcStale(mcCurrent());
     if (tab === "plugins" || tab === "backups") mcLoadFiles();
     if (tab === "files" && mcSel) filesOpen();
@@ -1004,6 +1030,7 @@
     if (fillForm) mcFillForm(s);
     mcAddWords(s);
     if (!$("#mcTabs u").style.width) mcTabBlock();
+    mcCan();
   }
 
   // Fabric and NeoForge have mods in place of plugins, and Vanilla has nothing to add.

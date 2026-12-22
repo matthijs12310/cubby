@@ -9,10 +9,12 @@
 <link rel="icon" href="/static/cubby.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Onest:wght@400;500;600;700&amp;display=swap">
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/themes.css">
 <script src="/static/cube.js" defer></script>
 <style>
   .solo .bx{width:min(400px,100%);gap:18px}
   #body{display:flex;flex-direction:column;gap:14px;position:relative}
+  #body #top{display:flex;flex-direction:column;gap:14px}#body .themes{margin-top:6px}#body .themes .sw3{width:42px;height:42px}
   #body .btn,#body .in{height:52px;font-size:16px;width:100%}
   #body .btn.txt{height:auto;width:auto;align-self:flex-start;background:none;border:0;padding:0;color:var(--dim);font-size:14px;font-weight:400}#body .btn.txt:hover{color:inherit}
   .code{display:flex;align-items:center;justify-content:space-between;background:var(--in);border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 16px;gap:8px;cursor:pointer;transition:border-color .2s}.code:hover{border-color:var(--dim)}
@@ -47,6 +49,7 @@
   const EYE = '<svg class="i" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9a3 3 0 100 6 3 3 0 000-6"/></svg>';
   const COPY = '<svg class="i cpy" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></svg><svg class="i ok" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
   const REGIONS = [["eu", "Europe"], ["us", "US"], ["ap", "Asia"], ["any", "Any"]];
+  const THEMES = [["", "Cubby"], ["ocean", "Ocean"], ["ember", "Ember"], ["berry", "Berry"], ["light", "Light"], ["sky", "Sky"]];
   const near = () => {
     const z = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
     return /^America/.test(z) ? "us" : /^(Asia|Australia|Pacific|Indian)/.test(z) ? "ap" : "eu";
@@ -65,6 +68,37 @@
     [...el.children].forEach((c, i) => c.animate([{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], { ...EASE, delay: i * 45, fill: "backwards" }));
     return true;
   }
+  // While it deploys you can pick a theme. The tiles stay when it is done, only the top changes.
+  let theme = "";
+  const tiles = () => `<p class="dim small themed">Pick a theme</p><div class="themes" role="group" aria-label="Theme">${THEMES.map(([id, name]) => `<button type="button" data-theme-pick="${id}" aria-pressed="${id === theme}"><span class="sw3" data-theme="${id || "cubby"}"></span>${name}</button>`).join("")}</div><p class="err" id="themeErr" role="alert"></p>`;
+  function top(name, html) {
+    if (key === name) return;
+    const old = $("#top");
+    if (!old) return part(name, `<div id="top">${html}</div>${tiles()}`);
+    key = name;
+    const from = old.offsetHeight;
+    old.innerHTML = html;
+    if (calm) return;
+    old.style.overflow = "hidden";
+    old.animate([{ height: `${from}px` }, { height: `${old.offsetHeight}px` }], EASE).onfinish = () => (old.style.overflow = "");
+    [...old.children].forEach((c, i) => c.animate([{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], { ...EASE, delay: i * 45, fill: "backwards" }));
+  }
+  // The page takes the colors at once, so you see what you get.
+  function wear(id, fade) {
+    if (id === theme) return;
+    theme = id;
+    const change = () => {
+      const root = document.documentElement;
+      if (id) root.dataset.theme = id;
+      else delete root.dataset.theme;
+      const css = getComputedStyle(root);
+      $('meta[name="theme-color"]').content = css.getPropertyValue("--bg").trim();
+      $('meta[name="color-scheme"]').content = css.colorScheme.includes("light") ? "light" : "dark";
+      document.querySelectorAll("[data-theme-pick]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.themePick === id));
+    };
+    if (fade && document.startViewTransition && !calm) document.startViewTransition(change);
+    else change();
+  }
   // The logo turns while something happens.
   function turn(on) {
     const now = $("#logo cube-turn");
@@ -77,6 +111,10 @@
 
   function render(s) {
     offset = s.now * 1000 - Date.now();
+    if (!picking) {
+      wear(s.theme || "", true);
+      if ($("#themeErr")) $("#themeErr").textContent = s.theme_error || "";
+    }
     turn(["look", "busy"].includes(s.step));
     if (s.step === "look") return; // short: what was there stays
     if (s.step === "login") {
@@ -98,7 +136,7 @@
       }
     } else if (s.step === "busy") {
       started = s.started;
-      part("busy", '<div class="busyline"><span id="what"></span><span class="dim" id="clock"></span></div>');
+      top("busy", '<div class="busyline"><span id="what"></span><span class="dim" id="clock"></span></div>');
       const el = $("#what"), old = el.textContent;
       if (old !== s.text) {
         el.textContent = s.text;
@@ -106,10 +144,19 @@
       }
       clock();
     } else if (s.step === "done") {
-      part("done", `<a class="btn primary" href="${esc(s.url)}">Open Cubby</a><code class="m dim" style="overflow-wrap:anywhere;user-select:all">${esc(s.url)}</code>`);
+      top("done", `<a class="btn primary" href="${esc(s.url)}">Open Cubby</a><code class="m dim" style="overflow-wrap:anywhere;user-select:all">${esc(s.url)}</code>`);
     } else if (s.step === "error") {
       part(`error:${s.text}`, `<p class="err">${esc(s.text)}</p>${s.log ? `<pre class="out">${esc(s.log)}</pre>` : ""}<button type="button" class="btn primary" data-do="${esc(s.back)}">Try again</button>`);
     }
+  }
+  let picking = 0;
+  async function pickTheme(id) {
+    if (id === theme) return;
+    wear(id, true);
+    picking++; // an answer from before this click must not turn it back
+    const r = await fetch("/api/theme", { method: "POST", headers: { "X-Cubby": "1", "Content-Type": "application/json" }, body: JSON.stringify({ theme: id }) }).catch(() => null);
+    if (!r?.ok) $("#themeErr").textContent = "No connection";
+    setTimeout(() => picking--, 1000);
   }
   function pick(id) {
     region = id;
@@ -162,8 +209,9 @@
     poll();
   }
   document.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-do],[data-region]");
+    const b = e.target.closest("[data-do],[data-region],[data-theme-pick]");
     if (!b) return;
+    if ("themePick" in b.dataset) return pickTheme(b.dataset.themePick);
     if (b.dataset.region) return pick(b.dataset.region);
     if (b.dataset.do === "eye") {
       const i = $("#go input");

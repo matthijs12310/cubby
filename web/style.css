@@ -309,7 +309,7 @@ details[open] summary::before{transform:rotate(45deg)}details.closing summary::b
 
 
 /* Login and friends page */
-.solo{min-height:100dvh;display:grid;place-items:center;padding:20px;position:relative;overflow:hidden}
+.solo{min-height:100dvh;display:grid;place-items:center;padding:20px;position:relative;overflow:clip}
 .solo .bgc{position:absolute;right:-120px;bottom:-140px;color:var(--ac);opacity:.05}
 .solo .bx{width:min(360px,100%);display:flex;flex-direction:column;gap:14px;position:relative}
 .solo .bx.wide{width:min(420px,100%);gap:16px}

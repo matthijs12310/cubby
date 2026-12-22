@@ -618,6 +618,16 @@ def register(fastapi_app, *, is_authed, state_dict, volume, mc_image, region, wi
     KEYS = ("mc_run", "mc_net", "mc_claim", "mc_plugins", "mc_playit_hello", "mc_playit_lock", "mc_backup", "mc_backup_at",
             "mc_pic:icon", "mc_pic:game", "mc_pic:bg")
 
+    @fastapi_app.get("/api/mc/servers/{sid}/reset")
+    async def mc_reset_can(sid: str, req: Request):
+        """Is there a world, and is there anything else than backups? If not, there is nothing to delete."""
+        if not is_authed(req):
+            return unauthorized()
+        if sid not in await _servers(show=True):
+            return err("Server not found", 404)
+        names = {Path(e.path).name for e in await _list_dir(f"/servers/{sid}")}
+        return {"ok": True, "world": bool(names & {"world", "world_nether", "world_the_end"}), "all": bool(names - {"backups"})}
+
     @fastapi_app.post("/api/mc/servers/{sid}/reset")
     async def mc_reset(sid: str, req: Request):
         """{"what": "world"}: the next start makes a new world. {"what": "all"}: a new server with the same settings and

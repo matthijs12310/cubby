@@ -35,6 +35,8 @@ python setup.py
 
 Run `git pull` and `python setup.py` again to update.
 
+While it deploys you can pick a color theme. You can change it later in Cubby.
+
 ## How It Works
 
 Everything runs in **your own Modal account**:
