@@ -11,6 +11,7 @@ What is saved in the Modal Dict:
   mc_claim:<id>, mc_playit_hello:<id>, mc_playit_lock:<id>   connecting to playit.gg
   mc_backup:<id>, mc_backup_at:<id>                          a backup that is being made
   mc_latest:<kind>, mc_exp:<kind>, mc_fast:<version>         see versions.py and server_status.py
+  railway             your Railway token and the project for join to start, see railway.py
   desktops            the settings of all desktops: {desktop id: settings}
   desktop_*:<id>, win, win_*                                 the desktops, see servers/desktops.py
 
@@ -31,6 +32,7 @@ from .desktop_settings import DesktopSettings
 from .errors import ApiError
 from .pictures import Pictures
 from .playit_setup import PlayitSetup
+from .railway import Railway
 from .server_power import ServerPower
 from .server_runs import ServerRuns
 from .server_settings import public_config, with_defaults
@@ -75,6 +77,7 @@ class Cubby:
         self.pictures = Pictures(self)
         self.desktops = DesktopSettings(self)
         self.playit = PlayitSetup(self)
+        self.railway = Railway(self)
 
     # ---- saved settings
 

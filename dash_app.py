@@ -104,6 +104,7 @@ dash_image = base_image.dockerfile_commands(
     "COPY web /opt/web",
     "COPY dashboard /root/dashboard",
     "COPY servers /root/servers",
+    "COPY railway /root/railway",
     context_dir=ROOT,
     ignore=NOT_COPIED,
 )

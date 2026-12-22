@@ -20,8 +20,8 @@ export async function createServer(form) {
     form.icon = "own:"; // the server has it now, and the change below leaves it there
     form.picture = null;
   }
-  if (form.starter === "railway") await api("POST", `${url}/gate`, { address: form.railwayAddress.trim() });
-  else if (form.draft.gate_token) await api("POST", `${url}/gate`, { action: "off" });
+  if (form.starter !== "railway" && form.draft.gate_token)
+    await api("POST", `${url}/gate`, { action: "off" });
   await api("POST", `${url}/wake`, { action: form.starter === "link" ? "on" : "off" });
   await api("PATCH", url, form.toRequest({ isDraft: false }));
 }

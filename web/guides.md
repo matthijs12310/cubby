@@ -62,8 +62,8 @@ The server starts when a friend joins it in Minecraft.
 
 1. Make a free account on railway.com.
 2. Open the server, then **Settings**, then **Join to start**.
-3. Paste the two commands in a terminal.
-4. Copy the address from Railway back to Cubby.
+3. Make a token on Railway and paste it in Cubby. You do this one time.
+4. Press **Make the address**. Players join that address.
 
 > Friends join that address from now on. The first friend waits about a minute.
 

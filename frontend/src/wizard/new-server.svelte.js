@@ -18,7 +18,6 @@ import { Message } from "../lib/message.svelte.js";
 import { loadServers } from "../lib/servers.svelte.js";
 
 const BIGGEST_FIXED_SIZE_MB = 6144;
-const RAILWAY_ADDRESS = /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/i;
 
 /** The choices that you can change from the last step. Back there undoes them. */
 const EDITABLE = [
@@ -71,13 +70,10 @@ export class NewServer {
   /** The names of the players who can join, as you typed them. */
   allowed = $state("");
   starter = $state("link");
-  railwayAddress = $state("");
 
-  // ---- accounts at playit.gg and Railway
+  // ---- the account at playit.gg
   /** The last answer of dashboard/playit_setup.py: {step, problem, url, address} */
   playit = $state.raw({ step: "" });
-  isRailwayOpened = $state(false);
-  railwayError = $state("");
 
   // ---- making it
   /** playit.gg, Railway and a world need a server that exists. So it is made as a "draft" when one of them is used. */
@@ -104,7 +100,7 @@ export class NewServer {
   players = $derived(playersThatFit(this.machine));
   minekubeProblem = $derived(minekubeProblem(this.kind, this.version));
   isPlayitConnected = $derived(!!this.draft?.playit_address);
-  isRailwayConnected = $derived(!!this.draft?.gate_token && RAILWAY_ADDRESS.test(this.railwayAddress.trim()));
+  isRailwayConnected = $derived(!!this.draft?.gate_address);
   isComplete = $derived(
     !(this.world === "import" && !this.worldFile) &&
       !(this.address === "playit" && !this.isPlayitConnected) &&
@@ -178,8 +174,6 @@ export class NewServer {
     this.whitelist = draft.address !== "minekube" || !!draft.props["white-list"];
     this.allowed = (draft.allow || []).join(", ");
     this.starter = draft.gate_token ? "railway" : "link";
-    this.railwayAddress = draft.gate_address || "";
-    this.isRailwayOpened = !!draft.gate_token;
     // Go on at the first thing that is not finished.
     if (needsPlayit && !draft.playit_address) this.step = "playit";
     else if (draft.gate_token && !draft.gate_address) this.step = "railway";
@@ -291,8 +285,6 @@ export class NewServer {
   async #saveNow() {
     const url = `/api/mc/servers/${this.draft.id}`;
     await api("PATCH", url, this.toRequest({ isDraft: true }));
-    if (this.starter === "railway" && this.isRailwayConnected)
-      await api("POST", `${url}/gate`, { address: this.railwayAddress.trim() });
   }
 
   /** No more saving after this. It waits for the last one, or that could undo something later. */

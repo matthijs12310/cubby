@@ -72,7 +72,7 @@ Press **New** and pick **Minecraft**. It asks for the kind of server, the Minecr
 - **Start again:** Settings has **Delete world** (the next start makes a new one) and **Reset server** (all as new, with the same settings and address). Backups stay.
 - **Another kind:** Settings → Kind keeps the world. The next start makes a backup first.
 - **Friends link:** a link where friends can start the server and see the join address, without your passphrase. It also shows who is playing and when the server stops. You choose this when you make the server.
-- **Join to start:** a sleeping listener on Railway starts the server when a friend joins (setup: [railway/README.md](railway/README.md)). You choose who can start it.
+- **Join to start:** a sleeping listener on Railway starts the server when a friend joins (paste a Railway token once, and Cubby sets it up). You choose who can start it.
 - **Players:** see who is online, and manage the whitelist, operators and bans. Someone the whitelist refused shows up under **Wants to join**: press **Allow**. This also works for Bedrock players who join through Minekube.
 - **Sizes** (measured with test players, half of what they reached): Small 1-5 players, Normal 5-10, Large 10-25, Huge 25-40 with your own memory and CPU. One Minecraft world uses mostly one CPU thread, so an even bigger machine does not take more players.
 - **Fast start:** the first start of a Minecraft version makes files for it in the background (about a minute, once). After that, Paper, Purpur, Folia and Vanilla start in about half the time.

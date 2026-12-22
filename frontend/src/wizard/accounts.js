@@ -1,4 +1,4 @@
-/** Connecting playit.gg and Railway in the wizard. Both need a server that exists, so they make the draft. */
+/** Connecting playit.gg in the wizard. It needs a server that exists, so it makes the draft. */
 import { api, wait } from "../lib/api.js";
 import { ask } from "../lib/bubble.svelte.js";
 
@@ -66,24 +66,4 @@ export function followPlayit(form) {
     }
   })();
   return () => (isStopped = true);
-}
-
-// ---- Railway
-
-export function openRailway(form) {
-  window.open("https://railway.com/login", "_blank", "noopener");
-  form.isRailwayOpened = true;
-  if (!form.draft?.gate_token) makeRailwayCode(form);
-}
-
-/** The commands for Railway have a secret code of this server in them. */
-export async function makeRailwayCode(form) {
-  form.railwayError = "";
-  try {
-    const draft = await form.makeDraft();
-    const { server } = await api("POST", `/api/mc/servers/${draft.id}/gate`, { action: "on" });
-    form.draft = { ...form.draft, ...server };
-  } catch (error) {
-    form.railwayError = error.message;
-  }
 }

@@ -73,13 +73,40 @@ def make_router(cubby: Cubby) -> APIRouter:
     async def change(server_id: str, request: Request):
         sent = await read_json(request)
         changes = _clean_changes(sent)
+        old: dict = {}
         async with cubby.change_server(server_id) as config:
             if sent.get("action") == "off":
+                old = dict(config)
+                config.pop("gate_service", None)
                 config.pop("gate_token", None)
                 config.pop("gate_address", None)
             else:
                 config.update(changes)
                 config.setdefault("gate_token", secrets.token_urlsafe(18))
+        await cubby.railway.remove_listener(old)
+        return {"ok": True, "server": cubby.server_for_page(server_id, config)}
+
+    @router.get("/api/railway")
+    async def is_connected():
+        return {"ok": True, "connected": await cubby.railway.is_connected()}
+
+    @router.delete("/api/railway")
+    async def forget_key():
+        await cubby.railway.forget_key()
+        return {"ok": True}
+
+    @router.post("/api/mc/servers/{server_id}/railway")
+    async def put_on_railway(server_id: str, request: Request):
+        """{"key": "..."} the first time. It makes the listener, and turns join to start on."""
+        key = str((await read_json(request)).get("key") or "").strip()
+        if key and not re.fullmatch(r"[A-Za-z0-9_.-]{20,200}", key):
+            raise ApiError("This is not a Railway token.")
+        config = await cubby.server(server_id)
+        code = config.get("gate_token") or secrets.token_urlsafe(18)
+        gate_url = f"https://{request.headers['host']}/api/gate/{code}"
+        made = await cubby.railway.put_listener(server_id, config, gate_url, key)
+        async with cubby.change_server(server_id) as config:
+            config.update(made, gate_token=code)
         return {"ok": True, "server": cubby.server_for_page(server_id, config)}
 
     return router

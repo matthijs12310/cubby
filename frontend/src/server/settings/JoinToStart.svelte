@@ -5,6 +5,7 @@
   import Details from "../../components/Details.svelte";
   import Icon from "../../components/Icon.svelte";
   import MessageLine from "../../components/MessageLine.svelte";
+  import RailwayConnect from "../../components/RailwayConnect.svelte";
   import RailwaySteps from "../../components/RailwaySteps.svelte";
   import Setting from "../../components/Setting.svelte";
   import Switch from "../../components/Switch.svelte";
@@ -77,7 +78,15 @@
         />
       </div>
     {/if}
-    <Details title="Railway setup" isOpen={!server.gate_address}>
+    <RailwayConnect
+      address={server.gate_address}
+      serverId={async () => server.id}
+      onconnected={(changed) => {
+        changeServer(server.id, changed);
+        if (isRunning(server)) loadServers(); // it may need a restart
+      }}
+    />
+    <Details title="With a terminal">
       <RailwaySteps code={server.gate_token} />
       <input
         class="field"

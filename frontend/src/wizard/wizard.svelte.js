@@ -142,10 +142,6 @@ class Wizard {
   back() {
     const { form } = this;
     clearTimeout(this.#nextStepTimer);
-    if (form.step === "railway" && form.isRailwayOpened) {
-      form.isRailwayOpened = false;
-      return;
-    }
     if (form.isForSettings) return form.goTo("address", -1);
     if (form.isDesktop && form.steps.indexOf(form.step) === 1 && !form.before) return this.#backToService();
     if (!form.before) return form.goTo(form.steps[form.steps.indexOf(form.step) - 1], -1);

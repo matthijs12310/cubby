@@ -136,7 +136,7 @@ def make_router(cubby: Cubby) -> APIRouter:
             await cubby.clear_keys(server_id, *KEYS_OF_A_SERVER)
             cubby.pictures.forget(server_id)
             cubby.runs.stopping.pop(server_id, None)
-        await cubby.playit.remove_tunnel(config)
+        await asyncio.gather(cubby.playit.remove_tunnel(config), cubby.railway.remove_listener(config))
         return {"ok": True}
 
     async def must_be_off(server_id: str, servers: dict) -> None:

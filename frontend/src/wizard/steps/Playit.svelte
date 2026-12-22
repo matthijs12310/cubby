@@ -4,7 +4,7 @@
   import Icon from "../../components/Icon.svelte";
   import Pane from "../../components/Pane.svelte";
   import { connectPlayit, disconnectPlayit, playitAction } from "../accounts.js";
-  import Path from "./Path.svelte";
+  import Path from "../../components/Path.svelte";
   import Title from "./Title.svelte";
 
   let { form } = $props();

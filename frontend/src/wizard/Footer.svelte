@@ -5,7 +5,7 @@
   import PowerButton from "../components/PowerButton.svelte";
   import { smoothSize } from "../lib/motion.svelte.js";
   import { priceText } from "../lib/text.js";
-  import { connectPlayit, openRailway } from "./accounts.js";
+  import { connectPlayit } from "./accounts.js";
   import { wizard } from "./wizard.svelte.js";
 
   let { form } = $props();
@@ -27,7 +27,7 @@
       step === "extras" ||
       step === "customSize" ||
       (step === "playit" && form.isPlayitConnected) ||
-      (step === "railway" && form.isRailwayOpened) ||
+      step === "railway" ||
       (step === "world" && form.world === "import" && !!form.worldFile),
   );
   const hasSkip = $derived(
@@ -110,10 +110,6 @@
       >
         {form.isForSettings ? "Done" : "Next"}
       </button>
-    {:else if step === "railway"}
-      <button type="button" class="btn primary" onclick={() => openRailway(form)}
-        ><Icon name="full" size={16} />Open Railway</button
-      >
     {:else if step === "playit" && !form.draft?.playit_secret_set && form.playit.step !== "waiting"}
       <button type="button" class="btn primary" onclick={() => connectPlayit(form)}
         ><Icon name="full" size={16} />Open playit.gg</button

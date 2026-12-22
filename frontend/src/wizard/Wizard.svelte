@@ -62,13 +62,7 @@
   });
 
   // What changes the height of a step while you are in it.
-  const height = $derived([
-    form.isDesktop || versionsOf(form.kind),
-    form.playit,
-    form.isRailwayOpened,
-    form.draft,
-    form.worldFile,
-  ]);
+  const height = $derived([form.isDesktop || versionsOf(form.kind), form.playit, form.draft, form.worldFile]);
 
   const isWaitingForPlayit = $derived(
     wizard.isOpen &&
