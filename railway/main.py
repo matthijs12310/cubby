@@ -129,9 +129,12 @@ async def server_list(proto: int, r, w) -> None:
         d = await asyncio.wait_for(dashboard(max_age=10), 4)
     except TimeoutError:
         d = {}
+    # Minecraft refuses a longer answer.
+    icon = {"favicon": f"data:image/png;base64,{d['icon']}"} if 0 < len(d.get("icon") or "") < 30_000 else {}
     text = {"wait": "Starting...", "on": "Online"}.get(d.get("status"), "Asleep - join to start")
     await read_packet(r)
     w.write(packet(0, string(json.dumps({
+        **icon,
         "version": {"name": "Cubby", "protocol": proto},
         "players": {"max": d.get("max_players") or 0, "online": d.get("online") or 0},
         "description": {"text": f"{d.get('name') or 'Minecraft server'}\n{text}"}}))))
