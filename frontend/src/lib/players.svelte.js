@@ -16,7 +16,9 @@ export function followPlayers(id, onerror = () => {}) {
         const question = known ? `?since=${known}` : "";
         const url = `/api/mc/servers/${id}/players${question}`;
         const answer = await api("GET", url, undefined, undefined, stop.signal);
-        show(id, answer);
+        // The server is faster than the cube in a button: the lists wait until that button is done.
+        if (isAtWork(id)) waiting[id] = answer;
+        else show(id, answer);
         onerror("");
         known = answer.v;
         pause = answer.v ? 100 : answer.live ? 2500 : 6000;
@@ -32,18 +34,29 @@ export function followPlayers(id, onerror = () => {}) {
 }
 
 function show(id, answer) {
+  delete waiting[id];
   data.players[id] = answer;
   const server = findServer(id);
   if (!server || !answer.live || !isRunning(server)) return;
   if (String(server.state.players) !== String(answer.online)) server.state.players = answer.online;
 }
 
-/** What is being changed now: "server action name". */
-export const busyPlayers = new SvelteSet();
+/** What is being changed now: "server button name". */
+const busyPlayers = new SvelteSet();
+
+/** Server id -> new lists that came while a button was at work. */
+const waiting = {};
+
+/** The star is one button: it makes someone operator, and takes it away again. */
+export const buttonOf = (action) => (action === "deop" ? "op" : action);
+
+const keyOf = (id, action, name) => `${id} ${buttonOf(action)} ${name}`;
+export const isPlayerBusy = (id, action, name) => busyPlayers.has(keyOf(id, action, name));
+const isAtWork = (id) => [...busyPlayers].some((key) => key.startsWith(`${id} `));
 
 /** `action` is like "ban". Gives the answer of Minecraft when it did nothing, like "already banned", or "". */
 export async function changePlayer(id, action, name) {
-  const key = `${id} ${action} ${name}`;
+  const key = keyOf(id, action, name);
   if (busyPlayers.has(key)) return "";
   busyPlayers.add(key);
   try {
@@ -56,6 +69,7 @@ export async function changePlayer(id, action, name) {
     return didNothing ? text : "";
   } finally {
     busyPlayers.delete(key);
+    if (waiting[id] && !isAtWork(id)) show(id, waiting[id]); // it went wrong, or they came just now
   }
 }
 

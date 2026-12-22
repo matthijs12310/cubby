@@ -5,7 +5,7 @@
   import List from "../../components/List.svelte";
   import MessageLine from "../../components/MessageLine.svelte";
   import Spinner from "../../components/Spinner.svelte";
-  import { busyPlayers } from "../../lib/players.svelte.js";
+  import { buttonOf, isPlayerBusy } from "../../lib/players.svelte.js";
 
   let {
     server,
@@ -19,7 +19,7 @@
     extra = undefined,
   } = $props();
 
-  const isBusy = (action, name) => busyPlayers.has(`${server.id} ${action} ${name}`);
+  const isBusy = (action, name) => isPlayerBusy(server.id, action, name);
   /** Where a message shows. */
   const rowOf = (name) => `${card.id}:${name}`;
 </script>
@@ -27,7 +27,7 @@
 {#snippet player(name)}
   <div class="line">
     <Avatar {name} /><span class="grow one-line">{name}</span>
-    {#each card.buttons(name) as { action, label, icon, text, class: className } (action)}
+    {#each card.buttons(name) as { action, label, icon, text, class: className } (buttonOf(action))}
       <button
         type="button"
         class={["btn compact", className, { square: !text, working: isBusy(action, name) }]}

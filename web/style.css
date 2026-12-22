@@ -199,6 +199,8 @@ h2 .icon,
   transition:
     transform 0.14s,
     border-color 0.15s,
+    background-color 0.15s,
+    color 0.15s,
     opacity 0.15s;
 }
 .btn:hover:not(:disabled) {
