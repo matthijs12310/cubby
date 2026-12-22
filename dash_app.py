@@ -30,7 +30,7 @@ SECRET_NAME = _setting("MODAL_SECRET_NAME", "cloud-gaming-auth")
 DICT_NAME = _setting("MODAL_DICT_NAME", "cloud-gaming-state")
 REGION = _setting("MODAL_REGION", "eu")
 # Minecraft worlds, plugins and backups (one folder per server).
-SERVERS_VOLUME_NAME = _setting("MODAL_SERVERS_VOLUME", "cloud-gaming-servers")
+SERVERS_VOLUME_NAME = _setting("MODAL_SERVERS_VOLUME", "cubby-servers")
 NOVNC_VERSION = "v1.7.0"
 # Settings chosen at deploy time, baked into the images so the containers use the same values.
 DEPLOY_ENV = {
@@ -52,7 +52,20 @@ RATE_MAX_FAILS = 6
 app = modal.App(APP_NAME)
 state_dict = modal.Dict.from_name(DICT_NAME, create_if_missing=True)
 auth_secret = modal.Secret.from_name(SECRET_NAME)
+
+
+def _volume_exists(name: str) -> bool:
+    try:
+        modal.Volume.from_name(name).hydrate()
+        return True
+    except modal.exception.NotFoundError:
+        return False
+
+
 if modal.is_local():
+    # Before December 2026 the volume had another name. Renaming it keeps the files.
+    if SERVERS_VOLUME_NAME == "cubby-servers" and not _volume_exists("cubby-servers") and _volume_exists("cloud-gaming-servers"):
+        modal.Volume.rename("cloud-gaming-servers", "cubby-servers")
     modal.Volume.objects.create(SERVERS_VOLUME_NAME, version=2, allow_existing=True)
 servers_volume = modal.Volume.from_name(SERVERS_VOLUME_NAME, create_if_missing=True)
 # Region for Minecraft / Windows sandboxes (None = anywhere).
