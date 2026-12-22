@@ -4,8 +4,8 @@
   import FadingText from "../components/FadingText.svelte";
   import HelpButton from "../components/HelpButton.svelte";
   import Icon from "../components/Icon.svelte";
+  import IconButton from "../components/IconButton.svelte";
   import PowerButton from "../components/PowerButton.svelte";
-  import ServerIcon from "../components/ServerIcon.svelte";
   import { ask } from "../lib/bubble.svelte.js";
   import { data } from "../lib/data.svelte.js";
   import { fillTo, openSideways, smoothSize } from "../lib/motion.svelte.js";
@@ -78,16 +78,13 @@
   >
     <i class="arrow"></i>
   </button>
-  <button
-    type="button"
-    class="tile server-icon {color}"
+  <IconButton
+    {server}
+    class="server-icon {color}"
     data-part="icon"
-    title="Icon"
-    aria-label="Pick an icon"
     inert={!data.areServersReal}
     onclick={(event) => pickIcon(server, event.currentTarget, message)}
-    ><ServerIcon {server} size={22} /></button
-  >
+  />
   <div class="who" data-part="who" bind:this={who}>
     <h1 class="one-line">{server.name}</h1>
     <i class="dot phone-dot {color}"></i>
@@ -144,7 +141,7 @@
       grid-template-columns: auto auto minmax(0, 1fr) auto auto;
       gap: 0 8px;
     }
-    .server-icon,
+    .head > :global(.server-icon),
     .status .dot {
       display: none;
     }

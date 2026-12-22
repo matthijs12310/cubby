@@ -2,8 +2,11 @@
 <script>
   import ExperimentalMark from "../../components/ExperimentalMark.svelte";
   import Icon from "../../components/Icon.svelte";
+  import IconButton from "../../components/IconButton.svelte";
+  import MessageLine from "../../components/MessageLine.svelte";
   import { kindOf, SIZES } from "../../lib/minecraft.js";
   import { isExperimental, versionsOf } from "../../lib/versions.svelte.js";
+  import { chooseIcon } from "../../server/icon.js";
   import { STARTERS } from "../starters.js";
   import { wizard } from "../wizard.svelte.js";
   import Title from "./Title.svelte";
@@ -16,6 +19,18 @@
     if (!form.address || form.address === "modal") return "New address each start";
     return form.address === "playit" && !form.isPlayitConnected ? "Not connected yet" : "";
   });
+
+  async function pickIcon(button) {
+    try {
+      const choice = await chooseIcon(button, form.picture ? "own:" : form.icon);
+      if (!choice) return;
+      form.picture = choice.image ? choice : null;
+      if (!choice.image) form.icon = choice.icon;
+      form.save();
+    } catch (error) {
+      form.showError("icon", error.message);
+    }
+  }
 
   const rows = $derived([
     { step: "kind", icon: kind.icon, label: "Kind", value: kind.name, experimental: kind.experimental },
@@ -54,16 +69,24 @@
 </script>
 
 <Title text="Give it a name" />
-<input
-  class="field"
-  type="text"
-  name="name"
-  maxlength="40"
-  placeholder={form.automaticName}
-  aria-label="Name"
-  bind:value={form.name}
-  oninput={() => form.save()}
-/>
+<div class="row name">
+  <IconButton
+    server={{ id: form.draft?.id, icon: form.icon }}
+    picture={form.picture?.image}
+    onclick={(event) => pickIcon(event.currentTarget)}
+  />
+  <input
+    class="field"
+    type="text"
+    name="name"
+    maxlength="40"
+    placeholder={form.automaticName}
+    aria-label="Name"
+    bind:value={form.name}
+    oninput={() => form.save()}
+  />
+</div>
+<MessageLine message={form.errorAt("icon")} />
 <div class="rows">
   {#each rows as { step, icon, label, value, note, experimental, isAddress }}
     <button type="button" class={{ "with-address": isAddress }} onclick={() => wizard.edit(step)}>
@@ -81,12 +104,15 @@
 </div>
 
 <style>
+  .name {
+    gap: 14px;
+  }
   .rows {
     overflow: hidden;
     border: 1px solid var(--line);
     border-radius: 13px;
   }
-  button {
+  .rows button {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -95,13 +121,13 @@
     padding: 0 15px;
     transition: background-color 0.15s;
   }
-  button + button {
+  .rows button + button {
     border-top: 1px solid var(--line);
   }
-  button:hover {
+  .rows button:hover {
     background: var(--card);
   }
-  button:focus-visible {
+  .rows button:focus-visible {
     outline-offset: -3px;
   }
   button > :global(.icon) {

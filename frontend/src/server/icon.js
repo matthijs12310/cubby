@@ -8,16 +8,25 @@ const PAGE_PIXELS = 128;
 /** In the server list of Minecraft. */
 const GAME_PIXELS = 64;
 
+/** Gives {icon}, or {image, game} for your own picture. Gives nothing when you close the bubble. */
+export async function chooseIcon(button, picked) {
+  const icon = await openBubble(button, IconPicker, { picked });
+  if (icon === undefined) return null;
+  if (icon !== "own") return { icon };
+  const file = await pickPicture();
+  const how = { isSquare: true, type: "image/png" };
+  return {
+    image: await smallerPicture(file, { size: PAGE_PIXELS, ...how }),
+    game: await smallerPicture(file, { size: GAME_PIXELS, ...how }),
+  };
+}
+
+export const sendPicture = (id, picture) => sendChange(id, picture, "PUT", "/pic/icon");
+
 export async function pickIcon(server, button, message) {
-  const icon = await openBubble(button, IconPicker, { picked: server.icon || "" });
-  if (icon === undefined) return;
   try {
-    if (icon !== "own") return await sendChange(server.id, { icon });
-    const file = await pickPicture();
-    const how = { isSquare: true, type: "image/png" };
-    const image = await smallerPicture(file, { size: PAGE_PIXELS, ...how });
-    const game = await smallerPicture(file, { size: GAME_PIXELS, ...how });
-    await sendChange(server.id, { image, game }, "PUT", "/pic/icon");
+    const choice = await chooseIcon(button, server.icon || "");
+    if (choice) await (choice.image ? sendPicture(server.id, choice) : sendChange(server.id, choice));
   } catch (error) {
     message.error(error.message);
   }

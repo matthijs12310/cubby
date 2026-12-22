@@ -1,6 +1,7 @@
 /** The Create button: makes a real server of the choices. It can be tried again after an error. */
 import { api } from "../lib/api.js";
 import { uploadWorld } from "../lib/upload-world.js";
+import { sendPicture } from "../server/icon.js";
 
 export async function createServer(form) {
   const show = (text, part) => (form.progress = { text, part });
@@ -14,6 +15,11 @@ export async function createServer(form) {
   if (form.world === "import" && form.placedFile !== form.worldFile) await placeWorld(form, id, show);
 
   show("Almost done", 0.92);
+  if (form.picture) {
+    await sendPicture(id, form.picture);
+    form.icon = "own:"; // the server has it now, and the change below leaves it there
+    form.picture = null;
+  }
   if (form.starter === "railway") await api("POST", `${url}/gate`, { address: form.railwayAddress.trim() });
   else if (form.draft.gate_token) await api("POST", `${url}/gate`, { action: "off" });
   await api("POST", `${url}/wake`, { action: form.starter === "link" ? "on" : "off" });

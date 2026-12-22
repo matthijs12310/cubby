@@ -3,9 +3,9 @@
   import { onMount } from "svelte";
   import ExperimentalMark from "../../components/ExperimentalMark.svelte";
   import Icon from "../../components/Icon.svelte";
+  import IconButton from "../../components/IconButton.svelte";
   import MessageLine from "../../components/MessageLine.svelte";
   import Select from "../../components/Select.svelte";
-  import ServerIcon from "../../components/ServerIcon.svelte";
   import Setting from "../../components/Setting.svelte";
   import TextField from "../../components/TextField.svelte";
   import { data } from "../../lib/data.svelte.js";
@@ -80,14 +80,7 @@
 <div class="card column">
   <h2><Icon name="cube" />General</h2>
   <div class="row">
-    <button
-      type="button"
-      class="tile on"
-      title="Icon"
-      aria-label="Pick an icon"
-      onclick={(event) => pickIcon(server, event.currentTarget, nameMessage)}
-      ><ServerIcon {server} size={22} /></button
-    >
+    <IconButton {server} onclick={(event) => pickIcon(server, event.currentTarget, nameMessage)} />
     <TextField
       class={["field grow", { wrong: nameMessage.current?.isError }]}
       value={server.name}

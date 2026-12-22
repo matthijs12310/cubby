@@ -35,6 +35,9 @@ export class NewServer {
   name = $state("");
   /** The name it gets when you type nothing. */
   automaticName = $state(freeName());
+  icon = $state("");
+  /** Your own picture: {image, game}. It is sent when the server is made. */
+  picture = $state.raw(null);
   kind = $state("paper");
   version = $state("latest");
   size = $state("small");
@@ -134,6 +137,7 @@ export class NewServer {
     const needsPlayit = draft.draft === "playit";
     this.draft = draft;
     this.name = draft.name;
+    this.icon = draft.icon || "";
     this.kind = kindOf(draft).id;
     this.version = draft.version || "latest";
     this.mode = draft.mode;
@@ -214,6 +218,7 @@ export class NewServer {
     const { ram_mb, cpu, cpu_min } = this.machine;
     return {
       name: this.name.trim() || this.automaticName || freeName(),
+      icon: this.icon,
       kind: this.kind,
       version: this.version,
       ram_mb,
