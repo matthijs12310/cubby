@@ -8,7 +8,8 @@ What is saved in the Modal Dict:
   mc_plugins:<id>     which plugin file came from which Modrinth project
   mc_pic:<what>:<id>  pictures: "icon", "game" (the icon for Minecraft itself) and "bg" (friends page)
   has_card            a credit card is linked to Modal, so there is more credit (routes/credits.py)
-  mc_claim:<id>, mc_playit_hello:<id>, mc_playit_lock:<id>   connecting to playit.gg
+  mc_playit           the connections with playit.gg: {connection id: its key}, see playit_setup.py
+  mc_playit_claim, mc_playit_hello:<id>, mc_playit_lock:<id>   making a connection and its addresses
   mc_backup:<id>, mc_backup_at:<id>                          a backup that is being made
   mc_latest:<kind>, mc_exp:<kind>, mc_fast:<version>         see versions.py and server_status.py
   railway             your Railway token and the project for join to start, see railway.py
@@ -42,7 +43,7 @@ from .versions import Versions
 
 # Everything that is saved about one server, next to its settings and its folder.
 KEYS_OF_A_SERVER = (
-    "mc_run", "mc_net", "mc_claim", "mc_plugins", "mc_playit_hello", "mc_playit_lock",
+    "mc_run", "mc_net", "mc_plugins",
     "mc_backup", "mc_backup_at", "mc_pic:icon", "mc_pic:game", "mc_pic:bg",
 )
 

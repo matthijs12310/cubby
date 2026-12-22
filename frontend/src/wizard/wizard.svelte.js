@@ -69,6 +69,12 @@ class Wizard {
     if (this.form.isForSettings) this.#nextForm = this.#keptForm;
   }
 
+  /** The playit page. A server that is not finished waits in the menu. */
+  openAddresses() {
+    this.close();
+    open(linkTo.playit());
+  }
+
   /** The window is faded away. */
   gone() {
     if (this.isOpen) return;
@@ -165,7 +171,7 @@ class Wizard {
     const { form } = this;
     const needsMore =
       form.address === "minekube" ||
-      // Pick playit.gg again: its address, and Disconnect.
+      // Pick playit.gg again: its address, and Bedrock.
       (form.address === "playit" && (!form.isPlayitConnected || form.addressBefore === "playit"));
     if (form.step === "address" && needsMore) return form.goTo(form.address, 1);
     return this.#saveAddress(form);

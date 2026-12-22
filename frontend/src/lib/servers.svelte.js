@@ -19,6 +19,7 @@ export async function loadServers() {
     if (changesBefore !== changes) return loadServers();
     data.pricing = answer.pricing ?? null;
     data.latest = answer.latest ?? data.latest;
+    data.hasPlayit = !!answer.playit;
     show(answer.servers ?? []);
     data.problem = "";
     data.loaded = data.areServersReal = true;

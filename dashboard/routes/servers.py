@@ -26,9 +26,10 @@ def make_router(cubby: Cubby) -> APIRouter:
     async def list_servers():
         servers = await cubby.servers(recent=True)
         kinds = sorted({kind_of(config) for config in servers.values()})
-        statuses, latest = await asyncio.gather(
+        statuses, latest, connections = await asyncio.gather(
             asyncio.gather(*[cubby.status.of(server_id, config) for server_id, config in servers.items()]),
             asyncio.gather(*[cubby.versions.latest(kind) for kind in kinds]),
+            cubby.read_recent("mc_playit", {}),
         )
         items = [{**cubby.server_for_page(server_id, config), "state": status}
                  for (server_id, config), status in zip(servers.items(), statuses)]
@@ -37,6 +38,7 @@ def make_router(cubby: Cubby) -> APIRouter:
             "ok": True,
             "servers": items,
             "region": cubby.region,
+            "playit": bool(connections) or any(config.get("playit_secret") for config in servers.values()),
             "latest": dict(zip(kinds, latest)),
             "pricing": {**pricing.mc_rates(cubby.region), "overhead_mb": EXTRA_MEMORY_MB},
         }
@@ -122,6 +124,7 @@ def make_router(cubby: Cubby) -> APIRouter:
 
     @router.delete("/api/mc/servers/{server_id}")
     async def delete(server_id: str):
+        await cubby.playit.connections()  # keeps the connection and the address of this server for another one
         async with cubby.lock:
             servers = await cubby.servers_to_change()
             await must_be_off(server_id, servers)
@@ -136,7 +139,7 @@ def make_router(cubby: Cubby) -> APIRouter:
             await cubby.clear_keys(server_id, *KEYS_OF_A_SERVER)
             cubby.pictures.forget(server_id)
             cubby.runs.stopping.pop(server_id, None)
-        await asyncio.gather(cubby.playit.remove_tunnel(config), cubby.railway.remove_listener(config))
+        await cubby.railway.remove_listener(config)
         return {"ok": True}
 
     async def must_be_off(server_id: str, servers: dict) -> None:

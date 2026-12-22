@@ -5,6 +5,7 @@
   import PowerButton from "../components/PowerButton.svelte";
   import { smoothSize } from "../lib/motion.svelte.js";
   import { priceText } from "../lib/text.js";
+  import { data } from "../lib/data.svelte.js";
   import { connectPlayit } from "./accounts.js";
   import { wizard } from "./wizard.svelte.js";
 
@@ -114,7 +115,7 @@
       >
         {form.isForSettings ? "Done" : "Next"}
       </button>
-    {:else if step === "playit" && !form.draft?.playit_secret_set && form.playit.step !== "waiting"}
+    {:else if step === "playit" && !data.hasPlayit && !form.draft?.playit_secret_set && form.playit.step !== "waiting"}
       <button type="button" class="btn primary" onclick={() => connectPlayit(form)}
         ><Icon name="full" size={16} />Open playit.gg</button
       >

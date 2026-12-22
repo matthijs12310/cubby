@@ -14,12 +14,12 @@ WORLD_FOLDERS = ("world", "world_nether", "world_the_end")
 
 
 def run(state_dict, volume, server_id: str, name: str, action: str) -> dict:
-    """`name` is the backup to restore, or "<upload id>:<number of parts>" for an import."""
+    """`name` is the backup to restore, or "<upload id>:<number of parts>" for an import, or the playit.gg connection."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", server_id):
         return {"ok": False, "error": "bad server id"}
     config = (state_dict.get("mc_servers") or {}).get(server_id) or {}
     if action == "playit":
-        return _say_hello_to_playit(state_dict, server_id, config)
+        return _say_hello_to_playit(state_dict, name)
 
     volume.reload()  # a warm machine still sees the files of its previous call
     folder = Path("/data/servers") / server_id
@@ -35,12 +35,12 @@ def run(state_dict, volume, server_id: str, name: str, action: str) -> dict:
     return result
 
 
-def _say_hello_to_playit(state_dict, server_id: str, config: dict) -> dict:
+def _say_hello_to_playit(state_dict, connection_id: str) -> dict:
     """A short run of the playit program, see dashboard/playit_setup.py."""
-    key = config.get("playit_secret")
+    key = ((state_dict.get("mc_playit") or {}).get(connection_id) or {}).get("key")
     if not key:
         return {"ok": False}
-    return playit.say_hello(key, lambda: state_dict.get(f"mc_playit_hello:{server_id}"))
+    return playit.say_hello(key, lambda: state_dict.get(f"mc_playit_hello:{connection_id}"))
 
 
 def _backup(state_dict, server_id: str, folder: Path) -> dict:

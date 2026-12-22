@@ -4,10 +4,11 @@
       /#minecraft/my-server/settings       a tab of a server (without a tab: the console)
       /#minecraft/my-server/files/world    a folder of a server
       /#files/servers                      a folder
+      /#playit                             the addresses of playit.gg
       /#desktop/windows                    a desktop */
 import { switchServer } from "../server/switch-server.js";
 
-const PAGES = ["home", "minecraft", "files", "desktop"];
+const PAGES = ["home", "minecraft", "files", "playit", "desktop"];
 const TABS = ["console", "players", "plugins", "backups", "files", "settings"];
 
 export const page = $state(readAddress());
@@ -33,6 +34,7 @@ const link = (...parts) => "#" + parts.filter(Boolean).map(encodeURIComponent).j
 
 export const linkTo = {
   home: () => location.pathname,
+  playit: () => link("playit"),
   desktop: (id) => link("desktop", id),
   server: (id, tab) => link("minecraft", id, tab === "console" ? "" : tab),
   /** `folder` is like "servers/my-server/world". */

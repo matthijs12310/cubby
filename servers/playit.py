@@ -1,7 +1,6 @@
 """Small client for the playit.gg API: connect an account, make a tunnel, read its address.
 
-Every Minecraft server gets its own playit agent (its own secret key), because two running servers
-must not use the same agent. The calls are the ones playit's own open source agent uses.
+Two running servers must not use the same playit agent (the same secret key), see dashboard/playit_setup.py. The calls are the ones playit's own open source agent uses.
 """
 
 import secrets
@@ -16,11 +15,12 @@ AGENT_VERSION = "playit 2.1.1"
 LOCAL_PORT = 25565
 BEDROCK = "nethernet-with-signaling"  # the free tunnel type for Bedrock
 BEDROCK_PORT = 19132
+CLOSED_PORT = 1  # for the addresses of servers that are off: nobody listens there
 
 # Errors of /v1/tunnels/create that the user can solve. All others show playit's own code.
 CREATE_ERRORS = {
     "RequiresVerifiedAccount": "Verify your email address on playit.gg first, then press Try again.",
-    "RequiresPlayitPremium": "Your playit.gg account has no free tunnel left. Remove one there, then press Try again.",
+    "RequiresPlayitPremium": "Your playit.gg account has no place for another address. Delete one on the playit page.",
     "AgentVersionTooOld": "playit.gg could not see this server. Press Try again.",
 }
 
@@ -72,23 +72,36 @@ def tunnel_type(kind: str) -> str:
     return "terraria" if kind in software.TERRARIA_KINDS else "minecraft-java"
 
 
-async def find_tunnel(key: str, type_: str) -> dict:
-    """`type_` comes from tunnel_type(). Gives {"address", "id", "pending", "problem"} of the tunnel of this agent."""
+def port_of(type_: str) -> int:
+    return BEDROCK_PORT if type_ == BEDROCK else LOCAL_PORT
+
+
+async def read_agent(key: str) -> dict:
+    """{"id", "premium", "tunnels"} of the agent with this key. A tunnel has "id", "type", "address" ("" while playit
+    makes it), "port" on our machine, and "problem"."""
     d = await _call("/v1/agents/rundata", {}, key)
-    out = {"address": "", "id": None, "pending": "", "problem": ""}
-    mine = [t for t in d.get("tunnels") or [] if t.get("tunnel_type") == type_]
-    waiting = [t for t in d.get("pending") or [] if t.get("tunnel_type") == type_]
-    if mine:
-        out.update(id=mine[0]["id"], address=str(mine[0].get("display_address") or "")[:120])
-        if mine[0].get("disabled_reason"):
-            out["problem"] = f"playit turned this tunnel off: {mine[0]['disabled_reason']}"
-    elif waiting:
-        out.update(id=waiting[0]["id"], pending=str(waiting[0].get("status_msg") or "Making the address")[:200])
-    return out
+    tunnels = []
+    for t in d.get("tunnels") or []:
+        fields = {f.get("name"): f.get("value") for f in (t.get("agent_config") or {}).get("fields") or []}
+        port = str(fields.get("local_port") or "")
+        off = t.get("disabled_reason")
+        tunnels.append({
+            "id": t["id"], "type": t.get("tunnel_type") or "", "address": str(t.get("display_address") or "")[:120],
+            "port": int(port) if port.isdigit() else None, "problem": f"playit turned this address off: {off}" if off else "",
+        })
+    for t in d.get("pending") or []:
+        tunnels.append({"id": t["id"], "type": t.get("tunnel_type") or "", "address": "", "port": None, "problem": ""})
+    return {"id": d["agent_id"], "premium": bool((d.get("permissions") or {}).get("has_premium")), "tunnels": tunnels}
+
+
+async def set_port(key: str, agent_id: str, tunnel_id: str, port: int) -> None:
+    """Where the players of this address go on the machine of the server. playit does it in about 2 seconds."""
+    await _call("/tunnels/update", {"tunnel_id": tunnel_id, "local_ip": "127.0.0.1", "local_port": port,
+                                    "agent_id": agent_id, "enabled": True}, key)
 
 
 async def create_tunnel(key: str, name: str, type_: str) -> str:
-    protocol, port = ("both", BEDROCK_PORT) if type_ == BEDROCK else ("tcp", LOCAL_PORT)
+    protocol, port = "both" if type_ == BEDROCK else "tcp", port_of(type_)
     name = "".join(ch for ch in name if ch.isascii() and (ch.isalnum() or ch in " -_")).strip()[:30] or "cubby"
     agent_id = (await _call("/v1/agents/rundata", {}, key))["agent_id"]
     try:

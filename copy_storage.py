@@ -79,6 +79,8 @@ def settings_to_copy(old, new) -> dict:
         for name in KEPT_KEYS:
             if (value := old.get(f"{name}:{server_id}")) is not None:
                 settings[f"{name}:{server_id}"] = value
+    if connections := old.get("mc_playit"):  # playit.gg, also with the addresses that no server uses
+        settings["mc_playit"] = {**(new.get("mc_playit") or {}), **connections}
     return {**settings, "mc_servers": new_servers}
 
 

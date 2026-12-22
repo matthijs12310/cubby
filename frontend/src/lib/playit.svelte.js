@@ -1,0 +1,122 @@
+/** The connections with playit.gg and their addresses. The steps are in dashboard/playit_setup.py. */
+import { api, wait } from "./api.js";
+import { loadServers } from "./servers.svelte.js";
+
+/** The kinds of addresses. The ids are those of playit.gg. */
+export const ADDRESS_KINDS = [
+  { id: "minecraft-java", name: "Java", icon: "cube" },
+  { id: "nethernet-with-signaling", name: "Bedrock", icon: "phone" },
+  { id: "terraria", name: "Terraria", icon: "tree" },
+];
+
+export const playit = $state({
+  loaded: false,
+  /** Why it could not be loaded. */
+  problem: "",
+  /** [{id, problem, used_by, addresses: [{id, type, address, problem, server, fits}]}] `used_by` is the server that
+      is on, `fits` are the servers that can use the address. "" is nobody. */
+  connections: [],
+  premium: false,
+  places: 4,
+  /** Connecting: {step: "off", "waiting" or "connected", url, problem} */
+  claim: { step: "off" },
+  /** Connection id -> the kinds of addresses that are being made. */
+  making: {},
+});
+
+/** Goes up with every change here, so an older answer is not shown. */
+let changes = 0;
+
+export async function loadPlayit() {
+  const changesBefore = changes;
+  try {
+    const { connections, premium, places } = await api("GET", "/api/playit");
+    if (changesBefore !== changes) return;
+    Object.assign(playit, { connections, premium, places, problem: "", loaded: true });
+  } catch (error) {
+    if (!playit.loaded) playit.problem = error.message;
+  }
+}
+
+/** Does something, and shows how it is after that. */
+async function change(work) {
+  changes += 1;
+  try {
+    return await work();
+  } finally {
+    changes += 1;
+    await Promise.all([loadPlayit(), loadServers()]);
+  }
+}
+
+const pathOf = (connection, address) => `/api/playit/${connection.id}/addresses/${address.id}`;
+
+export function assign(connection, address, server) {
+  for (const { addresses } of playit.connections)
+    for (const other of addresses)
+      if (server && other.server === server && other.type === address.type) other.server = "";
+  address.server = server; // at once. When it goes wrong, the next list puts it back
+  return change(() => api("PATCH", pathOf(connection, address), { server }));
+}
+
+export const deleteAddress = (connection, address) =>
+  change(() => api("DELETE", pathOf(connection, address)));
+
+export const removeConnection = (connection) => change(() => api("DELETE", `/api/playit/${connection.id}`));
+
+export async function addAddress(connection, type) {
+  const { id } = connection;
+  playit.making[id] = [...(playit.making[id] ?? []), type];
+  try {
+    for (;;) {
+      const answer = await api("POST", `/api/playit/${id}/addresses`, { type });
+      if (answer.step === "problem") throw new Error(answer.problem);
+      if (answer.step === "made") break;
+      await wait(2500);
+    }
+    await change(async () => {});
+  } finally {
+    const left = [...playit.making[id]];
+    left.splice(left.indexOf(type), 1);
+    playit.making[id] = left;
+  }
+}
+
+/** Playit.gg makes the name of a new address in some seconds. */
+export const isMakingAddress = () =>
+  playit.connections.some(({ addresses }) => addresses.some(({ address, problem }) => !address && !problem));
+
+// ---- connecting
+
+/** Call it in a click: it opens playit.gg in a new tab. */
+export async function connect() {
+  // Open the tab during the click, or the browser blocks it as a popup.
+  const tab = window.open("", "_blank");
+  try {
+    playit.claim = await api("POST", "/api/playit/connect");
+  } catch (error) {
+    playit.claim = { step: "off", problem: error.message };
+  }
+  if (tab && playit.claim.step === "waiting") {
+    tab.opener = null;
+    tab.location = playit.claim.url;
+  } else tab?.close();
+}
+
+export const stopConnecting = async () => (playit.claim = await api("POST", "/api/playit/cancel"));
+
+/** Asks again and again until you approved it. Gives a function that stops it. */
+export function followClaim() {
+  let isStopped = false;
+  (async () => {
+    while (!isStopped) {
+      const answer = await api("POST", "/api/playit/check").catch(() => null);
+      if (isStopped) return;
+      if (answer?.step === "connected") await loadPlayit();
+      if (answer) playit.claim = answer;
+      if (answer && answer.step !== "waiting") return;
+      await wait(2500);
+    }
+  })();
+  return () => (isStopped = true);
+}

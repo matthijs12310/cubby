@@ -16,7 +16,7 @@ from .server_settings import EXTRA_MEMORY_MB, kind_of
 SUPERVISOR_PORT = 8080
 MINECRAFT_PORT = 25565
 # What a running server takes over when only Minecraft restarts.
-RESTART_SETTINGS = ("props", "address", "minekube_name", "playit_secret", "playit_address", "version", "idle_min", "gate_token", "mods",
+RESTART_SETTINGS = ("props", "address", "minekube_name", "playit_secret", "playit_address", "playit_tunnel", "version", "idle_min", "gate_token", "mods",
                     "bedrock", "playit_bedrock_address")
 
 
@@ -40,6 +40,9 @@ class ServerPower:
 
             if kind_of(config) == "bedrock" and not mc_host.bedrock_address(config):
                 raise ApiError("Connect playit.gg in the server settings first. Bedrock players can only join through it.")
+
+            await self.cubby.playit.must_be_free(server_id, config)
+            self.cubby.in_background(self.cubby.playit.open_ports(server_id, config))
 
             await self._add_mods(server_id, config)
             run = {"token": secrets.token_urlsafe(24), "started_at": time.time(), "cfg": config}
@@ -70,7 +73,7 @@ class ServerPower:
             if config.get("address") != "playit" or not mc_host.uses_bedrock(config) or config.get("playit_bedrock_address"):
                 return
             try:
-                answer = await self.cubby.playit.check(server_id, config)
+                answer = await self.cubby.playit.check_server(server_id, config)
             except Exception:
                 return
             if answer["step"] not in ("pending", "ready") or answer.get("bedrock_step") == "problem":
@@ -119,6 +122,8 @@ class ServerPower:
         run = await self.cubby.runs.find(server_id)
         if not config or not run:
             raise ApiError("The server is not running.", 409)
+        await self.cubby.playit.must_be_free(server_id, config)
+        self.cubby.in_background(self.cubby.playit.open_ports(server_id, config))
         await self._add_mods(server_id, config)
         icon = await self.cubby.pictures.for_minecraft(server_id, config)
         settings = mc_host.build_env(server_id, {**run, "cfg": config, "icon": icon})

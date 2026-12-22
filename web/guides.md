@@ -51,7 +51,7 @@
 For friends on phones and on Windows, with plugins and the best ping. Works on Paper, Purpur and Folia from 1.20.5.
 
 1. Open the server, then **Settings**, then **Join address**.
-2. Pick **playit.gg** and connect it. The account is free.
+2. Pick **playit.gg**. The first time you connect it, the account is free.
 3. Turn on **Bedrock players too**. You get a second address.
 4. Restart the server.
 5. On Bedrock: **Servers**, then **Add server**. Type that address, with port `19132`.
@@ -71,12 +71,23 @@ After a big Minecraft update, Geyser can need some days before Bedrock players c
 
 > It is slower than playit.gg, and strangers can find your server. Keep the whitelist on.
 
+## Addresses of playit.gg
+<!-- playit link -->
+You connect playit.gg once, for all your servers. A free account has two connections and four addresses.
+
+1. Press **+** in a connection to make an address.
+2. Pick the server that gets it. You can change that later, and the address stays the same.
+
+- One server at a time can be on with a connection. For two servers together, give them addresses of different connections.
+- An address cannot go to the other connection.
+- When you delete a server, its address stays here for the next one.
+
 ## A server only for Bedrock
 <!-- home phone -->
 Microsoft's own server: it feels the most like Bedrock, but Java players cannot join, and there are no plugins.
 
 1. Press **New**, then **Minecraft**, then **Bedrock**.
-2. Connect playit.gg. The account is free, and it is the only way in.
+2. Connect playit.gg, if you did not do that before. The account is free, and it is the only way in.
 3. Press **Create**, then **Start**.
 4. In Minecraft: **Servers**, then **Add server**. Type the address, with port `19132`.
 

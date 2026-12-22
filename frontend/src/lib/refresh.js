@@ -1,5 +1,6 @@
 /** Asks Modal for news again and again, while you look at the page. */
 import { data } from "./data.svelte.js";
+import { isMakingAddress, loadPlayit } from "./playit.svelte.js";
 import { page } from "./page.svelte.js";
 import { loadServers } from "./servers.svelte.js";
 import { isStopping, loadDesktops } from "./desktops.svelte.js";
@@ -11,7 +12,9 @@ const BUSY_MS = 2000;
 const isBusy = () =>
   data.servers.some(
     (server) => !server.draft && !["stopped", "running", "error"].includes(server.state.status),
-  ) || data.desktops.some(({ id, state }) => ["starting", "saving"].includes(state.status) || isStopping(id));
+  ) ||
+  (page.name === "playit" && isMakingAddress()) ||
+  data.desktops.some(({ id, state }) => ["starting", "saving"].includes(state.status) || isStopping(id));
 
 /** The Files page shows no states, so it does not keep Modal awake. */
 const isNeeded = () => !document.hidden && page.name !== "files";
@@ -23,7 +26,7 @@ let round = 0;
 export async function refresh() {
   const thisRound = ++round;
   clearTimeout(timer);
-  await Promise.all([loadServers(), loadDesktops()]);
+  await Promise.all([loadServers(), loadDesktops(), page.name === "playit" && loadPlayit()]);
   if (thisRound === round && isNeeded()) timer = setTimeout(refresh, isBusy() ? BUSY_MS : NORMAL_MS);
 }
 

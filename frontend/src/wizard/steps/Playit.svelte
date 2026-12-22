@@ -1,14 +1,17 @@
-<!-- Connect playit.gg: what you need to do, then wait until you approve it, then the address. -->
+<!-- The address of playit.gg. The first time you connect it: what you need to do, then wait until you approve it. -->
 <script>
+  import { untrack } from "svelte";
   import CopyButton from "../../components/CopyButton.svelte";
   import Icon from "../../components/Icon.svelte";
   import Pane from "../../components/Pane.svelte";
   import Setting from "../../components/Setting.svelte";
   import Spinner from "../../components/Spinner.svelte";
   import Switch from "../../components/Switch.svelte";
+  import { data } from "../../lib/data.svelte.js";
   import { canAddBedrock } from "../../lib/minecraft.js";
-  import { connectPlayit, disconnectPlayit, playitAction, switchBedrock } from "../accounts.js";
+  import { connectPlayit, playitAction, switchBedrock } from "../accounts.js";
   import Path from "../../components/Path.svelte";
+  import { wizard } from "../wizard.svelte.js";
   import Title from "./Title.svelte";
 
   let { form } = $props();
@@ -16,12 +19,18 @@
   const { step, problem, url } = $derived(form.playit);
   const stage = $derived.by(() => {
     if (step === "waiting") return "approve";
-    if (!form.draft?.playit_secret_set) return "start";
+    if (!form.draft?.playit_secret_set) return data.hasPlayit && !problem ? "making" : "start";
     if (step === "ready" || (!step && form.isPlayitConnected)) return "ready";
     if (step === "problem" || step === "bad_key") return "problem";
     return "making";
   });
   const position = $derived(["start", "approve", "making", "ready", "problem"].indexOf(stage));
+
+  // playit.gg is connected already: this server gets an address at once.
+  $effect(() => {
+    if (stage === "making" && !step && !form.draft?.playit_secret_set)
+      untrack(() => playitAction(form, "connect"));
+  });
 
   const bedrockAddress = $derived((form.draft?.playit_bedrock_address || "").split(":")[0]);
 
@@ -35,13 +44,20 @@
 {#snippet problemText()}
   {#if problem}<p class="warn small">{problem}</p>{/if}
 {/snippet}
-{#snippet disconnectButton()}
-  <button type="button" class="btn compact" onclick={(event) => disconnectPlayit(form, event.currentTarget)}
-    >Disconnect</button
+{#snippet addressesButton()}
+  <button type="button" class="btn compact" onclick={() => wizard.openAddresses()}
+    ><Icon name="link" size={16} />All addresses</button
   >
 {/snippet}
 
-<Title text={form.isPlayitConnected && stage !== "start" ? "Connected" : "Connect playit.gg"} {about} />
+<Title
+  text={form.isPlayitConnected && stage !== "start"
+    ? "Connected"
+    : stage === "start" || stage === "approve"
+      ? "Connect playit.gg"
+      : "Your address"}
+  {about}
+/>
 {#if stage === "start"}
   <div class="centered">{@render problemText()}</div>
 {/if}
@@ -72,7 +88,6 @@
         <cube-load></cube-load>
         <b>Making your address</b>
         {@render problemText()}
-        {@render disconnectButton()}
       {:else if stage === "ready"}
         <span class="tick"><Icon name="check" size={38} /></span>
         <CopyButton text={form.playit.address || form.draft.playit_address} />
@@ -99,22 +114,16 @@
             {/if}
           </div>
         {/if}
-        {@render disconnectButton()}
+        {@render addressesButton()}
       {:else}
         {@render problemText()}
-        {#if step === "problem" && !form.isBedrock}
-          <p class="dim small">
-            Or add a {form.isTerraria ? "Terraria" : "Minecraft Java"} tunnel with local port 25565 to this agent
-            on playit.gg.
-          </p>
-        {/if}
         <div class="row">
           {#if step === "problem"}
             <button type="button" class="btn compact primary" onclick={() => connectPlayit(form)}
               >Try again</button
             >
           {/if}
-          {@render disconnectButton()}
+          {@render addressesButton()}
         </div>
       {/if}
     </div>

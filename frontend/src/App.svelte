@@ -14,6 +14,7 @@
   import { refresh } from "./lib/refresh.js";
   import Menu from "./menu/Menu.svelte";
   import PhoneMenu from "./menu/PhoneMenu.svelte";
+  import PlayitPage from "./playit/PlayitPage.svelte";
   import ServerPage from "./server/ServerPage.svelte";
   import DesktopPage from "./desktop/DesktopPage.svelte";
   import Wizard from "./wizard/Wizard.svelte";
@@ -67,6 +68,8 @@
       </section>
     {:else if page.name === "files"}
       <section class="view"><FilesPage /></section>
+    {:else if page.name === "playit"}
+      <section class="view tall"><PlayitPage /></section>
     {:else if page.name === "desktop"}
       <section class="view">
         {#if desktop}{#key desktop.id}<DesktopPage {desktop} />{/key}{/if}
@@ -96,6 +99,9 @@
     padding: 20px 14px 20px 24px;
     overflow: auto;
     scrollbar-gutter: stable;
+  }
+  .tall {
+    height: 100%;
   }
   @media (max-width: 760px) {
     .shell {

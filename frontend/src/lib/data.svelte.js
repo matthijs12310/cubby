@@ -7,6 +7,8 @@ export const data = $state({
   areDesktopsReal: false,
   /** Why the servers could not be loaded. */
   problem: "",
+  /** playit.gg is connected. */
+  hasPlayit: false,
   /** The Minecraft servers, as GET /api/mc/servers gives them. We add two marks: `deleting`, while one is being
       deleted, and `newPlayit`, when playit.gg is just picked. */
   servers: [],
