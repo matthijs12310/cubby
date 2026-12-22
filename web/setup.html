@@ -15,8 +15,11 @@
   #body{display:flex;flex-direction:column;gap:14px;position:relative}
   #body .btn,#body .in{height:52px;font-size:16px;width:100%}
   #body .btn.txt{height:auto;width:auto;align-self:flex-start;background:none;border:0;padding:0;color:var(--dim);font-size:14px;font-weight:400}#body .btn.txt:hover{color:inherit}
-  .code{display:flex;align-items:center;justify-content:space-between;background:var(--in);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-  .code b{font:500 24px var(--mono);letter-spacing:.12em;user-select:all}
+  .code{display:flex;align-items:center;justify-content:space-between;background:var(--in);border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 16px;gap:8px;cursor:pointer;transition:border-color .2s}.code:hover{border-color:var(--dim)}
+  .code b{font:500 24px var(--mono);letter-spacing:.12em;user-select:all;margin-left:auto}
+  .code button{width:40px;height:40px;display:grid;place-items:center;color:var(--dim)}.code button *{grid-area:1/1;transition:opacity .2s,transform .28s cubic-bezier(.2,.8,.2,1)}
+  #body .btn.primary{transition:opacity .25s}#body .btn[aria-disabled]{opacity:.35;cursor:default}
+  .code .ok{color:var(--ac)}.code .ok,.code[data-ok] .cpy{opacity:0;transform:scale(.6)}.code[data-ok] .ok{opacity:1;transform:none}
   .who2{display:flex;align-items:center;gap:9px}.who2 .g{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .regs{position:relative;display:grid;grid-template-columns:repeat(4,1fr);background:var(--in);border:1px solid var(--line);border-radius:11px;padding:4px}
   .regs button{position:relative;text-align:center;height:42px;border-radius:8px;color:var(--dim);transition:color .2s}.regs button[aria-pressed=true]{color:var(--ac)}
@@ -24,7 +27,7 @@
   .pw{position:relative}.pw .in{padding-right:52px}#body .pw button{position:absolute;right:6px;top:6px;width:40px;height:40px;display:grid;place-items:center;color:var(--dim)}
   .out{margin:0;max-height:220px;overflow:auto;background:var(--in);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:12.5px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--dim)}
   .busyline{display:flex;justify-content:space-between}.busyline span:last-child{font-variant-numeric:tabular-nums}
-  @media (prefers-reduced-motion:reduce){.regs u{transition:none}}
+  @media (prefers-reduced-motion:reduce){.regs u,.code button *{transition:none}}
 </style>
 </head>
 <body>
@@ -42,6 +45,7 @@
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const EASE = { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" };
   const EYE = '<svg class="i" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9a3 3 0 100 6 3 3 0 000-6"/></svg>';
+  const COPY = '<svg class="i cpy" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></svg><svg class="i ok" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
   const REGIONS = [["eu", "Europe"], ["us", "US"], ["ap", "Asia"], ["any", "Any"]];
   const near = () => {
     const z = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
@@ -78,8 +82,9 @@
     if (s.step === "login") {
       if (part(`login:${s.url}:${pasting}`, pasting
         ? `<form id="token"><div class="col"><input class="in" name="id" placeholder="ak-..." aria-label="Token ID" autocomplete="off" required><input class="in" name="secret" type="password" placeholder="as-..." aria-label="Token secret" autocomplete="off" required><button class="btn primary">Use this token</button><p class="err" role="alert"></p></div></form><button type="button" class="btn txt" data-do="paste">Back</button>`
-        : `<div class="code"><span class="dim">Code</span><b id="code"></b></div><a class="btn primary" href="${esc(s.url)}" target="_blank" rel="noopener">Log in with Modal</a><button type="button" class="btn txt" data-do="paste">Use a token</button>`) && pasting) $("#token input").focus();
+        : `<div class="code" data-do="copy"><span class="dim">Copy this code</span><b id="code"></b><button type="button" title="Copy" aria-label="Copy the code">${COPY}</button></div><a class="btn primary" id="open" data-href="${esc(s.url)}" role="link" aria-disabled="true" target="_blank" rel="noopener">Log in with Modal</a><button type="button" class="btn txt" data-do="paste">Use a token</button>`) && pasting) $("#token input").focus();
       if ($("#code")) $("#code").textContent = s.code || "";
+      if (s.code && s.code === gotCode) unlock();
     } else if (s.step === "form") {
       if (s.region && REGIONS.some(([id]) => id === s.region)) region = key.startsWith("form") ? region : s.region;
       const known = s.region && !REGIONS.some(([id]) => id === s.region); // a narrow region stays as it is
@@ -101,7 +106,7 @@
       }
       clock();
     } else if (s.step === "done") {
-      part("done", `<a class="btn primary" href="${esc(s.url)}" target="_blank" rel="noopener">Open Cubby</a><code class="m dim" style="overflow-wrap:anywhere;user-select:all">${esc(s.url)}</code>`);
+      part("done", `<a class="btn primary" href="${esc(s.url)}">Open Cubby</a><code class="m dim" style="overflow-wrap:anywhere;user-select:all">${esc(s.url)}</code>`);
     } else if (s.step === "error") {
       part(`error:${s.text}`, `<p class="err">${esc(s.text)}</p>${s.log ? `<pre class="out">${esc(s.log)}</pre>` : ""}<button type="button" class="btn primary" data-do="${esc(s.back)}">Try again</button>`);
     }
@@ -113,6 +118,29 @@
       b.setAttribute("aria-pressed", b.dataset.region === id);
       if (b.dataset.region === id) $(".regs u").style.transform = `translateX(${i * 100}%)`;
     });
+  }
+  // Modal asks for the code, so its page opens after the code is copied.
+  let copied, gotCode = "";
+  function unlock() {
+    const a = $("#open");
+    if (!a || a.href) return;
+    a.href = a.dataset.href;
+    a.removeAttribute("aria-disabled");
+  }
+  document.addEventListener("copy", () => { // selected and copied by hand
+    if ($("#code")?.textContent && getSelection().containsNode($("#code"), true)) { gotCode = $("#code").textContent; unlock(); }
+  });
+  async function copyCode() {
+    const code = $("#code").textContent;
+    if (!code) return;
+    try { await navigator.clipboard.writeText(code); } catch { return getSelection().selectAllChildren($("#code")); }
+    gotCode = code;
+    unlock();
+    const box = $(".code");
+    if (!box) return;
+    box.dataset.ok = "1";
+    clearTimeout(copied);
+    copied = setTimeout(() => box.removeAttribute("data-ok"), 1600);
   }
   function clock() {
     if (!$("#clock")) return;
@@ -142,6 +170,7 @@
       i.type = i.type === "password" ? "text" : "password";
       return;
     }
+    if (b.dataset.do === "copy") return copyCode();
     if (b.dataset.do === "paste") { pasting = !pasting; return poll(); }
     pasting = false;
     send(b.dataset.do);

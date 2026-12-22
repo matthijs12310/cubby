@@ -8,12 +8,18 @@ Minecraft servers and a Windows VPS on your own [Modal](https://modal.com) accou
 
 ## Quick Start
 
-[<img src="docs/deploy.svg" alt="Deploy Cubby" height="48">](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https://github.com/matthijs12310/modal-cloud-gaming&cloudshell_git_branch=main&cloudshell_tutorial=docs/deploy.md&ephemeral=true&show=terminal)
+[<img src="docs/deploy.svg" alt="Deploy Cubby" height="48">](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https://github.com/matthijs12310/cubby&cloudshell_git_branch=main&cloudshell_tutorial=docs/deploy.md&ephemeral=true&show=terminal)
 
 1. Press the button, sign in with a Google account and choose to trust the repo. This opens Google Cloud Shell, a free computer in your browser.
-2. Type `python3 setup.py` in the terminal and open the link it shows.
-3. Log in with Modal, choose a passphrase and press **Deploy**. The first time may take a few minutes.
-4. Open your dashboard. You can close Cloud Shell now.
+2. Paste this in the terminal, press Enter and open the link it shows:
+
+   ```bash
+   python3 setup.py
+   ```
+
+3. Copy the code on the setup page. Then press **Log in with Modal** and paste the code there.
+4. Go back to the setup page, choose a passphrase and press **Deploy**. The first time may take a few minutes.
+5. Open your dashboard. You can close Cloud Shell now.
 
 Do the same to update.
 
@@ -22,8 +28,8 @@ Do the same to update.
 [Install Modal](https://modal.com/docs/guide/getting-started), then:
 
 ```bash
-git clone https://github.com/matthijs12310/modal-cloud-gaming.git
-cd modal-cloud-gaming
+git clone https://github.com/matthijs12310/cubby.git
+cd cubby
 python setup.py
 ```
 
