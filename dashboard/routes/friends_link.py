@@ -13,6 +13,9 @@ from ..errors import ApiError
 from ..server_settings import kind_of
 from .body import read_json
 
+# The games on Steam. Terraria can start with an address, and then joins by itself.
+STEAM_APPS = {"terraria": 105600, "tshock": 105600, "tmodloader": 1281930}
+
 LINK_CODE = re.compile(r"^[A-Za-z0-9_-]{24}$")
 
 
@@ -40,6 +43,8 @@ async def what_friends_see(cubby: Cubby, server_id: str, config: dict) -> dict:
     join = status.get("join") or {}
     simple_status = {"stopped": "off", "running": "on", "error": "bad"}.get(status["status"], "wait")
     is_on = simple_status == "on"
+    address = (join.get(config["address"]) or join.get("modal")) if is_on else None
+    steam_app = STEAM_APPS.get(kind_of(config))
     return {
         "ok": True,
         "name": config["name"],
@@ -52,7 +57,9 @@ async def what_friends_see(cubby: Cubby, server_id: str, config: dict) -> dict:
         "progress": status.get("progress"),
         "idle_min": config["idle_min"],
         "off_in": _seconds_until_off(status) if is_on else None,
-        "address": (join.get(config["address"]) or join.get("modal")) if is_on else None,
+        "address": address,
+        "steam": steam_app,
+        "second": join.get("modal") if steam_app and is_on and join.get("modal") != address else None,  # if playit fails
         "bedrock": join.get("bedrock") if is_on else None,  # the address for Bedrock players
         "players": status.get("players") or [],
         "max_players": status.get("max_players"),

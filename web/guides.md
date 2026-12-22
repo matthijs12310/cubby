@@ -14,8 +14,9 @@
 <!-- home tree -->
 1. Press **New**, then **Terraria**.
 2. Pick the kind, the number of players and the world.
-3. Press **Start**. Friends pick **Multiplayer**, then **Join via IP**.
-4. They type the part before the `:` as the address, and the number after it as the port.
+3. Press **Start**. A new world takes about 2 minutes to make.
+4. Close Terraria, press **Join**, and pick your character. Friends do the same on the friends link.
+5. Without Steam: pick **Multiplayer**, then **Join via IP**. The address and the port each have their own field.
 
 - Set a password in **Settings**.
 - For your own world, stop the server and put it at `world/world.wld` in **Files**.

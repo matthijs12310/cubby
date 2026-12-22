@@ -8,6 +8,7 @@
   import PowerButton from "../components/PowerButton.svelte";
   import { ask } from "../lib/bubble.svelte.js";
   import { data } from "../lib/data.svelte.js";
+  import { isTerraria, steamLink } from "../lib/minecraft.js";
   import { fillTo, openSideways, smoothSize } from "../lib/motion.svelte.js";
   import { linkTo, open } from "../lib/page.svelte.js";
   import { isOff, serverPower } from "../lib/power.js";
@@ -116,7 +117,23 @@
       </button>
     </div>
   {:else if address}
-    <div class="join" data-part="join" transition:openSideways><CopyButton text={address} /></div>
+    <div class={["join", { row: isTerraria(server) }]} data-part="join" transition:openSideways>
+      {#if isTerraria(server)}
+        <!-- Terraria asks for the address and the port in two fields. -->
+        {@const [host, port = "7777"] = address.split(":")}
+        <a
+          class="btn steam"
+          href={steamLink(server, address)}
+          title="Close Terraria first, then Steam opens it"
+        >
+          <Icon name="play" size={16} />Join
+        </a>
+        <CopyButton text={host} />
+        <CopyButton text={port} what="Port" />
+      {:else}
+        <CopyButton text={address} />
+      {/if}
+    </div>
   {/if}
   <HelpButton />
 </header>
@@ -128,6 +145,9 @@
   }
   .join .filling-button {
     max-width: 100%;
+  }
+  .join .steam {
+    flex: none;
   }
   .join i {
     transform: scaleX(0);
@@ -195,6 +215,9 @@
       background: none;
       border: 0;
       border-radius: 6px;
+    }
+    .join .steam {
+      display: none; /* phones have no Steam */
     }
     .join :global(.mono) {
       font-size: 12.5px;

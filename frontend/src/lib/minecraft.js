@@ -72,6 +72,12 @@ export const modPage = (server, { slug }) =>
   hasSteamMods(server)
     ? `https://steamcommunity.com/sharedfiles/filedetails/?id=${slug}`
     : `https://modrinth.com/project/${slug}`;
+/** Opens Terraria through Steam, and it joins by itself. The same as in web/wake.html. */
+export function steamLink(server, address) {
+  const [host, port = "7777"] = address.split(":");
+  const app = server.kind === "tmodloader" ? 1281930 : 105600;
+  return `steam://run/${app}//${encodeURIComponent(`-join ${host} -port ${port}`)}`;
+}
 export const gameOf = (server) => (isTerraria(server) ? "Terraria" : "Minecraft");
 
 /** `cpu_min` is always paid while the server is on, and it can use up to `cpu`. */

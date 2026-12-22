@@ -155,6 +155,23 @@
         opacity: 0;
         pointer-events: none;
       }
+      .join-button {
+        height: 52px;
+        font-size: 16px;
+      }
+      .second {
+        color: var(--ink);
+        text-decoration: underline;
+      }
+      .part {
+        margin-bottom: -4px;
+      }
+      /* Phones have no Steam */
+      @media (pointer: coarse) and (max-width: 760px) {
+        .for-steam {
+          display: none;
+        }
+      }
       .mods summary {
         color: var(--dim);
         cursor: pointer;
@@ -422,7 +439,11 @@
           show(
             "on",
             "Running",
-            (s.address && s.address !== s.bedrock ? addressRow(s.address) : "") +
+            (s.steam && s.address
+              ? terraria(s)
+              : s.address && s.address !== s.bedrock
+                ? addressRow(s.address)
+                : "") +
               (s.bedrock
                 ? `<p class="dim small bedrock">Bedrock, port 19132</p>${addressRow(s.bedrock)}`
                 : "") +
@@ -434,6 +455,20 @@
         } else show("bad", "Problem", note("", "Ask the owner of the server to look at it"));
         return state;
       }
+
+      // Terraria: Steam starts the game with the address, and it joins by itself. By hand you type the address and the
+      // port in two fields, so they are apart here.
+      const steamLink = (app, address) => {
+        const [host, port = "7777"] = address.split(":");
+        return `steam://run/${app}//${encodeURIComponent(`-join ${host} -port ${port}`)}`;
+      };
+      const terraria = (s) => {
+        const [host, port = "7777"] = s.address.split(":");
+        return `<div class="column for-steam"><a class="btn primary join-button" href="${esc(steamLink(s.steam, s.address))}">${PLAY}Join</a>
+          <p class="dim small">Close Terraria first. Steam opens it, and you pick your character</p>
+          ${s.second ? `<p class="dim small">Does it not work? <a class="second" href="${esc(steamLink(s.steam, s.second))}">Join over Modal</a></p>` : ""}</div>
+          <p class="dim small part">Address</p>${addressRow(host)}<p class="dim small part">Port</p>${addressRow(port)}`;
+      };
 
       const addressRow = (text) =>
         `<div class="row address"><code class="mono grow">${esc(text)}</code><button type="button" class="btn primary" data-act="copy">${COPY}<span class="rolling"><span>Copy</span><span>Copied</span></span></button></div>`;
