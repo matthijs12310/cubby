@@ -174,6 +174,22 @@ def write_properties() -> None:
     lines.append("server-port=25565")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     write_icon()
+    if software.KINDS[KIND]["folder"] == "plugins":
+        allow_quick_joins()
+
+
+def allow_quick_joins() -> None:
+    """Paper lets one IP address log in once per 4 seconds. Through a tunnel all players have the same address, so
+    friends who join together would be refused."""
+    path = SRV / "bukkit.yml"
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    if "connection-throttle:" in text:
+        text = re.sub(r"(?m)^(\s+connection-throttle:).*$", r"\1 -1", text)
+    elif re.search(r"(?m)^settings:\s*$", text):
+        text = re.sub(r"(?m)^settings:\s*$", "settings:\n  connection-throttle: -1", text, count=1)
+    else:
+        text += "settings:\n  connection-throttle: -1\n"
+    path.write_text(text, encoding="utf-8")
 
 
 def write_icon() -> None:
