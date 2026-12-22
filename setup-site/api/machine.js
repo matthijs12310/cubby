@@ -35,6 +35,7 @@ export async function POST(request) {
     await machine.runCommand({
       cmd: "uv",
       args: ["run", "--no-project", "--with", "modal", "python", "setup.py"],
+      cwd: "/vercel/cubby", // the repo is placed there
       env: {
         CUBBY_SETUP_PORT: String(PORT),
         CUBBY_SETUP_KEY: key,
