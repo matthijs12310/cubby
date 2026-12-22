@@ -257,6 +257,11 @@
           machine = null;
           sessionStorage.removeItem(MACHINE);
         }
+        /** How long the machine may say nothing. A tab that you open again finds out quickly that its machine is gone. */
+        function longestSilence() {
+          const isNew = Date.now() - machine.startedAt < 30000;
+          return key || isNew ? 45000 : 2500;
+        }
         async function startMachine() {
           render({ step: "look", now: Date.now() / 1000 });
           $("#body .btn.primary").inert = true;
@@ -264,8 +269,8 @@
             const answer = await fetch("/api/machine", { method: "POST", headers: { "X-Cubby": "1" } });
             const made = await answer.json();
             if (!answer.ok) throw new Error(made.error);
-            machine = made;
-            sessionStorage.setItem(MACHINE, JSON.stringify(made));
+            machine = { ...made, startedAt: Date.now() };
+            sessionStorage.setItem(MACHINE, JSON.stringify(machine));
             lastAnswer = Date.now();
             poll();
           } catch (error) {
@@ -499,8 +504,9 @@
             lastAnswer = Date.now();
           } catch {
             turn(true);
-            if (machine && Date.now() - lastAnswer > 45000) {
+            if (machine && Date.now() - lastAnswer > longestSilence()) {
               forgetMachine(); // it ended
+              if (!key) return poll(); // an old tab: just start again
               const text = "The setup took too long";
               return render({ step: "error", text, back: "start", now: Date.now() / 1000 });
             }
