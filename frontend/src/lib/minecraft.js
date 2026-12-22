@@ -140,7 +140,7 @@ export const ADDRESSES = [
     title: "Fast, needs an account",
     example: ["edu-shipping", ".tun.ply.gg"],
     good: ["Same address", "Fastest"],
-    bad: ["Free account"],
+    bad: ["Make a free account"],
   },
   {
     id: "minekube",
@@ -148,7 +148,7 @@ export const ADDRESSES = [
     icon: "link",
     title: "No account",
     example: ["my-server", ".play.minekube.net"],
-    good: ["Same address", "No account", "Nothing to do", "Bedrock can join"],
+    good: ["Same address", "Nothing to do"],
     bad: ["Ad in the player list", "Whitelist needed"],
   },
   {

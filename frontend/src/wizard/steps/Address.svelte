@@ -1,17 +1,26 @@
 <!-- playit.gg, Minekube or Modal, next to each other. -->
 <script>
   import Icon from "../../components/Icon.svelte";
-  import { ADDRESSES, gameOf } from "../../lib/minecraft.js";
+  import { ADDRESSES, canAddBedrock, gameOf } from "../../lib/minecraft.js";
   import { wizard } from "../wizard.svelte.js";
   import Title from "./Title.svelte";
 
   let { form } = $props();
 
   const picked = $derived(form.address || "playit");
+  /** Can friends on a phone or console join too? In Terraria everybody plays the same game. */
+  function withBedrock(address) {
+    if (form.isTerraria) return address;
+    const canJoin = { playit: canAddBedrock(form), minekube: true, modal: false }[address.id];
+    return canJoin
+      ? { ...address, good: [...address.good, "Bedrock can join"] }
+      : { ...address, bad: [...address.bad, "No Bedrock"] };
+  }
+
   const addresses = $derived(
     ADDRESSES.filter(({ id }) => id !== "minekube" || !form.isTerraria).map((address) => {
       const problem = address.id === "minekube" && form.minekubeProblem;
-      return problem ? { ...address, isOff: true, good: [], bad: [problem] } : address;
+      return problem ? { ...address, isOff: true, good: [], bad: [problem] } : withBedrock(address);
     }),
   );
 </script>
