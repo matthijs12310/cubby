@@ -1,0 +1,119 @@
+# Guides
+
+## New server
+<!-- home cube -->
+1. Press **New**, then **Minecraft**.
+2. Pick the kind and how many players.
+3. Pick a new world, or import one as a `.zip`.
+4. Pick how friends join and if they can start the server.
+5. Give it a name. The first start takes about a minute.
+
+> **Paper** is good for most servers. **Fabric** and **NeoForge** are for mods.
+
+## What it costs
+<!-- home bolt -->
+- You pay while something runs. An off server costs nothing, only a little for its files.
+- A small server costs about $0.05 per hour when it is quiet, more when it is busy.
+- Servers stop by themselves when nobody plays.
+- Windows costs more. Stop it when you are done.
+
+> Modal gives each account free credit every month. See your use on modal.com, under **Usage**.
+
+## Themes and icons
+<!-- home paint -->
+1. Press **Theme** in the menu and pick a color. Friends see it too.
+2. Open a server and press its icon to pick another one, or use your own picture.
+3. Restart the server to see your picture in Minecraft's server list.
+
+## How friends join
+<!-- settings link -->
+- **playit.gg** has the best ping and an address that stays the same. It needs a free account.
+- **Minekube** needs no account and the address stays the same. Strangers can find it, so keep the whitelist on.
+- **Modal** needs nothing, but the address is new at every start.
+
+1. Open the server, then **Settings**.
+2. Change **Join address**.
+3. Restart the server.
+
+> Friends on Bedrock (phone, console) can join through Minekube.
+
+## The friends page
+<!-- settings users -->
+1. Open the server, then **Settings**.
+2. Turn on **Friends link** and send the link to your friends.
+3. They can start the server and see the address. They cannot change anything.
+
+> Press **Look of the page** for your own text, picture and color. A new link stops the old one.
+
+## Join to start
+<!-- settings play -->
+The server starts when a friend joins it in Minecraft.
+
+1. Make a free account on railway.com.
+2. Open the server, then **Settings**, then **Join to start**.
+3. Paste the two commands in a terminal.
+4. Copy the address from Railway back to Cubby.
+
+> Friends join that address from now on. The first friend waits about a minute.
+
+## Console
+<!-- console code -->
+- Type a command and press Enter, for example `say Hello`.
+- No `/` needed at the start.
+- `time set day` makes it day, `op Name` makes a player operator.
+
+## Players
+<!-- players users -->
+- **Whitelist**: only these players can join.
+- **Operator**: can use all commands. Give it only to people you trust.
+- Someone who was refused is under **Wants to join**. Press **Allow**.
+
+> Start the server first. You cannot change players while it is off.
+
+## Plugins and mods
+<!-- plugins plug -->
+1. Search for a plugin and press **Add**.
+2. Or add your own `.jar` file.
+3. Restart the server to load it.
+
+> Paper, Purpur and Folia use plugins. Fabric and NeoForge use mods: your friends often need the same mods. Vanilla has none.
+
+## Backups
+<!-- backups save -->
+1. Press **Back up now**. This also works while people play.
+2. To go back, stop the server and press **Restore**.
+3. Download a backup to keep it on your own computer.
+
+> To move a world from your computer, choose its `.zip` under **Import a world**, then press **Restore**.
+
+## The server is slow
+<!-- settings gear -->
+1. Lower **View distance** in **Settings**. This helps most.
+2. Pick a bigger **Size**.
+3. Remove plugins you do not need.
+
+> One world uses mostly one CPU thread. More than 8 CPU does not help.
+
+## Files
+<!-- files folder -->
+- Press a folder to open it.
+- Drop files on the list to upload them, or press **Upload**.
+- Stop a server before you change its files.
+
+## Windows
+<!-- windows monitor -->
+1. Pick a size and press **Start**. The first start takes about a minute, later ones about 15 seconds.
+2. Use Windows in the page, also on your phone.
+3. Press **Stop** when you are done.
+
+- **Keep my files** saves the whole disk when it stops.
+- **Keep apps open** also saves open apps, but then Windows runs in the US.
+- **Start anywhere** shows when no computer is free in Europe. It works the same, only a bit slower to look at.
+
+## Remote Desktop
+<!-- windows link -->
+1. Start Windows.
+2. Download the `.rdp` file and open it.
+3. Press **Password** to copy the password, and paste it.
+
+> The address is new at every start, so download the file again each time.

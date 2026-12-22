@@ -52,9 +52,11 @@ The friends page of each server can have its own colors, background picture and 
 
 ## Minecraft servers
 
+Short guides for every part: [docs/guides.md](docs/guides.md).
+
 Press **New** and pick **Minecraft**. It asks for the kind of server, the size, the world (new or a `.zip`), the join address, who can start it and a name. Each server runs in its own Modal container. The kinds: Paper, Purpur and Folia (plugins), Fabric and NeoForge (mods), and Vanilla.
 
-- **Many servers**, each with its own world, version, RAM (2–12 GB), CPU, and `server.properties` settings (MOTD, difficulty, game mode, PvP, whitelist, seed, …).
+- **Many servers**, each with its own world, version, RAM (2–32 GB), CPU, and `server.properties` settings (MOTD, difficulty, game mode, PvP, whitelist, seed, …).
 - **Join address**, best first:
   1. **[playit.gg](https://playit.gg):** a fixed address with the best ping. Needs a free account: make one and approve Cubby when you set up the server. You can change the address later in the server settings.
   2. **[Minekube Connect](https://connect.minekube.com):** a fixed address without an account, for Paper and Purpur. It has a public server list, so keep the whitelist on for a private server. Players who are not on it get no message and end up in the Minekube lobby. The in-game player list shows an ad for Minekube.
