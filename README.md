@@ -17,6 +17,8 @@ Minecraft and Terraria servers and desktops (Windows and Linux) on your own [Mod
 
 Do the same to update.
 
+Want a short address of your own that stays in the address bar, like `cubby.<name>.workers.dev`? See [cloudflare/README.md](cloudflare/README.md).
+
 The setup runs on a small machine that is only for you, and is deleted afterwards. It uses your Modal login only for the setup, and that login ends after an hour. The code is in `setup-site/`.
 
 All places taken? Use [Google Cloud Shell](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https://github.com/matthijs12310/cubby&cloudshell_git_branch=main&cloudshell_tutorial=docs/deploy.md&ephemeral=true&show=terminal) or your own computer.
