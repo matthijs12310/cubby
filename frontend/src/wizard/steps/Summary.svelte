@@ -153,7 +153,7 @@
   }
 
   @media (max-width: 560px) {
-    .with-address {
+    .rows .with-address {
       flex-wrap: wrap;
       gap: 2px 12px;
       padding: 9px 15px;
