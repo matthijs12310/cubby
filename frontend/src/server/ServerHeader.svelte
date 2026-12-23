@@ -8,11 +8,12 @@
   import PowerButton from "../components/PowerButton.svelte";
   import { ask } from "../lib/bubble.svelte.js";
   import { data } from "../lib/data.svelte.js";
-  import { isTerraria, joinNow, steamLink } from "../lib/minecraft.js";
-  import { fillTo, openSideways, smoothSize } from "../lib/motion.svelte.js";
+  import { bedrockNow, isTerraria, joinNow, steamLink } from "../lib/minecraft.js";
+  import { fillTo, openDown, openSideways, smoothSize } from "../lib/motion.svelte.js";
   import { linkTo, open } from "../lib/page.svelte.js";
   import { isOff, serverPower } from "../lib/power.js";
   import { isRunning, startServer, stopServer } from "../lib/servers.svelte.js";
+  import { screen } from "../lib/screen.svelte.js";
   import { SERVER_STATUS, statusColor } from "../lib/text.js";
   import { pickIcon } from "./icon.js";
   import { playitProgress } from "./playit-progress.js";
@@ -36,6 +37,10 @@
 
   const connecting = $derived(playitProgress(server));
   const { address } = $derived(joinNow(server));
+  const bedrock = $derived(bedrockNow(server));
+  /** On a phone two addresses are a line of their own, under the name. */
+  const openAddress = (node) =>
+    screen.isPhone && node.matches(".both") ? openDown(node) : openSideways(node);
 
   const run = (work) => work.catch((error) => message.error(error.message));
 
@@ -68,7 +73,10 @@
   );
 </script>
 
-<header class={["head", { "has-address": address, asleep: isAsleep }]} style:--letters={server.name.length}>
+<header
+  class={["head", { "has-address": address && !bedrock, asleep: isAsleep }]}
+  style:--letters={server.name.length}
+>
   <button
     type="button"
     class="btn square back"
@@ -116,7 +124,7 @@
       </button>
     </div>
   {:else if address}
-    <div class={["join", { row: isTerraria(server) }]} data-part="join" transition:openSideways>
+    <div class={["join", { row: isTerraria(server), both: bedrock }]} data-part="join" transition:openAddress>
       {#if isTerraria(server)}
         <!-- Terraria asks for the address and the port in two fields. -->
         {@const [host, port = "7777"] = address.split(":")}
@@ -129,6 +137,9 @@
         </a>
         <CopyButton text={host} />
         <CopyButton text={port} what="Port" />
+      {:else if bedrock}
+        <span class="dim">Java</span><CopyButton text={address} />
+        <span class="dim" title="Port 19132">Bedrock</span><CopyButton text={bedrock} />
       {:else}
         <CopyButton text={address} />
       {/if}
@@ -152,6 +163,24 @@
   }
   .join .steam {
     flex: none;
+  }
+  .join.both {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 3px 9px;
+    margin: -8px 0; /* the header stays as high as with one address */
+    font-size: 13px;
+  }
+  .head:has(.both) .actions {
+    flex: none; /* in a narrow window the name and the addresses get shorter */
+  }
+  .both :global(.btn) {
+    justify-content: space-between;
+    height: 27px;
+    padding: 0 9px;
+    font-size: 12.5px;
+    border-radius: 8px;
   }
   .join i {
     transform: scaleX(0);
@@ -327,7 +356,7 @@
       max-width: 100%;
     }
     .head.has-address .status,
-    .head:not(.has-address) .join {
+    .head:not(.has-address) .join:not(.both) {
       opacity: 0;
       pointer-events: none;
     }
@@ -344,6 +373,16 @@
       content: "";
       position: absolute;
       inset: -6px 0;
+    }
+    .head .join.both {
+      grid-area: 3 / 1 / 4 / 6;
+      justify-self: stretch;
+      gap: 6px 10px;
+      height: auto;
+      margin: 8px 0 0;
+    }
+    .both :global(.btn)::after {
+      inset: -3px 0;
     }
     .join .steam {
       display: none; /* phones have no Steam */

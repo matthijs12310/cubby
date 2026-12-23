@@ -1118,6 +1118,12 @@ button.tile:active {
 .whole-page:has(> .restart) {
   --restart: 73px;
 }
+/* And for the line with two addresses, on phones */
+@media (max-width: 760px) {
+  .whole-page:has(.join.both) {
+    --addresses: 70px;
+  }
+}
 .head {
   display: flex;
   align-items: center;

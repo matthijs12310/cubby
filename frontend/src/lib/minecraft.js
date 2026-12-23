@@ -213,6 +213,10 @@ export const canAddBedrock = ({ kind = "paper", version = "latest" }) =>
 export const bedrockAddress = (server) =>
   server?.bedrock && server.address === "playit" ? (server.playit_bedrock_address || "").split(":")[0] : "";
 
+/** The same, but only while the server is on and they can really join. */
+export const bedrockNow = (server) =>
+  !isBedrock(server) && joinNow(server).address ? (server.state.join.bedrock ?? "") : "";
+
 /** Why this server can not use Minekube, or "". */
 export function minekubeProblem(kind, version = "latest") {
   const from = MINEKUBE_FROM[kind];
