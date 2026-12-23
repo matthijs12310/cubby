@@ -1,6 +1,7 @@
 <!-- The page of one Minecraft server. For another server it is made again. -->
 <script>
   import { untrack } from "svelte";
+  import Icon from "../components/Icon.svelte";
   import MessageLine from "../components/MessageLine.svelte";
   import Notice from "../components/Notice.svelte";
   import FileBrowser from "../files/FileBrowser.svelte";
@@ -65,6 +66,15 @@
     <Notice kind={notice.kind} title={notice.title} text={notice.text} data-part="notice">
       {#if notice.link && notice.link.href !== linkTo.server(id, tab)}
         <a class="btn compact" href={notice.link.href}>{notice.link.name}</a>
+      {/if}
+      {#if notice.close}
+        <button
+          type="button"
+          class="btn square compact"
+          title="Close"
+          aria-label="Close"
+          onclick={notice.close}><Icon name="x" size={16} /></button
+        >
       {/if}
     </Notice>
   {/if}

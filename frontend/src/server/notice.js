@@ -1,8 +1,10 @@
-/** What you must know about a server now: {kind, title, text, link: {name, href}} for a Notice, or null. */
+/** What you must know about a server now: {kind, title, text, link: {name, href}, close} for a Notice, or null.
+    `close` is a function: only news that you can put away has it. */
 import { ADDRESSES, isBedrock, joinNow } from "../lib/minecraft.js";
 import { linkTo } from "../lib/page.svelte.js";
 import { dateAndTime } from "../lib/text.js";
 import { playitProgress } from "./playit-progress.js";
+import { closeMove, isMoveSeen } from "./seen-moves.svelte.js";
 
 /** Servers that did not answer Stop and were ended by force. Until the next start. */
 const killed = new Set();
@@ -33,11 +35,12 @@ export function noticeOf(server) {
       title: "Modal moves this server to another machine",
       text: "The world is saved. It is back in 1-2 minutes.",
     };
-  if (moved && status !== "stopped")
+  if (moved && status !== "stopped" && !isMoveSeen(id, moved.at))
     return {
       kind: "info",
       title: `Modal moved this server on ${dateAndTime(moved.at)}`,
       text: moved.saved ? "The world was saved." : "The last minutes may be lost.",
+      close: () => closeMove(id, moved.at),
     };
   if (status !== "running" || playitProgress(server)) return null;
   const isNew = Date.now() / 1000 - (state.ready_at || 0) < 60; // the address can still come

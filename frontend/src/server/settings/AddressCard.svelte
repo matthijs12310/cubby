@@ -6,6 +6,7 @@
   import FadingText from "../../components/FadingText.svelte";
   import Icon from "../../components/Icon.svelte";
   import { ADDRESSES, canAddBedrock, isBedrock, MINEKUBE_ENDING } from "../../lib/minecraft.js";
+  import { linkTo } from "../../lib/page.svelte.js";
   import { wizard } from "../../wizard/wizard.svelte.js";
   import { playitProgress } from "../playit-progress.js";
 
@@ -37,9 +38,17 @@
   </button>
   {#if kind.id === "minekube"}<MinekubeName {server} />
   {:else if canAddBedrock(server)}<BedrockPlayers {server} />{/if}
+  {#if kind.id === "playit"}
+    <a class="btn compact manage" href={linkTo.playit()}><Icon name="gear" size={16} />Manage addresses</a>
+  {/if}
 </Group>
 
 <style>
+  .manage {
+    align-self: flex-start;
+    justify-self: start;
+    margin-top: 6px;
+  }
   .address {
     display: flex;
     align-items: center;
