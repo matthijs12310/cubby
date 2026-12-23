@@ -1,5 +1,6 @@
 /** The line icons. Each one is drawn on 24 by 24. */
 export const ICONS = {
+  alert: '<path d="M12 4l9.500 16h-19zM12 10v4.500M12 17.200v.01"/>',
   archive: '<path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/>',
   ban: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
   bolt: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
@@ -24,6 +25,7 @@ export const ICONS = {
   heart:
     '<path d="M12 20C5.500 15.500 3.500 12 3.500 9a4.300 4.300 0 018.500-1.500A4.300 4.300 0 0120.500 9c0 3-2 6.500-8.500 11z"/>',
   home: '<path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/>',
+  info: '<path d="M12 3a9 9 0 100 18 9 9 0 000-18M12 11v5M12 8v.01"/>',
   link: '<path d="M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1"/>',
   lock: '<path d="M5 11h14v9H5zM8 11V8a4 4 0 018 0v3"/>',
   linux:

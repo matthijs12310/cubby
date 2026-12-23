@@ -1,6 +1,7 @@
 <!-- Search on Modrinth. Only what works on the version of this server. -->
 <script>
   import Icon from "../../components/Icon.svelte";
+  import Notice from "../../components/Notice.svelte";
   import Row from "../../components/Row.svelte";
   import Spinner from "../../components/Spinner.svelte";
   import { data } from "../../lib/data.svelte.js";
@@ -50,7 +51,11 @@
     {#if isEmptyAndBusy}
       <li class="loading" in:growIn out:fadeIn><cube-load size="28"></cube-load></li>
     {:else if finder.problem}
-      <li class="dim">{finder.problem}</li>
+      <li class="problem">
+        <Notice kind="bad" title="The search does not work now" text={finder.problem}>
+          <button type="button" class="btn compact" onclick={() => findPlugins(server.id)}>Try again</button>
+        </Notice>
+      </li>
     {/if}
     {#key finder.round}
       {#each finder.results as plugin, index (plugin.id)}
@@ -120,6 +125,9 @@
   .old {
     opacity: 0.4;
     pointer-events: none;
+  }
+  .problem {
+    grid-column: 1 / -1;
   }
   .waiting {
     min-height: 110px;

@@ -110,7 +110,7 @@
     onoutroend={() => wizard.gone()}
     onmousedown={(event) => event.target === event.currentTarget && wizard.close()}
   >
-    <div class="dlg" role="dialog" aria-modal="true" aria-label="New" out:shrinkAway>
+    <div class="dlg" role="dialog" aria-modal="true" aria-label="New server" out:shrinkAway>
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Enter and Escape work in the whole window) -->
       <form
         id="wizard"
@@ -139,7 +139,7 @@
             </span>
           {/if}
           {#if form.isForSettings || form.step === "service"}
-            <h1 class="grow">{form.isForSettings ? "Join address" : "New"}</h1>
+            <h1 class="grow">{form.isForSettings ? "Join address" : "New server"}</h1>
           {:else}
             <div class="bar grow">
               <i style:transform="scaleX({(stepNumber + 1) / form.steps.length})"></i>

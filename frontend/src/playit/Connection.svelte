@@ -3,12 +3,20 @@
   import Icon from "../components/Icon.svelte";
   import List from "../components/List.svelte";
   import MessageLine from "../components/MessageLine.svelte";
+  import Notice from "../components/Notice.svelte";
   import Spinner from "../components/Spinner.svelte";
   import WorkButton from "../components/WorkButton.svelte";
   import { ask, openBubble } from "../lib/bubble.svelte.js";
   import { findServer } from "../lib/data.svelte.js";
   import { Message } from "../lib/message.svelte.js";
-  import { addAddress, ADDRESS_KINDS, playit, removeConnection } from "../lib/playit.svelte.js";
+  import {
+    addAddress,
+    ADDRESS_KINDS,
+    connect,
+    loadPlayit,
+    playit,
+    removeConnection,
+  } from "../lib/playit.svelte.js";
   import Address from "./Address.svelte";
   import KindPicker from "./KindPicker.svelte";
 
@@ -26,6 +34,11 @@
     if (!type) return;
     message.clear();
     addAddress(connection, type).catch((error) => message.error(error.message));
+  }
+
+  async function connectAgain(_, busy) {
+    busy();
+    await connect({ old: connection });
   }
 
   async function remove(button, busy) {
@@ -56,8 +69,16 @@
       aria-label="Remove this connection"
     />
   </div>
+  {#if connection.bad_key}
+    <Notice kind="bad" title="playit.gg stopped this connection" text="Connect again to get new addresses.">
+      <WorkButton class="primary compact" {message} onclick={connectAgain}>Connect again</WorkButton>
+    </Notice>
+  {:else if connection.problem}
+    <Notice title="The addresses could not be loaded" text={connection.problem}>
+      <button type="button" class="btn compact" onclick={loadPlayit}>Try again</button>
+    </Notice>
+  {/if}
   <MessageLine message={message.current} />
-  {#if connection.problem}<p class="warn small">{connection.problem}</p>{/if}
 
   <List {items} gap={12}>
     {#snippet item(address)}
@@ -152,6 +173,13 @@
   @media (max-width: 760px) {
     .connection {
       padding: 14px;
+    }
+    .number {
+      display: none; /* the title says it too */
+    }
+    .add {
+      flex: none;
+      min-height: 60px;
     }
   }
 </style>

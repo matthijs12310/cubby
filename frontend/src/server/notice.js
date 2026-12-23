@@ -1,5 +1,6 @@
-/** What you must know about a server now, or "". */
+/** What you must know about a server now: {kind, title, text, link: {name, href}} for a Notice, or null. */
 import { ADDRESSES, isBedrock, joinNow } from "../lib/minecraft.js";
+import { linkTo } from "../lib/page.svelte.js";
 import { dateAndTime } from "../lib/text.js";
 import { playitProgress } from "./playit-progress.js";
 
@@ -13,24 +14,58 @@ export function noticeOf(server) {
   else if (["preparing", "starting", "running"].includes(status)) killed.delete(id);
 
   if (killed.has(id) && ["stopping", "stopped"].includes(status))
-    return "The server did not answer and was ended by force. The last minutes may be lost.";
+    return {
+      kind: "bad",
+      title: "The server was ended by force",
+      text: "It did not answer. The last minutes may be lost.",
+    };
   if (status === "stopping" && state.stop_at && state.now - state.stop_at > 30)
-    return `Still saving. It is ended by itself after ${state.stop_limit} s.`;
-  if (status === "error" && state.error) return state.error;
-  if (state.address_problem) return state.address_problem;
+    return {
+      kind: "info",
+      title: "Still saving",
+      text: `It is ended by itself after ${state.stop_limit} s.`,
+    };
+  if (status === "error" && state.error) return { kind: "bad", ...inParts(state.error, id) };
+  if (state.address_problem) return { kind: "warn", ...inParts(state.address_problem, id) };
   if (moved?.now)
-    return "Modal moves this server to another machine. The world is saved, and it is back in 1-2 minutes.";
-  if (moved && status !== "stopped") {
-    const result = moved.saved ? "The world was saved." : "The last minutes may be lost.";
-    return `Modal moved this server on ${dateAndTime(moved.at)}. ${result}`;
-  }
-  if (status !== "running" || playitProgress(server)) return "";
+    return {
+      kind: "warn",
+      title: "Modal moves this server to another machine",
+      text: "The world is saved. It is back in 1-2 minutes.",
+    };
+  if (moved && status !== "stopped")
+    return {
+      kind: "info",
+      title: `Modal moved this server on ${dateAndTime(moved.at)}`,
+      text: moved.saved ? "The world was saved." : "The last minutes may be lost.",
+    };
+  if (status !== "running" || playitProgress(server)) return null;
   const isNew = Date.now() / 1000 - (state.ready_at || 0) < 60; // the address can still come
   if (joinNow(server).isInstead && !isNew) {
     const { name } = ADDRESSES.find((address) => address.id === server.address);
-    return `The address of ${name} does not work now. Friends can use the one of Modal, it changes at each start.`;
+    return {
+      kind: "warn",
+      title: `The address of ${name} does not work now`,
+      text: "Friends can use the one of Modal. It changes at each start.",
+      link: server.address === "playit" ? { name: "Open playit", href: linkTo.playit() } : null,
+    };
   }
   if (isBedrock(server) && !joinNow(server).address)
-    return "Nobody can join yet. This server needs an address of playit.gg, see Settings.";
-  return "";
+    return {
+      kind: "warn",
+      title: "Nobody can join yet",
+      text: "This server needs an address of playit.gg.",
+      link: { name: "Settings", href: linkTo.server(id, "settings") },
+    };
+  return null;
+}
+
+/** The first sentence is the title. The link goes to the place where you solve it. */
+function inParts(problem, id) {
+  const [, title, text = ""] = problem.match(/^(.+?)[.]\s+(.+)$/s) ?? ["", problem.replace(/[.]$/, "")];
+  let link = null;
+  if (/playit page/i.test(problem)) link = { name: "Open playit", href: linkTo.playit() };
+  else if (/settings/i.test(problem)) link = { name: "Settings", href: linkTo.server(id, "settings") };
+  else if (/\blog\b/i.test(problem)) link = { name: "See the log", href: linkTo.server(id, "console") };
+  return { title, text, link };
 }

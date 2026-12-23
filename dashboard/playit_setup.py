@@ -25,7 +25,7 @@ LOCK_SECONDS = 60
 FREE_PLACES, PREMIUM_PLACES = 4, 16
 TYPES = ("minecraft-java", "terraria", playit.BEDROCK)
 PENDING = {"step": "pending", "problem": ""}
-NOT_ACCEPTED = "playit.gg does not accept this connection any more. Remove it on the playit page, and connect again."
+NOT_ACCEPTED = "playit.gg does not accept this connection any more. Connect again on the playit page."
 
 
 def id_of(key: str) -> str:
@@ -96,6 +96,7 @@ class PlayitSetup:
             shown.append({
                 "id": id_,
                 "problem": agent["problem"],
+                "bad_key": agent["problem"] == NOT_ACCEPTED,
                 "used_by": users.get(key, ""),
                 "addresses": [{
                     **{name: tunnel[name] for name in ("id", "type", "address", "problem")},

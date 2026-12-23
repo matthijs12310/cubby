@@ -13,7 +13,7 @@ export const playit = $state({
   loaded: false,
   /** Why it could not be loaded. */
   problem: "",
-  /** [{id, problem, used_by, addresses: [{id, type, address, problem, server, fits}]}] `used_by` is the server that
+  /** [{id, problem, bad_key, used_by, addresses: [{id, type, address, problem, server, fits}]}] `used_by` is the server that
       is on, `fits` are the servers that can use the address. "" is nobody. */
   connections: [],
   premium: false,
@@ -88,13 +88,19 @@ export const isMakingAddress = () =>
 
 // ---- connecting
 
-/** Call it in a click: it opens playit.gg in a new tab. */
-export async function connect() {
+/** Call it in a click: it opens playit.gg in a new tab. `old` is a connection that does not work any more: it goes away
+    first. */
+export async function connect({ old } = {}) {
   // Open the tab during the click, or the browser blocks it as a popup.
   const tab = window.open("", "_blank");
   try {
+    if (old) await removeConnection(old);
     playit.claim = await api("POST", "/api/playit/connect");
   } catch (error) {
+    if (old && playit.connections.some(({ id }) => id === old.id)) {
+      tab?.close();
+      throw error; // it shows at the old one
+    }
     playit.claim = { step: "off", problem: error.message };
   }
   if (tab && playit.claim.step === "waiting") {

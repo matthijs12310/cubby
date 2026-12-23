@@ -1,4 +1,5 @@
-<!-- One card on Home. What it shows is made in cards.js. -->
+<!-- One card on Home: the name, how it is, and one button to start or stop. The rest is on its own page. What it shows
+     is made in cards.js. -->
 <script>
   import CopyAddress from "../components/CopyAddress.svelte";
   import FadingText from "../components/FadingText.svelte";
@@ -13,7 +14,6 @@
   import { startServer, stopServer } from "../lib/servers.svelte.js";
   import { iconOf, startDesktop, stopDesktop } from "../lib/desktops.svelte.js";
   import { wizard } from "../wizard/wizard.svelte.js";
-  import FlipFigures from "./FlipFigures.svelte";
 
   let { card } = $props();
 
@@ -35,7 +35,7 @@
   const stop = () => run(desktop ? stopDesktop(desktop.id) : stopServer(card.key));
 </script>
 
-<article class={["card", { deleting: card.deleting }]} inert={card.deleting}>
+<article class={["card", card.color, { deleting: card.deleting }]} inert={card.deleting}>
   <a class="top" href={card.link} onclick={open}>
     <span class="tile {card.color}">
       {#if desktop}<Icon name={iconOf(desktop)} size={22} />{:else}<ServerIcon
@@ -44,73 +44,112 @@
         />{/if}
     </span>
     <span class="grow">
-      <b class="one-line">{card.name}</b>
-      <span class="dim row status">
+      <b class={{ long: card.name.length > 24 }} title={card.name}>{card.name}</b>
+      <span class="dim status">
         {#key card.color}<i class="dot {card.color}" in:fadeIn></i>{/key}
-        <FadingText class="one-line" title={card.status} text={card.status} />
+        <FadingText class="text" title={card.status} text={card.status} />
       </span>
     </span>
-    <span class="dim">{card.price}</span>
-  </a>
-
-  <a class="figures" href={card.link} onclick={open} tabindex="-1">
-    <FlipFigures off={card.figuresOff} on={card.figuresOn} />
   </a>
 
   <div class="row actions" inert={!isReal}>
     {#if card.draft}
-      <button type="button" class="btn primary" disabled={card.deleting} onclick={continueDraft}>
-        <Icon name="gear" size={16} />Continue
-      </button>
+      <button type="button" class="btn" disabled={card.deleting} onclick={continueDraft}>Continue</button>
     {:else}
-      <PowerButton id={card.key} {...card.power} onstart={start} onstop={stop} />
-      {#if desktop}
-        <a class="btn square" href={card.link} title="Open" aria-label="Open"><Icon name="full" /></a>
-      {:else if !card.deleting}
-        {#if card.address}
-          <span class="copy" transition:openSideways
-            ><CopyAddress address={card.address} hasTwoFields={isTerraria(card.server)} /></span
-          >
-        {/if}
-        <a class="btn square" href="{card.link}/settings" title="Settings" aria-label="Settings"
-          ><Icon name="gear" /></a
+      {#if card.address}
+        <span transition:openSideways
+          ><CopyAddress address={card.address} hasTwoFields={isTerraria(card.server)} /></span
         >
       {/if}
+      <PowerButton id={card.key} {...card.power} isSmall onstart={start} onstop={stop} />
     {/if}
   </div>
-  <MessageLine message={message.current} />
+  <div class="under"><MessageLine message={message.current} /></div>
   {#if card.deleting}<u class="sweep"></u>{/if}
 </article>
 
 <style>
   .card {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 14px;
-    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    column-gap: 10px;
+    padding: 0 16px 0 0;
+    transition: border-color 0.3s;
+  }
+  .card:hover {
+    border-color: var(--dim);
+  }
+  /* What is on stands out from the rest */
+  .card.on {
+    border-color: color-mix(in srgb, var(--running) 45%, var(--line));
+  }
+  .card.on:hover {
+    border-color: var(--running);
   }
   .top {
     display: flex;
     align-items: center;
     gap: 13px;
-    width: 100%;
+    min-height: 82px;
+    padding: 14px 0 14px 16px;
   }
-  .top b {
-    display: block;
-    font-size: 17px;
+  /* The whole name shows: a long one is smaller, on two lines */
+  b {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 16px;
+    font-weight: 650;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
-  .actions :global(.btn) {
-    flex: 1;
+  .long {
+    font-size: 14.5px;
   }
-  .actions :global(.square) {
-    flex: none;
+  .status {
+    display: flex;
+    gap: 7px;
+    margin-top: 3px;
+    font-size: 14px;
   }
-  .copy {
-    flex: none;
+  .dot {
+    margin-top: 5px;
   }
-  .deleting .figures,
+  .status :global(.text) {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .bad .status {
+    color: var(--stop);
+  }
+  .under {
+    grid-column: 1 / -1;
+    padding-left: 16px;
+  }
+  .under :global(.message) {
+    margin-bottom: 14px;
+  }
   .deleting .actions {
     opacity: 0.45;
+  }
+  @media (max-width: 760px) {
+    .card {
+      padding-right: 12px;
+    }
+    .top {
+      min-height: 70px;
+      padding: 11px 0 11px 12px;
+    }
+    .under {
+      padding-left: 12px;
+    }
   }
 </style>

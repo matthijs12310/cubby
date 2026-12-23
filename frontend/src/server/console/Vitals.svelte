@@ -59,16 +59,16 @@
 </script>
 
 <div class="vitals">
-  <div class="card grow column">
+  <div class={["card grow column players", { off: !isOn }]}>
     <div class="row"><Icon name="users" /><RollingNumber text="{players.length}/{maxPlayers}" /></div>
-    <div>
+    <div class="names">
       {#each players as name (name)}
         <div class="line"><Avatar {name} /><span class="one-line">{name}</span></div>
       {/each}
     </div>
   </div>
   {#if isOn}
-    <div class="card column" transition:openDown>
+    <div class="card column machine" transition:openDown>
       {#each figures as { name, icon, part, text } (name)}
         <div class="column">
           <div class="row"><Icon name={icon} /><span class="grow dim">{name}</span><FadingText {text} /></div>
@@ -101,5 +101,29 @@
   }
   .value {
     margin-left: auto;
+  }
+  @media (max-width: 760px) {
+    .players {
+      min-height: 0 !important;
+    }
+    .players.off,
+    .names:empty {
+      display: none;
+    }
+    .names {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px 18px;
+    }
+    .names .line {
+      min-height: 36px;
+    }
+    .machine {
+      flex-direction: row;
+      gap: 22px;
+    }
+    .machine > .column {
+      flex: 1;
+    }
   }
 </style>

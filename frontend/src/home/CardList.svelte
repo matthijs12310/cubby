@@ -28,7 +28,7 @@
     >
       {#if item.isAddButton}
         <button type="button" class="add-server" aria-label="New server" onclick={() => wizard.open()}>
-          <Icon name="plus" size={32} />
+          <Icon name="plus" size={26} />
         </button>
       {:else}
         <ServiceCard card={item} />
@@ -41,9 +41,8 @@
   .cards {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-    grid-auto-rows: 1fr;
-    gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 12px;
   }
   .place {
     display: grid;
@@ -54,7 +53,7 @@
     animation-delay: var(--delay);
   }
   .add-server {
-    min-height: 110px;
+    min-height: 82px;
     display: grid;
     place-items: center;
     color: var(--dim);
@@ -77,10 +76,11 @@
   @media (max-width: 760px) {
     .cards {
       grid-template-columns: minmax(0, 1fr);
-      grid-auto-rows: auto;
+      gap: 9px;
     }
-    .add-server {
-      min-height: 64px;
+    /* The menu at the bottom has New. It is only here when there is nothing else. */
+    .place:has(.add-server):not(:only-child) {
+      display: none;
     }
   }
 </style>

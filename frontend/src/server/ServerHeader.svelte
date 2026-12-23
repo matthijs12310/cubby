@@ -84,7 +84,7 @@
     onclick={(event) => pickIcon(server, event.currentTarget, message)}
   />
   <div class="who" data-part="who" bind:this={who}>
-    <h1 class="one-line">{server.name}</h1>
+    <h1 class={["one-line", { long: server.name.length > 20 }]} title={server.name}>{server.name}</h1>
     <i class="dot phone-dot {color}"></i>
     <span class="row dim status"
       ><i class="dot {color}"></i><FadingText class="one-line" text={statusText} /></span
@@ -177,6 +177,10 @@
     h1 {
       grid-area: 1 / 2;
       font-size: 18px;
+    }
+    .long {
+      font-size: 15.5px;
+      letter-spacing: -0.02em;
     }
     .phone-dot {
       grid-area: 1 / 3;

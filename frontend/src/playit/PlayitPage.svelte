@@ -1,7 +1,7 @@
 <!-- The addresses of playit.gg: which there are, and which server has which one. -->
 <script>
   import HelpButton from "../components/HelpButton.svelte";
-  import MessageLine from "../components/MessageLine.svelte";
+  import Notice from "../components/Notice.svelte";
   import { growIn } from "../lib/motion.svelte.js";
   import { followClaim, loadPlayit, playit } from "../lib/playit.svelte.js";
   import Connect from "./Connect.svelte";
@@ -41,7 +41,10 @@
 
   {#if !playit.loaded}
     <div class="middle">
-      {#if playit.problem}<MessageLine message={{ text: playit.problem, isError: true }} />
+      {#if playit.problem}
+        <Notice kind="bad" title="Your addresses could not be loaded" text={playit.problem}>
+          <button type="button" class="btn compact" onclick={loadPlayit}>Try again</button>
+        </Notice>
       {:else}<cube-load></cube-load>{/if}
     </div>
   {:else}
@@ -101,10 +104,17 @@
   }
   .connections > div {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
   @media (max-width: 760px) {
     .pips i {
       width: 12px;
+    }
+    /* As high as what is in it, and it can never be wider than the screen */
+    .connections {
+      flex: none;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
     }
   }
 </style>

@@ -10,7 +10,6 @@
   import { ask } from "../lib/bubble.svelte.js";
   import { data, findServer } from "../lib/data.svelte.js";
   import { Message } from "../lib/message.svelte.js";
-  import { openDown } from "../lib/motion.svelte.js";
   import { ADDRESS_KINDS, assign, deleteAddress } from "../lib/playit.svelte.js";
 
   let { connection, address } = $props();
@@ -51,6 +50,8 @@
   <div class="row">
     {#if shown}
       <span class="name grow" title={address.address}><b>{shown.slice(0, cut)}</b>{shown.slice(cut)}</span>
+    {:else if address.problem}
+      <span class="grow">No address</span>
     {:else}
       <Spinner /><span class="grow">Making the address</span>
     {/if}
@@ -69,7 +70,7 @@
       aria-label="Delete this address"
     />
   </div>
-  {#if address.problem}<p class="warn small" transition:openDown>{address.problem}</p>{/if}
+  <MessageLine message={address.problem ? { text: address.problem, isError: true } : null} />
   {#if shown}
     <div class={["pick", { nobody: !server }]}>
       {#if server}<ServerIcon {server} size={20} />{:else}<Icon name="plus" size={18} />{/if}
@@ -127,6 +128,12 @@
     color: var(--dim);
   }
   @media (max-width: 760px) {
+    .name {
+      font-size: 13px;
+    }
+    .name b {
+      font-size: 16px;
+    }
     .kind span {
       display: none;
     }

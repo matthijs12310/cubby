@@ -3,6 +3,7 @@
   import FadingText from "../components/FadingText.svelte";
   import Icon from "../components/Icon.svelte";
   import MessageLine from "../components/MessageLine.svelte";
+  import Notice from "../components/Notice.svelte";
   import WorkButton from "../components/WorkButton.svelte";
   import { api } from "../lib/api.js";
   import { iconOf, isDevbox } from "../lib/desktops.svelte.js";
@@ -20,7 +21,7 @@
     {
       starting: now.step || "Starting",
       saving: "Saving your files",
-      error: now.error || "It failed to start",
+      error: now.error || "Try it again",
     }[now.status] ?? "Off",
   );
   /** An empty frame is white, so it only shows when its page is there. */
@@ -38,7 +39,7 @@
   }
 </script>
 
-<div class={["screen", { terminal: isDevbox(desktop) }]}>
+<div class={["screen", { terminal: isDevbox(desktop), empty: !isOn }]}>
   <!-- An open desktop keeps it on, so it is only there while you look at it. -->
   {#if isOn && data.areDesktopsReal}
     {#if !isLoaded}<div class="off" out:fadeIn><cube-load size="40"></cube-load></div>{/if}
@@ -54,7 +55,9 @@
   {#if !isOn}
     <div class="off" transition:fadeIn>
       <Icon name={iconOf(desktop)} size={48} />
-      <span role="status"><FadingText {text} /></span>
+      {#if now.status === "error"}
+        <Notice kind="bad" title="It did not start" {text} />
+      {:else}<span role="status"><FadingText {text} /></span>{/if}
       {#if now.status === "starting" && now.ask}
         <div transition:openDown>
           <WorkButton class="primary" icon="send" {message} onclick={startAnywhere}>Start anywhere</WorkButton
@@ -106,6 +109,12 @@
     }
     .terminal {
       height: 62dvh;
+      aspect-ratio: auto;
+    }
+    /* Nothing to see: the settings under it come first */
+    .empty {
+      height: auto;
+      min-height: 168px;
       aspect-ratio: auto;
     }
   }

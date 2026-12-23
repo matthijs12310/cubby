@@ -14,6 +14,8 @@
     showLabel = false,
     /** 0 to 1 */
     progress = 0,
+    /** Only the icon, in a quiet square. */
+    isSmall = false,
     onstart,
     onstop,
   } = $props();
@@ -36,17 +38,29 @@
 </script>
 
 {#if power === "off"}
-  <button type="button" class="btn primary" onclick={(event) => onstart(event.currentTarget)}>
-    <Icon name="play" size={16} />Start
+  <button
+    type="button"
+    class={["btn", isSmall ? "square start" : "primary"]}
+    title={isSmall ? "Start" : undefined}
+    aria-label="Start"
+    onclick={(event) => onstart(event.currentTarget)}
+  >
+    <Icon name="play" size={isSmall ? 20 : 16} />{#if !isSmall}Start{/if}
   </button>
 {:else if power === "on"}
-  <button type="button" class="btn danger" onclick={(event) => onstop(event.currentTarget)}>
-    <Icon name="stop" size={16} />Stop
+  <button
+    type="button"
+    class={["btn danger", { square: isSmall }]}
+    title={isSmall ? "Stop" : undefined}
+    aria-label="Stop"
+    onclick={(event) => onstop(event.currentTarget)}
+  >
+    <Icon name="stop" size={isSmall ? 20 : 16} />{#if !isSmall}Stop{/if}
   </button>
 {:else}
   <button
     type="button"
-    class={["btn filling-button draw", { off: power === "stopping" }]}
+    class={["btn filling-button draw", { off: power === "stopping", square: isSmall }]}
     disabled
     title={label}
     aria-label={label}
@@ -57,3 +71,12 @@
     {#if showLabel}<FadingText text={label} />{/if}
   </button>
 {/if}
+
+<style>
+  .start {
+    color: var(--accent);
+  }
+  .square.filling-button {
+    min-width: 0;
+  }
+</style>

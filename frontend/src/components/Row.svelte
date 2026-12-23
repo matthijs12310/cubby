@@ -42,6 +42,6 @@
     pointer-events: none;
   }
   .list-row + :global(.message) {
-    padding-bottom: 10px;
+    margin-bottom: 10px;
   }
 </style>

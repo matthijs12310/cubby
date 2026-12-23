@@ -26,13 +26,13 @@
     },
     {
       icon: "monitor",
-      name: "Windows",
+      name: "Windows RDP",
       about: from(cheapest("windows")),
       press: () => wizard.makeDesktop("windows"),
     },
     {
       icon: "linux",
-      name: "Linux",
+      name: "Linux RDP",
       about: from(cheapest("ubuntu")),
       press: () => wizard.makeDesktop("ubuntu"),
     },

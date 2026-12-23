@@ -3,6 +3,7 @@
   import { untrack } from "svelte";
   import Icon from "../components/Icon.svelte";
   import MessageLine from "../components/MessageLine.svelte";
+  import Notice from "../components/Notice.svelte";
   import WorkButton from "../components/WorkButton.svelte";
   import FileBrowser from "../files/FileBrowser.svelte";
   import { data } from "../lib/data.svelte.js";
@@ -61,7 +62,13 @@
   <ServerHeader {server} {message} />
   <MessageLine message={message.current} />
   <MessageLine message={serverMessage.current} />
-  {#if notice}<p class="note" role="status" data-part="notice" transition:openDown>{notice}</p>{/if}
+  {#if notice}
+    <Notice kind={notice.kind} title={notice.title} text={notice.text} data-part="notice">
+      {#if notice.link && notice.link.href !== linkTo.server(id, tab)}
+        <a class="btn compact" href={notice.link.href}>{notice.link.name}</a>
+      {/if}
+    </Notice>
+  {/if}
   <Tabs {server} {tab} />
 
   <div class="body" inert={!data.areServersReal}>
@@ -94,8 +101,8 @@
     align-items: center;
     gap: 12px;
     padding: 10px 10px 10px 16px;
-    background: var(--side);
-    border: 1px solid var(--warn);
+    background: color-mix(in srgb, var(--warn) 10%, var(--side));
+    border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
     border-radius: 14px;
     box-shadow: 0 -6px 24px var(--shade);
   }

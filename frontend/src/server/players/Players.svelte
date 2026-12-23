@@ -4,6 +4,7 @@
   import Icon from "../../components/Icon.svelte";
   import List from "../../components/List.svelte";
   import MessageLine from "../../components/MessageLine.svelte";
+  import Notice from "../../components/Notice.svelte";
   import Switch from "../../components/Switch.svelte";
   import WorkButton from "../../components/WorkButton.svelte";
   import { ask } from "../../lib/bubble.svelte.js";
@@ -170,15 +171,14 @@
     </form>
   {/if}
   <div class="under"><MessageLine message={message.for("")} /></div>
-  {#if answer && !canChange}
-    <p class="dim row under" transition:openDown>
-      <Icon name="play" size={16} />Start the server to change players
-    </p>
-  {/if}
+  <div class="under">
+    {#if problem && !answer}
+      <Notice kind="bad" title="The players could not be loaded" text={problem} />
+    {:else if answer && !canChange}
+      <Notice kind="info" icon="play" title="Start the server to change players" />
+    {/if}
+  </div>
 
-  {#if problem && !answer}
-    <p class="note">{problem}</p>
-  {/if}
   {#if asked.length}
     <div class="under" transition:openDown>
       <div class="card column asked">
@@ -260,16 +260,22 @@
   .people :global(.list) {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
-    column-gap: 34px;
+    column-gap: 34px !important; /* the list sets its own gap */
   }
   @media (max-width: 760px) {
     .top :global(.filters) {
+      flex-wrap: nowrap;
       gap: 5px;
+      width: 100%;
     }
     .top :global(.filters .choice) {
-      padding: 6px 8px;
-      gap: 5px;
+      flex: 1 1 auto;
+      justify-content: center;
+      padding: 6px 4px;
       font-size: 13px;
+    }
+    .top :global(.filters .dim) {
+      display: none;
     }
     .only {
       width: 100%;

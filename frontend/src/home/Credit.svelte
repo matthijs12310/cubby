@@ -1,27 +1,23 @@
-<!-- The credit of Modal that is left this month. Click it to say if a credit card is linked. -->
+<!-- The money: the credit of Modal that is left this month, and what it costs now. The bar is what is left. Click it to
+     say if a credit card is linked. -->
 <script>
   import Icon from "../components/Icon.svelte";
   import Question from "../components/Question.svelte";
   import RollingNumber from "../components/RollingNumber.svelte";
   import { api } from "../lib/api.js";
   import { openBubble } from "../lib/bubble.svelte.js";
+  import { openSideways } from "../lib/motion.svelte.js";
   import { screen } from "../lib/screen.svelte.js";
   import { dollars } from "../lib/text.js";
 
-  let { isOpen } = $props();
+  let { isOpen, costNow } = $props();
 
   const EVERY_MS = 5 * 60 * 1000;
-  /** Modal can't always tell it. Then there is nothing to show. */
-  let isUnknown = $state(false);
+  /** Modal can't always tell it. Then only the cost shows. */
   let credit = $state.raw(null);
 
   const load = async (...request) => {
-    try {
-      credit = await api(...request);
-      isUnknown = false;
-    } catch {
-      isUnknown = !credit;
-    }
+    credit = await api(...request).catch(() => credit);
   };
   $effect(() => {
     if (!isOpen || !screen.isVisible) return;
@@ -42,15 +38,75 @@
   }
 </script>
 
-{#if credit}
-  <button
-    type="button"
-    class="card row"
-    title="{dollars(credit.used)} of ${credit.credit} credit used this month"
-    onclick={askForCard}
-  >
-    <Icon name="wallet" size={22} /><RollingNumber text={dollars(credit.left)} /><span class="dim">left</span>
-  </button>
-{:else if !isUnknown}
-  <div class="card row"><Icon name="wallet" size={22} /></div>
-{/if}
+<button
+  type="button"
+  class="money"
+  disabled={!credit}
+  title={credit ? `${dollars(credit.used)} of $${credit.credit} credit used this month` : "Cost now"}
+  onclick={askForCard}
+>
+  <Icon name="wallet" size={20} />
+  {#if credit}
+    <span class="part left" transition:openSideways>
+      <RollingNumber text={dollars(credit.left)} /><span class="dim">left</span>
+    </span>
+  {/if}
+  <span class="part now"><RollingNumber text={costNow} /><span class="dim">now</span></span>
+  {#if credit}
+    <span class="bar"
+      ><i style:transform="scaleX({Math.min(1, credit.left / (credit.credit || 1))})"></i></span
+    >
+  {/if}
+</button>
+
+<style>
+  .money {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    height: 42px;
+    padding: 0 16px 0 14px;
+    overflow: hidden;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    transition: border-color 0.15s;
+  }
+  .money:hover:not(:disabled) {
+    border-color: var(--dim);
+  }
+  .money:disabled {
+    cursor: default;
+  }
+  .money > :global(.icon) {
+    color: var(--dim);
+  }
+  .part {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .part > :global(:first-child) {
+    font-size: 16px;
+  }
+  .part .dim {
+    font-size: 13.5px;
+  }
+  .bar {
+    position: absolute;
+    inset: auto 0 0;
+    height: 3px;
+    border-radius: 0;
+  }
+  @media (max-width: 760px) {
+    .money {
+      height: 48px;
+    }
+    .now {
+      margin-left: auto;
+    }
+  }
+</style>

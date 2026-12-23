@@ -3,6 +3,7 @@
   import { onMount, untrack } from "svelte";
   import Details from "../components/Details.svelte";
   import Icon from "../components/Icon.svelte";
+  import Notice from "../components/Notice.svelte";
   import { bubble } from "../lib/bubble.svelte.js";
   import { fadePage, slidePage, takeOutOfFlow } from "../lib/motion.svelte.js";
   import { page } from "../lib/page.svelte.js";
@@ -137,9 +138,11 @@
             <div class="rest">
               <Details title="More" bind:isOpen={help.isMoreOpen}>{@render list(others)}</Details>
             </div>
-          {:else}
-            <p class="dim">{help.problem}</p>
-          {/if}
+          {:else if help.problem}<Notice
+              kind="bad"
+              title="The help could not be loaded"
+              text={help.problem}
+            />{/if}
         {/if}
       </div>
     {/key}

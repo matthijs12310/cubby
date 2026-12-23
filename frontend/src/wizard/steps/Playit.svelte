@@ -4,6 +4,7 @@
   import AddressParts from "../../components/AddressParts.svelte";
   import CopyButton from "../../components/CopyButton.svelte";
   import Icon from "../../components/Icon.svelte";
+  import MessageLine from "../../components/MessageLine.svelte";
   import Pane from "../../components/Pane.svelte";
   import Setting from "../../components/Setting.svelte";
   import Spinner from "../../components/Spinner.svelte";
@@ -43,7 +44,7 @@
 </script>
 
 {#snippet problemText()}
-  {#if problem}<p class="warn small">{problem}</p>{/if}
+  <MessageLine message={problem ? { text: problem, isError: true } : null} />
 {/snippet}
 {#snippet addressesButton()}
   <button type="button" class="btn compact" onclick={() => wizard.openAddresses()}
@@ -101,7 +102,7 @@
               <Switch isOn={form.bedrock} onchange={(isOn) => switchBedrock(form, isOn)} />
             </Setting>
             {#if form.bedrock && form.playit.bedrock_problem}
-              <p class="warn small">{form.playit.bedrock_problem}</p>
+              <MessageLine message={{ text: form.playit.bedrock_problem, isError: true }} />
               {#if !bedrockAddress}
                 <button type="button" class="btn compact" onclick={() => switchBedrock(form, true)}
                   >Try again</button

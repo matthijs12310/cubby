@@ -86,12 +86,13 @@ export function openDown(node) {
     parseFloat(style.paddingTop),
     parseFloat(style.paddingBottom),
   ];
+  const [above, under] = [parseFloat(style.marginTop) || 0, parseFloat(style.marginBottom) || 0];
   return {
     duration: time(300),
     easing: ease,
     css: (t) =>
       `height:${height * t}px;min-height:0;padding-top:${top * t}px;padding-bottom:${bottom * t}px;` +
-      `margin-bottom:${-gap * (1 - t)}px;opacity:${t};overflow:hidden`,
+      `margin-top:${above * t}px;margin-bottom:${under * t - gap * (1 - t)}px;opacity:${t};overflow:hidden`,
   };
 }
 

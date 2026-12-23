@@ -44,6 +44,7 @@
   });
 
   async function restore(name, button, busy) {
+    if (!isStopped) throw new Error("Stop the server first, then restore");
     if (!(await ask(button, "Restore this backup?", "It replaces the current world.", "Restore", "Cancel")))
       return false;
     busy();
@@ -87,9 +88,8 @@
       icon="undo"
       {message}
       at={name}
-      title={isStopped ? "Restore" : "Restore: stop the server first"}
+      title="Restore"
       aria-label="Restore"
-      disabled={!isStopped}
       onclick={(button, busy) => restore(name, button, busy)}
     />
     <a

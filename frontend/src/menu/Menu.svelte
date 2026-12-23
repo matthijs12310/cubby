@@ -30,6 +30,15 @@
 
   const isOpen = (server) => (page.name === "minecraft" && page.serverId === server.id ? "page" : undefined);
 
+  // With many services the open one can be out of sight.
+  let services = $state();
+  $effect(() => {
+    [page.serverId, servers.length, data.desktops.length];
+    const find = () => services.querySelector('[aria-current="page"]');
+    const timer = setTimeout(() => find()?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 400); // the list grows first
+    return () => clearTimeout(timer);
+  });
+
   function openDraft(event, server) {
     event.preventDefault();
     wizard.open(server);
@@ -58,7 +67,7 @@
           href={linkTo.desktop(desktop.id)}
           aria-current={page.name === "desktop" && page.serverId === desktop.id ? "page" : undefined}
         >
-          <Icon name={iconOf(desktop)} /><span>{desktop.name}</span>
+          <Icon name={iconOf(desktop)} /><span title={desktop.name}>{desktop.name}</span>
           <i class="dot {statusColor(desktop.state.status)}"></i>
         </a>
       {/each}
@@ -75,33 +84,35 @@
     <Icon name="plus" /><span>New</span>
   </button>
 
-  <div class="title" data-comes-in>Games</div>
-  <div class="servers" data-comes-in bind:this={list}>
-    {#each servers as server (server.id)}
-      <div in:growIn out:places.leave animate:places.move>
-        {#if server.deleting}
-          <span class="it deleting">
-            <ServerIcon {server} /><span>{server.name}</span><i class="dot bad"></i><u class="sweep"></u>
-          </span>
-        {:else if server.draft}
-          <a class="it" href="#home" onclick={(event) => openDraft(event, server)}>
-            <ServerIcon {server} /><span>{server.name}</span><Icon name="gear" size={15} />
-          </a>
-        {:else}
-          <a class="it" href={linkTo.server(server.id)} aria-current={isOpen(server)}>
-            <ServerIcon {server} /><span>{server.name}</span>
-            <i class="dot {statusColor(server.state.status)}"></i>
-          </a>
-        {/if}
-      </div>
-    {/each}
-  </div>
+  <div class="services" bind:this={services}>
+    <div class="title" data-comes-in>Servers</div>
+    <div class="servers" data-comes-in bind:this={list}>
+      {#each servers as server (server.id)}
+        <div in:growIn out:places.leave animate:places.move>
+          {#if server.deleting}
+            <span class="it deleting">
+              <ServerIcon {server} /><span>{server.name}</span><i class="dot bad"></i><u class="sweep"></u>
+            </span>
+          {:else if server.draft}
+            <a class="it" href="#home" onclick={(event) => openDraft(event, server)}>
+              <ServerIcon {server} /><span>{server.name}</span><Icon name="gear" size={15} />
+            </a>
+          {:else}
+            <a class="it" href={linkTo.server(server.id)} aria-current={isOpen(server)}>
+              <ServerIcon {server} /><span title={server.name}>{server.name}</span>
+              <i class="dot {statusColor(server.state.status)}"></i>
+            </a>
+          {/if}
+        </div>
+      {/each}
+    </div>
 
-  {@render desktops(
-    "Desktops",
-    data.desktops.filter((desktop) => !isDevbox(desktop)),
-  )}
-  {@render desktops("Devboxes", data.desktops.filter(isDevbox))}
+    {@render desktops(
+      "Desktops",
+      data.desktops.filter((desktop) => !isDevbox(desktop)),
+    )}
+    {@render desktops("Devboxes", data.desktops.filter(isDevbox))}
+  </div>
   <span class="grow"></span>
   {@render pageButton("playit", "link", "playit")}
   {@render pageButton("files", "folder", "Files")}
@@ -119,7 +130,6 @@
     gap: 4px;
     width: 248px;
     padding: 18px 12px;
-    overflow: auto;
     background: var(--side);
     border-right: 1px solid var(--line);
   }
@@ -132,6 +142,24 @@
   }
   .brand > :global(.icon) {
     color: var(--accent);
+  }
+  /* With many services only this part scrolls, so the pages under it are always there. */
+  .services {
+    flex: 0 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 90px;
+    padding-bottom: 14px;
+    overflow: hidden auto;
+    /* It fades out at the end, so you see that there is more */
+    mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
+  }
+  .services :global(.it) {
+    scroll-margin-bottom: 26px;
+  }
+  .services :focus-visible {
+    outline-offset: -2px;
   }
   strong {
     font-weight: 700;
