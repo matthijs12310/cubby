@@ -1,7 +1,9 @@
 /** The desktops (Windows and Linux) and the devboxes, which work the same: load them, start, stop, change and delete. */
 import { api } from "./api.js";
+import { Asked } from "./asked.js";
 import { data } from "./data.svelte.js";
 import { linkTo, open } from "./page.svelte.js";
+import { isOff } from "./power.js";
 import { refresh } from "./refresh.js";
 
 const FORCE_AFTER_MS = 60_000;
@@ -31,6 +33,9 @@ function noteStopping({ id, state }) {
   else if (state.status === "saving") stoppingSince[id] ||= Date.now();
 }
 
+/** Desktops where Start is just pressed. */
+const asked = new Asked();
+
 /** Changes that are not saved yet: desktop id -> how many. Until then the list from Modal has the old settings. */
 const saving = {};
 
@@ -38,9 +43,11 @@ export async function loadDesktops() {
   try {
     const { desktops, systems, region } = await api("GET", "/api/desktops");
     desktops.forEach(noteStopping);
-    data.desktops = desktops.map((desktop) =>
-      saving[desktop.id] ? { ...findDesktop(desktop.id), state: desktop.state } : desktop,
-    );
+    data.desktops = desktops.map((desktop) => {
+      const shown = findDesktop(desktop.id);
+      const state = shown && asked.isOld(desktop.id, desktop.state.status) ? shown.state : desktop.state;
+      return { ...(saving[desktop.id] ? shown : desktop), state };
+    });
     data.systems = systems;
     data.region = region;
     data.desktopsProblem = "";
@@ -70,13 +77,14 @@ export async function startDesktop(id) {
   delete stoppingSince[id];
   show(id, { state: { ...findDesktop(id).state, status: "starting", step: "", progress: 0 } });
   try {
-    await api("POST", `/api/desktops/${id}/start`);
+    await asked.during(id, isOff, () => api("POST", `/api/desktops/${id}/start`));
   } finally {
     refresh();
   }
 }
 
 export async function stopDesktop(id, { force = false } = {}) {
+  asked.forget(id);
   stoppingSince[id] ||= Date.now();
   try {
     await api("POST", `/api/desktops/${id}/stop`, { force });

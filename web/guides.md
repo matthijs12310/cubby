@@ -131,6 +131,7 @@ The server starts when a friend joins it in Minecraft.
 <!-- players users -->
 Everybody is in one list. The buttons above it show a part, like only who is online.
 
+- The faces come from Mojang, and those of Bedrock players from Geyser. Without a skin you see the first letter.
 - The lock puts someone on the whitelist. Turn **Whitelist** on, and only these players can join.
 - The star makes someone operator: they can use all commands. Give it only to people you trust.
 - A green button is on. Press it again to turn it off.

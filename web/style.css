@@ -1003,6 +1003,12 @@ button.tile:active {
 .enter.one > * {
   animation: up 0.35s var(--ease) backwards;
 }
+.enter .saved-log {
+  animation: up 0.35s 0.05s var(--ease) backwards;
+}
+.enter .empty {
+  animation: up 0.35s var(--ease) backwards;
+}
 .enter {
   overflow: clip;
 }

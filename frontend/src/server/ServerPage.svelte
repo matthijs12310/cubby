@@ -18,6 +18,7 @@
   import Backups from "./backups/Backups.svelte";
   import Console from "./console/Console.svelte";
   import Logs from "./logs/Logs.svelte";
+  import { flyOnChange } from "./fly.svelte.js";
   import { noticeOf } from "./notice.js";
   import Players from "./players/Players.svelte";
   import Plugins from "./plugins/Plugins.svelte";
@@ -49,8 +50,15 @@
     if (isFollowingPlayers) return followPlayers(id, (problem) => (playersProblem = problem));
   });
 
-  // Another tab opens.
+  /** A server that is off: its name and Start are in the middle, where the log is when it is on. */
+  const isAsleep = $derived(tab === "console" && server.state.status === "stopped");
   let body = $state();
+  flyOnChange(
+    () => body,
+    () => isAsleep,
+  );
+
+  // Another tab opens.
   let openedTab = untrack(() => tab);
   $effect(() => {
     if (tab === openedTab) return;
@@ -59,8 +67,8 @@
   });
 </script>
 
-<div class="whole-page" bind:this={body}>
-  <ServerHeader {server} {message} />
+<div class={["whole-page", { asleep: isAsleep }]} bind:this={body}>
+  <ServerHeader {server} {message} {isAsleep} />
   <MessageLine message={message.current} />
   <MessageLine message={serverMessage.current} />
   {#if notice}
@@ -73,7 +81,8 @@
   <Tabs {server} {tab} />
 
   <div class="body" inert={!data.areServersReal}>
-    {#if tab === "console"}<Console {server} />
+    {#if isAsleep}<!-- nothing: the name is here -->
+    {:else if tab === "console"}<Console {server} />
     {:else if tab === "players"}<Players {server} problem={playersProblem} />
     {:else if tab === "plugins"}<Plugins {server} />
     {:else if tab === "backups"}<Backups {server} />
@@ -92,6 +101,19 @@
 </div>
 
 <style>
+  /* The tabs go to the top, then what you must know, then the name */
+  .asleep > :global(*) {
+    order: -1;
+  }
+  .asleep > :global(.tabs) {
+    order: -2;
+  }
+  .asleep > :global(.head) {
+    order: 0;
+  }
+  .asleep:has(> :global(.notice)) {
+    --help-top: 0;
+  }
   .body {
     display: contents;
   }

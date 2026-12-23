@@ -21,6 +21,8 @@
     server,
     /** A Message, for errors. */
     message,
+    /** It is off, and all of this is big in the middle of the page. */
+    isAsleep = false,
   } = $props();
 
   const live = $derived(server.state);
@@ -66,7 +68,7 @@
   );
 </script>
 
-<header class={["head", { "has-address": address }]}>
+<header class={["head", { "has-address": address, asleep: isAsleep }]} style:--letters={server.name.length}>
   <button
     type="button"
     class="btn square back"
@@ -132,6 +134,11 @@
       {/if}
     </div>
   {/if}
+  {#if isAsleep}
+    <button type="button" class="btn last-log" onclick={() => open(linkTo.server(server.id, "logs", "last"))}>
+      <Icon name="log" size={16} />Last log
+    </button>
+  {/if}
   <HelpButton />
 </header>
 
@@ -149,6 +156,135 @@
   .join i {
     transform: scaleX(0);
     transition-duration: 3s;
+  }
+
+  /* Off: big, in the middle */
+  .head.asleep {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    min-height: 420px;
+    padding-bottom: 7dvh;
+    container-type: inline-size;
+  }
+  .head.asleep::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      50% 50% at 50% 46%,
+      color-mix(in srgb, var(--accent) 11%, transparent),
+      transparent
+    );
+    pointer-events: none;
+    animation: glow 0.9s;
+  }
+  .head.asleep > :global(*) {
+    position: relative;
+  }
+  .head.asleep > :global(.server-icon) {
+    display: grid;
+    width: 112px;
+    height: 112px;
+    border-radius: 27px;
+    color: var(--accent);
+    background: var(--soft);
+  }
+  .head.asleep > :global(.server-icon > :first-child:not(.own)) {
+    width: 58px;
+    height: 58px;
+    animation: float 3.6s ease-in-out infinite alternate;
+  }
+  .head.asleep > :global(.server-icon .pencil) {
+    right: 0;
+    bottom: 0;
+    width: 28px;
+    height: 28px;
+  }
+  .head.asleep .who {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    margin: 6px 0 8px;
+  }
+  /* As big as fits on one line */
+  .head.asleep h1 {
+    max-width: 100%;
+    padding-bottom: 0.08em;
+    font-size: clamp(26px, calc(100cqw / (var(--letters) * 0.66)), 72px);
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    text-align: center;
+    text-wrap: balance;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .head.asleep .status {
+    height: auto;
+    font-size: 17px;
+    opacity: 1;
+  }
+  .head.asleep .status .dot {
+    display: block;
+  }
+  .head.asleep .actions :global(.btn) {
+    width: auto;
+    min-width: 176px;
+    height: 58px;
+    gap: 10px;
+    padding: 0 28px;
+    font-size: 19px;
+    border-radius: 15px;
+  }
+  .head.asleep .last-log {
+    color: var(--dim);
+  }
+  .head.asleep > :global(.help-button) {
+    position: absolute;
+    top: var(--help-top, -56px); /* next to the tabs */
+    right: 0;
+  }
+  @keyframes glow {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes float {
+    from {
+      transform: translateY(3px);
+    }
+    to {
+      transform: translateY(-4px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .head.asleep > :global(.server-icon > :first-child) {
+      animation: none;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .head.asleep > :global(.help-button) {
+      top: 0;
+    }
+    .head.asleep .back {
+      position: absolute;
+      top: 0;
+      left: 0;
+    }
+    .head.asleep .phone-dot {
+      display: none;
+    }
+    .head.asleep .join {
+      align-self: center;
+      height: auto;
+    }
   }
 
   /* Phones: the name with the address or the state under it, and Start or Stop as a square */

@@ -55,6 +55,7 @@ export function rememberWhenClosed(canKeep) {
           systems: data.systems,
           region: data.region,
           serverFiles: data.serverFiles,
+          savedLogs: data.savedLogs,
           // Without `v`: the next question is answered at once.
           players: Object.fromEntries(
             Object.entries(data.players).map(([id, answer]) => [id, { ...answer, v: "" }]),

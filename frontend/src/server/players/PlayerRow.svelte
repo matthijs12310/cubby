@@ -24,7 +24,7 @@
 </script>
 
 <div class={["line", { banned: isBanned }]}>
-  <Avatar {name} />
+  <Avatar {name} {server} />
   <span class="grow who">
     <span class="one-line" title={name}>{name}</span>
     {#if isOnline}<i class="dot on" title="Online"></i>{/if}

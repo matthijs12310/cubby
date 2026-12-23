@@ -63,7 +63,7 @@
     <div class="row"><Icon name="users" /><RollingNumber text="{players.length}/{maxPlayers}" /></div>
     <div class="names">
       {#each players as name (name)}
-        <div class="line"><Avatar {name} /><span class="one-line">{name}</span></div>
+        <div class="line"><Avatar {name} {server} /><span class="one-line">{name}</span></div>
       {/each}
     </div>
   </div>

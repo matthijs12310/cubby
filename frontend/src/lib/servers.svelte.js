@@ -1,6 +1,8 @@
 /** The Minecraft servers: load them, and everything you can do with a whole server. */
 import { api, wait } from "./api.js";
+import { Asked } from "./asked.js";
 import { data, findServer } from "./data.svelte.js";
+import { isOff } from "./power.js";
 import { refresh } from "./refresh.js";
 import { keep } from "./remember.js";
 import { addUnsaved, saveSettings } from "./settings.svelte.js";
@@ -9,6 +11,8 @@ import { addUnsaved, saveSettings } from "./settings.svelte.js";
 const deleting = new Map();
 /** Servers where playit.gg is just picked. */
 const newPlayit = new Set();
+/** Servers where Start, Stop or Restart is just pressed. */
+const asked = new Asked();
 /** Goes up when something is changed here. A list that was asked before that is old. */
 let changes = 0;
 
@@ -29,11 +33,20 @@ export async function loadServers() {
 }
 
 function show(servers) {
-  const list = servers.filter((server) => !deleting.has(server.id)).map(addUnsaved);
+  const list = servers
+    .filter((server) => !deleting.has(server.id))
+    .map(addUnsaved)
+    .map(withAsked);
   for (const { server, index, isHidden } of deleting.values())
     if (!isHidden) list.splice(index, 0, { ...server, deleting: true });
   for (const server of list) server.newPlayit = newPlayit.has(server.id);
   data.servers = list;
+}
+
+/** What you just pressed wins from an answer that does not know it yet. */
+function withAsked(server) {
+  const shown = findServer(server.id);
+  return shown && asked.isOld(server.id, server.state.status) ? { ...server, state: shown.state } : server;
 }
 
 /** Shows a change at once, before the next list comes in. */
@@ -55,14 +68,20 @@ export const isRunning = (server) => server.state.status === "running";
 
 export async function startServer(id) {
   showStatus(id, "preparing");
-  await saveSettings(); // it starts with the newest settings
-  await power(id, "start");
+  await asked.during(id, isOff, async () => {
+    await saveSettings(); // it starts with the newest settings
+    await power(id, "start");
+  });
 }
 
 export async function stopServer(id, { force = false } = {}) {
-  if (!force) showStatus(id, "stopping");
-  await power(id, "stop", { force });
+  asked.forget(id);
+  if (force) return power(id, "stop", { force });
+  showStatus(id, "stopping");
+  await asked.during(id, isOn, () => power(id, "stop", { force }));
 }
+
+const isOn = (status) => ["preparing", "starting", "running"].includes(status);
 
 function showStatus(id, status) {
   window.cubeForget(id);
@@ -92,7 +111,11 @@ export async function restartServer(id) {
       stale: "",
     },
   });
-  await power(id, "restart");
+  await asked.during(
+    id,
+    (status) => status === "running",
+    () => power(id, "restart"),
+  );
 }
 
 // ---- delete

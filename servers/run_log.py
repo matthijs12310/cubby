@@ -2,8 +2,12 @@
 
 A file is called after the time of the start: logs/<server>/1766400000.log, or 1766400000-error.log when it went wrong.
 It is not in the folder of the server, because plugins can change what is there.
+
+While the game runs, the supervisor has only the rights of the game (own_user.py), and those can't open this folder. So
+the file is opened before that, and stays open.
 """
 
+import os
 import threading
 import time
 from collections import deque
@@ -19,46 +23,53 @@ class RunLog:
         self.path = folder / f"{time.time():.0f}.log"
         self.lines: deque[str] = deque()  # not saved yet
         self.lock = threading.Lock()
-        self.is_on = False
+        self.file: int | None = None
 
     def start(self) -> None:
-        self.is_on = True
+        """Call this as root. A log that can't be saved must never stop the game."""
+        try:
+            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            for old in sorted(self.path.parent.glob("*.log"))[: 1 - KEEP]:
+                old.unlink()
+            self.file = os.open(self.path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
+        except OSError as error:
+            print("The log can't be saved:", error, flush=True)
+            return
         threading.Thread(target=self._save_often, daemon=True).start()
 
     def _save_often(self) -> None:
-        self._forget_old()
         while True:
             time.sleep(SAVE_EVERY_S)
             self.save()
-
-    def _forget_old(self) -> None:
-        try:
-            for old in sorted(self.path.parent.glob("*.log"))[: 1 - KEEP]:
-                old.unlink()
-        except OSError:
-            pass
 
     def add(self, line: str) -> None:
         self.lines.append(line)
 
     def save(self) -> None:
-        """A log that can't be saved must never stop the game."""
         with self.lock:
             text = "".join(f"{self.lines.popleft()}\n" for _ in range(len(self.lines)))
-            if not text or not self.is_on:
+            if not text or self.file is None:
                 return
             try:
-                self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                with self.path.open("ab") as file:
-                    file.write(text.encode("utf-8", "replace"))
-                if self.path.stat().st_size > MOST:
-                    newest = self.path.read_bytes()[-MOST // 2:]
-                    self.path.write_bytes(newest[newest.find(b"\n") + 1:])
+                self._write(text.encode("utf-8", "replace"))
+                size = os.fstat(self.file).st_size
+                if size > MOST:
+                    newest = os.pread(self.file, MOST // 2, size - MOST // 2)
+                    os.ftruncate(self.file, 0)
+                    self._write(newest[newest.find(b"\n") + 1:])
             except OSError as error:
                 print("The log can't be saved:", error, flush=True)
 
+    def _write(self, data: bytes) -> None:
+        while data:
+            data = data[os.write(self.file, data):]
+
     def finish(self, went_wrong: bool) -> None:
+        """After the game, as root again."""
         self.save()
-        if went_wrong and self.path.exists():
-            with self.lock:
-                self.path = self.path.rename(self.path.with_name(f"{self.path.stem}-error.log"))
+        if not went_wrong or self.file is None:
+            return
+        try:
+            self.path = self.path.rename(self.path.with_name(f"{self.path.stem}-error.log"))
+        except OSError as error:
+            print("The log can't get its other name:", error, flush=True)
