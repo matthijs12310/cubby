@@ -11,7 +11,7 @@
 <Title text="How big is the world?" />
 {#each WORLD_SIZES as { id, name, about }}
   <Option
-    icon="cube"
+    icon="globe"
     {name}
     {about}
     isPicked={form.worldSize === id}

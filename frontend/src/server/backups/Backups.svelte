@@ -13,7 +13,7 @@
   import { data } from "../../lib/data.svelte.js";
   import { Message } from "../../lib/message.svelte.js";
   import { openDown } from "../../lib/motion.svelte.js";
-  import { fileSize } from "../../lib/text.js";
+  import { fileSize, shortDate } from "../../lib/text.js";
   import { zipProblem } from "../../lib/upload-world.js";
   import { deleteServerFile, deleting, loadServerFiles } from "../plugins/plugins.svelte.js";
   import {
@@ -50,8 +50,15 @@
     await api("POST", `${url}/${encodeURIComponent(name)}/restore`);
   }
 
-  async function askDelete(name, button) {
-    if (await ask(button, "Delete this file?", name, "Delete"))
+  /** The end of the file name tells why it was made (servers/mc_supervisor.py). */
+  function reasonOf(name) {
+    if (/_import\.zip$/.test(name)) return "Imported";
+    const [, kind] = name.match(/_before-(\w+)\.zip$/) ?? [];
+    return kind ? `Before the change to ${kindOf({ kind }).name}` : "";
+  }
+
+  async function askDelete({ name, mtime }, button) {
+    if (await ask(button, "Delete this backup?", shortDate(mtime), "Delete"))
       deleteServerFile(server.id, "backups", name).catch((error) =>
         message.error(error.message, { at: name }),
       );
@@ -67,10 +74,13 @@
   }
 </script>
 
-{#snippet backup({ name, size })}
+{#snippet backup({ name, size, mtime })}
   <Row isDeleting={deleting.has(`${server.id}/backups/${name}`)} message={message.for(name)}>
     <Icon name="clock" />
-    <span class="grow" title={name}>{name.replace(/\.zip$/, "")}</span>
+    <span class="grow" title={name}>
+      {shortDate(mtime)}
+      {#if reasonOf(name)}<small class="dim">{reasonOf(name)}</small>{/if}
+    </span>
     <span class="dim small">{fileSize(size)}</span>
     <WorkButton
       class="compact square"
@@ -96,7 +106,7 @@
       class="btn compact square danger"
       title="Delete"
       aria-label="Delete backup"
-      onclick={(event) => askDelete(name, event.currentTarget)}><Icon name="x" size={16} /></button
+      onclick={(event) => askDelete({ name, mtime }, event.currentTarget)}><Icon name="x" size={16} /></button
     >
   </Row>
 {/snippet}
@@ -104,7 +114,7 @@
 <div class="two-columns wide-first" data-tab-body>
   <div class="card column">
     <h2>
-      <Icon name="save" /><span class="grow">Backups</span>
+      <Icon name="archive" /><span class="grow">Backups</span>
       <button
         type="button"
         class="btn compact"

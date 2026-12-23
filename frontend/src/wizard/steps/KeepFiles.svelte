@@ -8,7 +8,7 @@
 
 <Title text="What happens when it stops?" />
 <Option
-  icon="save"
+  icon="archive"
   name="Keep everything"
   about="Your files, and all that you installed"
   isPicked={form.keepFiles}

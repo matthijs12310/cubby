@@ -8,7 +8,7 @@
   import PowerButton from "../components/PowerButton.svelte";
   import { ask } from "../lib/bubble.svelte.js";
   import { data } from "../lib/data.svelte.js";
-  import { isTerraria, steamLink } from "../lib/minecraft.js";
+  import { isTerraria, joinNow, steamLink } from "../lib/minecraft.js";
   import { fillTo, openSideways, smoothSize } from "../lib/motion.svelte.js";
   import { linkTo, open } from "../lib/page.svelte.js";
   import { isOff, serverPower } from "../lib/power.js";
@@ -33,10 +33,7 @@
   });
 
   const connecting = $derived(playitProgress(server));
-  const address = $derived.by(() => {
-    if (["stopped", "stopping"].includes(live.status) || !live.join) return "";
-    return live.join[server.address] || live.join.modal || "";
-  });
+  const { address } = $derived(joinNow(server));
 
   const run = (work) => work.catch((error) => message.error(error.message));
 
@@ -69,7 +66,7 @@
   );
 </script>
 
-<header class={["head", { "has-address": isRunning(server) && address }]}>
+<header class={["head", { "has-address": address }]}>
   <button
     type="button"
     class="btn square back"
@@ -159,7 +156,7 @@
     .head {
       display: grid;
       grid-template-columns: auto auto minmax(0, 1fr) auto auto;
-      gap: 0 8px;
+      gap: 2px 8px;
     }
     .head > :global(.server-icon),
     .status .dot {
@@ -194,7 +191,7 @@
     .status,
     .join {
       grid-area: 2 / 2 / 3 / 4;
-      height: 22px;
+      height: 32px;
       font-size: 13.5px;
       transition: opacity 0.25s;
     }
@@ -208,13 +205,18 @@
       pointer-events: none;
     }
     .join :global(.btn) {
+      position: relative;
       max-width: 100%;
-      height: 22px;
-      padding: 0;
+      height: 32px;
+      padding: 0 11px;
       font-weight: 500;
-      background: none;
-      border: 0;
-      border-radius: 6px;
+      border-radius: 9px;
+    }
+    /* Easy to press: a bit more than what you see */
+    .join :global(.btn)::after {
+      content: "";
+      position: absolute;
+      inset: -6px 0;
     }
     .join .steam {
       display: none; /* phones have no Steam */
@@ -223,9 +225,7 @@
       font-size: 12.5px;
     }
     .join .filling-button {
-      padding: 0 10px;
       font-size: 12.5px;
-      background: var(--field);
     }
   }
 </style>

@@ -121,8 +121,11 @@ The server starts when a friend joins it in Minecraft.
 
 ## Players
 <!-- players users -->
-- **Whitelist**: only these players can join.
-- **Operator**: can use all commands. Give it only to people you trust.
+Everybody is in one list. The buttons above it show a part, like only who is online.
+
+- The lock puts someone on the whitelist. Turn **Whitelist** on, and only these players can join.
+- The star makes someone operator: they can use all commands. Give it only to people you trust.
+- A green button is on. Press it again to turn it off.
 - Someone who was refused is under **Wants to join**. Press **Allow**. The question goes away after 3 minutes; it comes back when they try again.
 
 > Start the server first. You cannot change players while it is off.
@@ -138,7 +141,7 @@ The server starts when a friend joins it in Minecraft.
 Another kind for the same world: **Settings** → **Kind**. The next start makes a backup first.
 
 ## Backups
-<!-- backups save -->
+<!-- backups archive -->
 1. Press **Back up now**. This also works while people play.
 2. To go back, stop the server and press **Restore**.
 3. Download a backup to keep it on your own computer.

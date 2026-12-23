@@ -32,7 +32,11 @@
   const { id, state: now } = $derived(desktop);
   const color = $derived(statusColor(now.status));
   const power = $derived(desktopPower(now, isStopping(id)));
-  const text = $derived(data.desktopsProblem || `${statusText(now)}, ${systemName(desktop)}`);
+  const text = $derived(
+    data.desktopsProblem || isDevbox(desktop)
+      ? statusText(now)
+      : `${statusText(now)}, ${systemName(desktop)}`,
+  );
 
   /** The small button next to the cube. */
   const endNow = $derived.by(() => {

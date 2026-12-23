@@ -60,7 +60,7 @@
       role="alertdialog"
       style="left:{place.left}px;top:{place.top}px;--tip:{place.tip}px"
       bind:this={box}
-      out:bubbleAway
+      out:bubbleAway|global
     >
       <now.Content {...now.properties} close={now.close} />
     </div>

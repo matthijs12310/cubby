@@ -1,5 +1,6 @@
 <!-- The address where players join. A press opens the same choices as for a new server. -->
 <script>
+  import Group from "./Group.svelte";
   import CopyButton from "../../components/CopyButton.svelte";
   import FadingText from "../../components/FadingText.svelte";
   import Fill from "../../components/Fill.svelte";
@@ -25,8 +26,7 @@
   const isAddress = $derived(!connecting && kind.id !== "modal");
 </script>
 
-<div class="card column">
-  <h2><Icon name="link" />Join address</h2>
+<Group icon="link" title="Join address" note={kind.name}>
   <button type="button" class="address" onclick={() => wizard.openForAddress(server)}>
     {#if connecting}<Fill part={connecting.part} />{/if}
     <Icon name={kind.icon} size={20} />
@@ -41,7 +41,7 @@
       <Icon name="phone" /><span class="grow"><CopyButton text={bedrock} /></span>
     </div>
   {/if}
-</div>
+</Group>
 
 <style>
   .address {

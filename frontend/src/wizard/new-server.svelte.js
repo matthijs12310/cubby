@@ -128,10 +128,10 @@ export class NewServer {
   ]);
 
   /** What friends type in Minecraft. An example when the address is not known yet. */
+  /** "" when there is none yet. */
   joinAddress = $derived.by(() => {
     if (this.address === "playit" && this.isPlayitConnected) return this.draft.playit_address;
-    if (this.address === "minekube") return this.minekubeName + MINEKUBE_ENDING;
-    return ADDRESSES.find(({ id }) => id === (this.address || "modal")).example.join("");
+    return this.address === "minekube" ? this.minekubeName + MINEKUBE_ENDING : "";
   });
 
   #saveTimer;

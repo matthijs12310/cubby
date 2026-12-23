@@ -25,7 +25,7 @@
     return [
       {
         name: "CPU",
-        icon: "bolt",
+        icon: "cpu",
         part: cpuPart,
         text: cpu == null ? "-" : `${Math.min(100, Math.round(cpuPart * 100))}%`,
       },

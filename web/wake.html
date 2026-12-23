@@ -444,6 +444,7 @@
               : s.address && s.address !== s.bedrock
                 ? addressRow(s.address)
                 : "") +
+              (s.instead ? `<p class="dim small">This address changes at each start</p>` : "") +
               (s.bedrock
                 ? `<p class="dim small bedrock">Bedrock, port 19132</p>${addressRow(s.bedrock)}`
                 : "") +

@@ -1,6 +1,7 @@
 <!-- The log of the server and a line for commands. Next to it: who plays, and how busy the machine is. -->
 <script>
   import { onMount } from "svelte";
+  import FadingText from "../../components/FadingText.svelte";
   import Icon from "../../components/Icon.svelte";
   import MessageLine from "../../components/MessageLine.svelte";
   import { api, wait } from "../../lib/api.js";
@@ -62,6 +63,13 @@
   <div class="console">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <pre class="log" aria-live="off" bind:this={element}></pre>
+    <!-- Only while the log is empty -->
+    <div class="hint">
+      <Icon name="code" size={40} />
+      <FadingText
+        text={server.state.status === "stopped" ? "Start the server to see its log" : "Waiting for the log"}
+      />
+    </div>
     <MessageLine message={message.current} />
     <form autocomplete="off" onsubmit={sendCommand}>
       <input
@@ -81,6 +89,7 @@
 
 <style>
   .console {
+    position: relative;
     display: flex;
     flex-direction: column;
     height: calc(100dvh - 170px);
@@ -101,6 +110,21 @@
     font: 13px/1.6 var(--mono);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  .hint {
+    position: absolute;
+    inset: 0 0 46px;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 12px;
+    color: var(--dim);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  .log:empty + .hint {
+    opacity: 1;
   }
   form {
     display: flex;

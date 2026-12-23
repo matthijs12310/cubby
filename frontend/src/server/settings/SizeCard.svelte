@@ -1,5 +1,6 @@
 <!-- How big the machine is. -->
 <script>
+  import Group from "./Group.svelte";
   import Choices from "../../components/Choices.svelte";
   import Details from "../../components/Details.svelte";
   import Icon from "../../components/Icon.svelte";
@@ -49,8 +50,7 @@
   const changeCpu = (cpu) => change({ cpu, cpu_min: Math.min(cpu, server.cpu_min) });
 </script>
 
-<div class="card column">
-  <h2><Icon name="bolt" />Size</h2>
+<Group icon="size" title="Size" note={picked?.name ?? "Custom"}>
   <div class="sizes">
     <Choices class="choices-row" label="Size" options={sizes} picked={picked?.id} onpick={pick}>
       {#snippet option({ name, players, price })}
@@ -75,14 +75,14 @@
         onpick={(memory) => change({ ram_mb: Number(memory) })}
       />
     </Setting>
-    <Setting icon="bolt" name="CPU, always yours" title="You always pay for this part">
+    <Setting icon="cpu" name="CPU, always yours" title="You always pay for this part">
       <Select value={server.cpu_min} options={CPU_MIN} onpick={(cpu) => changeCpuMin(Number(cpu))} />
     </Setting>
-    <Setting icon="bolt" name="CPU, at most" title="You pay extra only while the server uses it">
+    <Setting icon="cpu" name="CPU, at most" title="You pay extra only while the server uses it">
       <Select value={server.cpu} options={CPU_MAX} onpick={(cpu) => changeCpu(Number(cpu))} />
     </Setting>
   </Details>
-</div>
+</Group>
 
 <style>
   .sizes :global(.choices-row) {

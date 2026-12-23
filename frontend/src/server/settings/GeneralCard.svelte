@@ -1,5 +1,6 @@
 <!-- Icon, name, kind, version, and when it stops by itself. -->
 <script>
+  import Group from "./Group.svelte";
   import { onMount } from "svelte";
   import ExperimentalMark from "../../components/ExperimentalMark.svelte";
   import Icon from "../../components/Icon.svelte";
@@ -78,8 +79,7 @@
 {#snippet kindMark()}{#if kind.experimental}<ExperimentalMark text={kind.experimental} />{/if}{/snippet}
 {#snippet versionMark()}{#if isExperimental(kind.id, server.version)}<ExperimentalMark />{/if}{/snippet}
 
-<div class="card column">
-  <h2><Icon name="cube" />General</h2>
+<Group icon="cube" title="General" startsOpen>
   <div class="row">
     <IconButton {server} onclick={(event) => pickIcon(server, event.currentTarget, nameMessage)} />
     <TextField
@@ -101,7 +101,7 @@
   </Setting>
   <MessageLine message={kindMessage.current} />
   {#if !isTerraria(server) && !isBedrock(server)}
-    <Setting icon="clock" name="Version" mark={versionMark}>
+    <Setting icon="tag" name="Version" mark={versionMark}>
       <Select
         value={server.version}
         options={versions}
@@ -124,4 +124,4 @@
       onpick={(hours) => changeSettings(server, { max_hours: Number(hours) })}
     />
   </Setting>
-</div>
+</Group>

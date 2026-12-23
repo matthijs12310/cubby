@@ -3,7 +3,7 @@
   import MessageLine from "../components/MessageLine.svelte";
   import Icon from "../components/Icon.svelte";
   import PowerButton from "../components/PowerButton.svelte";
-  import { smoothSize } from "../lib/motion.svelte.js";
+  import { openDown, smoothSize } from "../lib/motion.svelte.js";
   import { priceText } from "../lib/text.js";
   import { data } from "../lib/data.svelte.js";
   import { connectPlayit } from "./accounts.js";
@@ -53,7 +53,7 @@
 {/snippet}
 
 {#if !isEmpty}
-  <div class="row foot">
+  <div class="row foot" transition:openDown>
     <div class="grow">
       {#if form.isBusy}
         {#if isUploading}<span class="dim">Keep this page open</span>{/if}
@@ -77,7 +77,7 @@
         </button>
       {:else if hasSkip}
         <button type="button" class="btn" onclick={() => wizard.skipToSummary()}
-          ><Icon name="bolt" size={16} />Skip the rest</button
+          ><Icon name="skip" size={16} />Skip the rest</button
         >
       {/if}
     </div>
@@ -127,7 +127,7 @@
 <style>
   .foot {
     flex-wrap: wrap;
-    min-height: 42px;
-    margin-top: 16px;
+    min-height: 58px;
+    padding-top: 16px;
   }
 </style>

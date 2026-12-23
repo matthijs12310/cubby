@@ -1,6 +1,7 @@
 <script>
   import MessageLine from "../../components/MessageLine.svelte";
   import ExperimentalMark from "../../components/ExperimentalMark.svelte";
+  import { fadeIn, riseIn } from "../../lib/motion.svelte.js";
   import { isExperimental, versionsOf } from "../../lib/versions.svelte.js";
   import { wizard } from "../wizard.svelte.js";
   import Option from "./Option.svelte";
@@ -26,7 +27,7 @@
 
 <Title text="Which version?" />
 <MessageLine message={form.errorAt("version")} />
-<div class="versions">
+<div class={["versions", { waiting: !known?.isComplete }]}>
   <div class="latest">
     <Option
       icon="star"
@@ -37,10 +38,14 @@
       onclick={() => pick("latest")}
     />
   </div>
-  {#each newest as version}
+  {#if !known?.isComplete}
+    <div class="loading" out:fadeIn><cube-load size="32"></cube-load></div>
+  {/if}
+  {#each known?.isComplete ? newest : [] as version, index (version)}
     <button
       type="button"
       class="version"
+      in:riseIn|global={index}
       aria-pressed={form.version === version}
       onclick={() => pick(version)}
     >
@@ -48,7 +53,7 @@
     </button>
   {/each}
 </div>
-{#if rest.length}
+{#if known?.isComplete && rest.length}
   <select
     name="version"
     aria-label="Another version"
@@ -63,7 +68,19 @@
 {/if}
 
 <style>
+  .waiting {
+    min-height: 230px;
+  }
+  /* It takes no space, so the step has its real size at once when the cube goes away */
+  .loading {
+    position: absolute;
+    inset: 69px 0 auto;
+    display: grid;
+    place-items: center;
+    height: 160px;
+  }
   .versions {
+    position: relative;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
     gap: 9px;

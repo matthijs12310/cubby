@@ -3,6 +3,7 @@
     A card has: key, name, link, status, color, price, power (for PowerButton), and
     figuresOff and figuresOn: three figures {value, label, part}. `part` (0 to 1) is for the bar under it. */
 import { isStopping, sizeOf } from "../lib/desktops.svelte.js";
+import { joinNow } from "../lib/minecraft.js";
 import { linkTo } from "../lib/page.svelte.js";
 import { desktopPower, isOff, serverPower } from "../lib/power.js";
 import { DESKTOP_STATUS, priceText, SERVER_STATUS, statusColor, timeSince } from "../lib/text.js";
@@ -46,8 +47,7 @@ export function serverCard(server, latest) {
     color: statusColor(state.status),
     costs: isOff(state.status) ? null : server.cost_hour,
     figuresOn: isOn ? serverFigures(server, maxPlayers) : null,
-    address:
-      isOn && state.join && !isTestingPlayit(server) ? state.join[server.address] || state.join.modal : "",
+    address: isTestingPlayit(server) ? "" : joinNow(server).address,
     power: serverPower(state),
   };
 }

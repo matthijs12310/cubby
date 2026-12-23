@@ -5,7 +5,7 @@
   import Icon from "../components/Icon.svelte";
   import MessageLine from "../components/MessageLine.svelte";
   import { Message } from "../lib/message.svelte.js";
-  import { fadeIn, slideInFolder, slideOutFolder } from "../lib/motion.svelte.js";
+  import { fadeIn, riseIn, slideInFolder, slideOutFolder, smoothSize } from "../lib/motion.svelte.js";
   import { open } from "../lib/page.svelte.js";
   import FolderPath from "./FolderPath.svelte";
   import FileList from "./FileList.svelte";
@@ -26,13 +26,24 @@
   /** The folder that is on the screen. The old one stays until the new one is loaded. */
   let shown = $state(null);
   let previous = null;
+  let isMounted = false;
   /** Loading takes a moment. */
   let isSlow = $state(false);
   let box = $state();
+  /** The card opens when the first folder is there. After that, folders slide. */
+  let inside = $state();
+  smoothSize(
+    () => inside,
+    "height",
+    () => shown === null,
+  );
   /** Folder -> how far it was scrolled. */
   const scrolled = {};
   /** For the movement: 1 is deeper, -1 is back. */
   let direction = $state(0);
+  /** The first folder came a moment after the page. */
+  let isLate = false;
+  const comeIn = (node) => (direction || !isLate ? slideInFolder(node, direction) : riseIn(node));
 
   $effect(() => {
     const wanted = folder;
@@ -42,6 +53,7 @@
   /** Gives a function that stops it. */
   function openFolder(wanted) {
     if (folders[wanted]) show(wanted);
+    isMounted = true;
     const timer = setTimeout(() => (isSlow = wanted !== shown), 120);
     load(wanted).finally(() => clearTimeout(timer));
     return () => clearTimeout(timer);
@@ -66,6 +78,7 @@
     if (next === shown) return;
     if (shown !== null && box) scrolled[shown] = box.scrollTop;
     previous = shown;
+    isLate = shown === null && isMounted;
     direction = shown === null ? 0 : next.length > shown.length ? 1 : -1;
     shown = next;
   }
@@ -122,18 +135,17 @@
     ondragover={(event) => hasFiles(event) && event.preventDefault()}
     ondrop={dropped}
   >
-    {#if shown === null}
-      {#if isSlow}<div class="nothing" in:fadeIn><cube-load size="40"></cube-load></div>{/if}
-    {:else}
-      {#key shown}
-        <div
-          in:slideInFolder={direction}
-          out:slideOutFolder={() => ({ direction, scrolled: scrolled[previous] ?? 0 })}
-        >
-          <FileList folder={shown} {linkTo} {message} loadingPath={isSlow ? folder : null} />
-        </div>
-      {/key}
-    {/if}
+    <div class="inside" bind:this={inside}>
+      {#if shown === null}
+        {#if isSlow}<div class="nothing" in:fadeIn><cube-load size="40"></cube-load></div>{/if}
+      {:else}
+        {#key shown}
+          <div in:comeIn|global out:slideOutFolder={() => ({ direction, scrolled: scrolled[previous] ?? 0 })}>
+            <FileList folder={shown} {linkTo} {message} loadingPath={isSlow ? folder : null} />
+          </div>
+        {/key}
+      {/if}
+    </div>
   </div>
 </div>
 

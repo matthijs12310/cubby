@@ -1,5 +1,6 @@
 <!-- Delete the world, reset the server, or delete all of it. -->
 <script>
+  import Group from "./Group.svelte";
   import Icon from "../../components/Icon.svelte";
   import MessageLine from "../../components/MessageLine.svelte";
   import WorkButton from "../../components/WorkButton.svelte";
@@ -64,7 +65,8 @@
   }
 
   async function askDelete(event) {
-    const text = "World, plugins and backups are gone for good.";
+    const { adds } = kindOf(server);
+    const text = `World, ${adds ? `${adds} ` : "settings "}and backups are gone for good.`;
     if (!(await ask(event.currentTarget, `Delete ${server.name}?`, text, "Delete"))) return;
     const deleted = server; // on another page there is no `server` here any more
     dropUnsaved();
@@ -73,11 +75,11 @@
   }
 </script>
 
-<div class="card column">
+<Group icon="x" title="Delete" onlyPhoneTitle>
   <div class="row">
     <WorkButton
       class="grow"
-      icon="cube"
+      icon="globe"
       {message}
       disabled={!has.world}
       title={nothing(has.world)}
@@ -96,4 +98,4 @@
   <button type="button" class="btn danger" onclick={askDelete}
     ><Icon name="x" size={16} />Delete server</button
   >
-</div>
+</Group>

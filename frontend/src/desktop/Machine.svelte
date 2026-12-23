@@ -84,11 +84,11 @@
       onpick={(hours) => change({ max_hours: Number(hours) })}
     />
   </Setting>
-  <Setting icon="save" name={isDevbox(desktop) ? "Keep everything" : "Keep my files"}>
+  <Setting icon="archive" name={isDevbox(desktop) ? "Keep everything" : "Keep my files"}>
     <Switch isOn={desktop.keep_files} disabled={isLocked} onchange={(isOn) => change({ keep_files: isOn })} />
   </Setting>
   {#if desktop.system === "windows"}
-    <Setting icon="bolt" name="Keep apps open" title="Saves the memory too, for 7 days. Runs in US East.">
+    <Setting icon="monitor" name="Keep apps open" title="Saves the memory too, for 7 days. Runs in US East.">
       <Switch isOn={desktop.keep_apps} disabled={isLocked} onchange={(isOn) => change({ keep_apps: isOn })} />
     </Setting>
   {/if}

@@ -1,5 +1,6 @@
 <!-- Friends can start the server: with a link to a page, or by joining. -->
 <script>
+  import Group from "./Group.svelte";
   import CopyButton from "../../components/CopyButton.svelte";
   import Details from "../../components/Details.svelte";
   import Icon from "../../components/Icon.svelte";
@@ -36,8 +37,7 @@
   }
 </script>
 
-<div class="card column">
-  <h2><Icon name="users" />Friends can start it</h2>
+<Group icon="play" title="Friends can start it" note={link || server.gate_token ? "On" : "Off"}>
   <Setting
     name="Friends link"
     title="A page where friends press Start and see the address. They can't stop or change anything."
@@ -71,7 +71,7 @@
     </div>
   {/if}
   {#if !isTerraria(server) && !isBedrock(server)}<JoinToStart {server} />{/if}
-</div>
+</Group>
 
 <style>
   .link {

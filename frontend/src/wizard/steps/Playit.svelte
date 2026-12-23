@@ -1,6 +1,7 @@
 <!-- The address of playit.gg. The first time you connect it: what you need to do, then wait until you approve it. -->
 <script>
   import { untrack } from "svelte";
+  import AddressParts from "../../components/AddressParts.svelte";
   import CopyButton from "../../components/CopyButton.svelte";
   import Icon from "../../components/Icon.svelte";
   import Pane from "../../components/Pane.svelte";
@@ -90,7 +91,8 @@
         {@render problemText()}
       {:else if stage === "ready"}
         <span class="tick"><Icon name="check" size={38} /></span>
-        <CopyButton text={form.playit.address || form.draft.playit_address} />
+        {#if form.isTerraria}<AddressParts address={form.playit.address || form.draft.playit_address} />
+        {:else}<CopyButton text={form.playit.address || form.draft.playit_address} />{/if}
         {#if form.isBedrock}<span class="dim small">Port 19132</span>{/if}
         {@render problemText()}
         {#if canAddBedrock(form)}

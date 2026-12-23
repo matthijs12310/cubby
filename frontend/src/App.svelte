@@ -85,6 +85,7 @@
 
 <style>
   .shell {
+    position: relative;
     display: flex;
     height: 100dvh;
     overflow: hidden;
@@ -109,7 +110,13 @@
     }
     .main {
       height: 100%;
-      padding: 14px 14px calc(84px + env(safe-area-inset-bottom));
+      padding: calc(14px + env(safe-area-inset-top)) 14px calc(84px + env(safe-area-inset-bottom));
+    }
+  }
+  /* An icon from before 2026-12-23 has the page under the clock, and then iOS says that it is less high than it is. */
+  @media (max-width: 760px) and (display-mode: standalone) {
+    .shell {
+      height: min(100vh, calc(100dvh + env(safe-area-inset-top)));
     }
   }
 </style>

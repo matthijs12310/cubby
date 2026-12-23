@@ -2,7 +2,7 @@
 <script>
   import IconButton from "../../components/IconButton.svelte";
   import MessageLine from "../../components/MessageLine.svelte";
-  import { kindOf, sizesOf, WORLD_MODES, WORLD_SIZES } from "../../lib/minecraft.js";
+  import { ADDRESSES, kindOf, sizesOf, WORLD_MODES, WORLD_SIZES } from "../../lib/minecraft.js";
   import { isExperimental, versionsOf } from "../../lib/versions.svelte.js";
   import { chooseIcon } from "../../server/icon.js";
   import { STARTERS } from "../starters.js";
@@ -34,10 +34,10 @@
   const worldRows = $derived(
     form.isTerraria
       ? [
-          { step: "worldSize", icon: "cube", label: "World", value: nameIn(WORLD_SIZES, form.worldSize) },
+          { step: "worldSize", icon: "globe", label: "World", value: nameIn(WORLD_SIZES, form.worldSize) },
           {
             step: "worldMode",
-            icon: "bolt",
+            icon: "skull",
             label: "Difficulty",
             value: nameIn(WORLD_MODES, form.worldMode),
           },
@@ -45,7 +45,7 @@
       : [
           {
             step: "world",
-            icon: "cube",
+            icon: "globe",
             label: "World",
             value: form.world === "import" ? "Imported" : "New",
           },
@@ -58,7 +58,7 @@
       !form.isTerraria &&
         !form.isBedrock && {
           step: "version",
-          icon: "clock",
+          icon: "tag",
           label: "Version",
           value: isLatest ? "Latest" : form.version,
           note: isLatest ? versionsOf(form.kind)?.latest : "",
@@ -75,10 +75,10 @@
       {
         step: form.isBedrock ? "playit" : "address",
         icon: "link",
-        label: "Friends join at",
-        value: form.joinAddress,
+        label: form.joinAddress ? "Friends join at" : "Join address",
+        value: form.joinAddress || ADDRESSES.find(({ id }) => id === (form.address || "modal")).name,
         note: addressNote,
-        isAddress: true,
+        isAddress: !!form.joinAddress,
       },
       {
         step: "starter",

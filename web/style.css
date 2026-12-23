@@ -1029,6 +1029,23 @@ button.tile:active {
   animation-delay: 0s !important;
 }
 
+/* From the home screen, iOS 26 and later blur the top of the page. They do not when a fixed bar with one color is there.
+   It has the color of the page, and stays under the windows. */
+.phone-edge {
+  display: none;
+}
+@media (max-width: 760px) and (display-mode: standalone) {
+  .phone-edge {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 10;
+    display: block;
+    height: 12px;
+    background: var(--bg);
+    pointer-events: none;
+  }
+}
+
 /* ---- A page of the dashboard */
 
 .view {
@@ -1342,6 +1359,13 @@ button.tile:active {
   select,
   .short {
     font-size: 16px;
+  }
+  .add-player .field {
+    flex: 1 0 100%;
+  }
+  .add-player .btn {
+    flex: 1;
+    padding: 0 8px;
   }
   /* One line: the name with the address or the state under it, and Start or Stop as a square */
   .who {

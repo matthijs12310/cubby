@@ -35,6 +35,15 @@ def _clean_file_path(path: str) -> str:
     return path
 
 
+def _is_ours(path: str) -> bool:
+    """What Cubby keeps for itself: the programs, and small notes in the folder of a server. Without them a server can
+    break, so the page does not show them."""
+    parts = path.split("/")
+    if parts[0] != "servers":
+        return parts[0] in ("jars", "bin")
+    return len(parts) == 3 and parts[2].startswith((".mcg_", ".cubby"))
+
+
 def make_router(cubby: Cubby) -> APIRouter:
     router = APIRouter()
 
@@ -58,7 +67,7 @@ def make_router(cubby: Cubby) -> APIRouter:
                 raise ApiError("This folder is gone.", 404) from None
             return {"ok": True, "path": path, "items": []}  # a new Cubby has nothing yet
         items = [{"name": Path(entry.path).name, "dir": int(entry.type) == FOLDER, "size": entry.size, "mtime": entry.mtime}
-                 for entry in entries]
+                 for entry in entries if not _is_ours(f"{path}/{Path(entry.path).name}" if path else Path(entry.path).name)]
         items.sort(key=lambda item: (not item["dir"], item["name"].lower()))
         return {"ok": True, "path": path, "items": items[:MAX_ITEMS], "more": max(0, len(items) - MAX_ITEMS)}
 
@@ -98,6 +107,8 @@ def make_router(cubby: Cubby) -> APIRouter:
         path = _clean_path(path)
         if path in ("", "servers"):
             raise ApiError("This folder has to stay.")
+        if _is_ours(path):
+            raise ApiError("Cubby needs this.")
         parts = path.split("/")
         if parts[0] == "servers" and len(parts) == 2 and parts[1] in await cubby.servers():
             raise ApiError("Delete this server in its settings.", 409)

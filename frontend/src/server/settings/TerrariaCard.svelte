@@ -1,7 +1,7 @@
 <!-- The rules of a Terraria server. -->
 <script>
+  import Group from "./Group.svelte";
   import Details from "../../components/Details.svelte";
-  import Icon from "../../components/Icon.svelte";
   import Select from "../../components/Select.svelte";
   import Setting from "../../components/Setting.svelte";
   import TextField from "../../components/TextField.svelte";
@@ -18,8 +18,7 @@
   const type = (name) => (value) => changeSettings(server, { props: { [name]: value } }, { waitMs: 1000 });
 </script>
 
-<div class="card column">
-  <h2><Icon name="gear" />Game</h2>
+<Group icon="pad" title="Game">
   <TextField
     value={rules.motd}
     maxlength="120"
@@ -49,13 +48,13 @@
     />
   </Setting>
   <Details title="For a new world">
-    <Setting icon="cube" name="Size">
+    <Setting icon="globe" name="Size">
       <Select value={rules["world-size"]} options={choices(WORLD_SIZES)} onpick={change("world-size")} />
     </Setting>
-    <Setting icon="bolt" name="Difficulty">
+    <Setting icon="skull" name="Difficulty">
       <Select value={rules["world-mode"]} options={choices(WORLD_MODES)} onpick={change("world-mode")} />
     </Setting>
-    <Setting icon="star" name="Seed">
+    <Setting icon="sprout" name="Seed">
       <TextField
         class="short wide"
         maxlength="60"
@@ -64,4 +63,4 @@
       />
     </Setting>
   </Details>
-</div>
+</Group>

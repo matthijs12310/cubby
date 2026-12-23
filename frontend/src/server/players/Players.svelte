@@ -1,6 +1,8 @@
-<!-- Who plays, who wants to join, the whitelist, operators and banned players. -->
+<!-- All players in one list: who plays, the whitelist, operators and banned players. Above it who wants to join. -->
 <script>
+  import Choices from "../../components/Choices.svelte";
   import Icon from "../../components/Icon.svelte";
+  import List from "../../components/List.svelte";
   import MessageLine from "../../components/MessageLine.svelte";
   import Switch from "../../components/Switch.svelte";
   import WorkButton from "../../components/WorkButton.svelte";
@@ -8,10 +10,10 @@
   import { isBedrock, isTerraria } from "../../lib/minecraft.js";
   import { data } from "../../lib/data.svelte.js";
   import { Message } from "../../lib/message.svelte.js";
-  import { growIn, openDown, placesIn } from "../../lib/motion.svelte.js";
+  import { openDown } from "../../lib/motion.svelte.js";
   import { changePlayer, isWhitelistOn, setWhitelist } from "../../lib/players.svelte.js";
   import { isRunning } from "../../lib/servers.svelte.js";
-  import PlayerCard from "./PlayerCard.svelte";
+  import PlayerRow from "./PlayerRow.svelte";
 
   let { server, problem } = $props();
 
@@ -27,68 +29,63 @@
   const message = new Message();
   let typedName = $state("");
 
-  const operator = (name) =>
-    answer.ops.includes(name)
-      ? { action: "deop", label: "Take operator away from", icon: "star", class: "is-on" }
-      : { action: "op", label: "Make operator:", icon: "star" };
-  const BAN = { action: "ban", label: "Ban", icon: "ban", class: "danger" };
+  // ---- one list with everybody. The buttons above it show a part of it.
 
-  const cards = $derived.by(() => {
-    if (!answer) return [];
-    const { asked = [], online, whitelist, ops, banned } = answer;
-    const KICK = { action: "kick", label: "Kick", icon: "out" };
-    const bannedCard = {
-      id: "banned",
-      icon: "ban",
-      title: "Banned",
-      names: banned,
-      buttons: () => [{ action: "unban", label: "Unban", icon: "undo" }],
+  const people = $derived.by(() => {
+    const found = {};
+    const add = (names, mark) => {
+      for (const name of names ?? []) (found[name.toLowerCase()] ??= { name })[mark] = true;
     };
-    if (terraria) {
-      const buttons = () => (isTShock ? [KICK] : [KICK, BAN]);
-      const onlineCard = { id: "online", icon: "users", title: "Online", names: online, buttons };
-      return isTShock ? [onlineCard] : [onlineCard, bannedCard];
-    }
-    const bans = bedrock ? [] : [BAN];
-    return [
-      asked.length && {
-        id: "ask", // refused by the whitelist
-        icon: "users",
-        title: "Wants to join",
-        names: asked,
-        buttons: () => [
-          { action: "allow", label: "Allow", text: "Allow", class: "primary" },
-          { action: "refuse", label: "Hide", icon: "x" },
-        ],
-      },
-      {
-        id: "online",
-        icon: "users",
-        title: "Online",
-        names: online,
-        buttons: (name) => [operator(name), KICK, ...bans],
-      },
-      {
-        id: "whitelist",
-        icon: "lock",
-        title: "Whitelist",
-        names: whitelist,
-        buttons: (name) => [
-          operator(name),
-          ...bans,
-          { action: "whitelist-remove", label: "Remove", icon: "x" },
-        ],
-      },
-      {
-        id: "ops",
-        icon: "star",
-        title: "Operators",
-        names: ops,
-        buttons: (name) => [operator(name), ...bans],
-      },
-      !bedrock && bannedCard,
-    ].filter(Boolean);
+    add(answer?.online, "isOnline"); // first, so its name is written in the right way
+    add(answer?.whitelist, "isWhitelisted");
+    add(answer?.ops, "isOperator");
+    add(answer?.banned, "isBanned");
+    return Object.values(found).sort(
+      (a, b) =>
+        !!b.isOnline - !!a.isOnline || !!a.isBanned - !!b.isBanned || a.name.localeCompare(b.name, "en"),
+    );
   });
+
+  const filters = $derived(
+    [
+      { id: "all", name: "All", has: () => true },
+      { id: "online", name: "Online", has: ({ isOnline }) => isOnline },
+      !terraria && { id: "whitelist", name: "Whitelist", has: ({ isWhitelisted }) => isWhitelisted },
+      !terraria && { id: "ops", name: "Operators", has: ({ isOperator }) => isOperator },
+      !bedrock && !isTShock && { id: "banned", name: "Banned", has: ({ isBanned }) => isBanned },
+    ]
+      .filter(Boolean)
+      .map((filter) => ({ ...filter, count: people.filter(filter.has).length })),
+  );
+  let picked = $state("all");
+  const filter = $derived(filters.find(({ id }) => id === picked) ?? filters[0]);
+  const shown = $derived(people.filter(filter.has));
+
+  function buttonsOf({ isOnline, isWhitelisted, isOperator, isBanned }) {
+    if (isBanned) return [{ action: "unban", label: "Unban", icon: "undo" }];
+    return [
+      !terraria && {
+        action: isWhitelisted ? "whitelist-remove" : "whitelist-add",
+        label: isWhitelisted ? "Take off the whitelist:" : "Put on the whitelist:",
+        icon: "lock",
+        class: isWhitelisted && "is-on",
+      },
+      !terraria && {
+        action: isOperator ? "deop" : "op",
+        label: isOperator ? "Take operator away from" : "Make operator:",
+        icon: "star",
+        class: isOperator && "is-on",
+      },
+      isOnline && { action: "kick", label: "Kick", icon: "out" },
+      !bedrock && !isTShock && { action: "ban", label: "Ban", icon: "ban", class: "danger" },
+    ].filter(Boolean);
+  }
+
+  const asked = $derived((answer?.asked ?? []).map((name) => ({ name })));
+  const ASKED_BUTTONS = [
+    { action: "allow", label: "Allow", text: "Allow", class: "primary" },
+    { action: "refuse", label: "Hide", icon: "x" },
+  ];
 
   /** `at` is the row where a message shows, or "" for the field. */
   async function change(action, name, button, { at = "", busy = () => {} } = {}) {
@@ -119,18 +116,27 @@
 
   const switchWhitelist = (isOn) =>
     setWhitelist(server.id, isOn).catch((error) => message.error(error.message, { at: "whitelist" }));
-
-  // "Wants to join" comes and goes: the other cards move to their new place.
-  let list = $state();
-  const places = placesIn(() => list);
-  $effect.pre(() => {
-    cards.length;
-    places.remember();
-  });
 </script>
 
-{#snippet whitelistSwitch()}
-  <Switch label="Whitelist" isOn={isWhitelistOn(server.id)} onchange={switchWhitelist} />
+{#snippet row(player)}
+  <PlayerRow
+    {server}
+    {player}
+    buttons={buttonsOf(player)}
+    message={message.for(player.name)}
+    {canChange}
+    onpress={(action, name, button) => changeInRow(action, name, button, name)}
+  />
+{/snippet}
+{#snippet askedRow(player)}
+  <PlayerRow
+    {server}
+    {player}
+    buttons={ASKED_BUTTONS}
+    message={message.for(`ask:${player.name}`)}
+    {canChange}
+    onpress={(action, name, button) => changeInRow(action, name, button, `ask:${name}`)}
+  />
 {/snippet}
 
 <div data-tab-body>
@@ -173,31 +179,100 @@
   {#if problem && !answer}
     <p class="note">{problem}</p>
   {/if}
-  <div class="lists" bind:this={list}>
-    {#each cards as card (card.id)}
-      <div in:growIn out:places.leave animate:places.move>
-        <PlayerCard
-          {server}
-          {card}
-          {message}
-          {canChange}
-          onpress={changeInRow}
-          extra={card.id === "whitelist" ? whitelistSwitch : undefined}
-        />
+  {#if asked.length}
+    <div class="under" transition:openDown>
+      <div class="card column asked">
+        <h2><Icon name="users" />Wants to join</h2>
+        <List items={asked} keyOf={({ name }) => name} item={askedRow} />
       </div>
-    {/each}
-  </div>
+    </div>
+  {/if}
+  {#if answer}
+    <div class="card column people">
+      <div class="top">
+        {#if filters.length > 2}
+          <Choices
+            class="filters"
+            label="Show"
+            options={filters}
+            picked={filter.id}
+            onpick={({ id }) => (picked = id)}
+          >
+            {#snippet option({ name, count })}<b>{name}</b>{#if count}<span class="dim">{count}</span
+                >{/if}{/snippet}
+          </Choices>
+        {:else}
+          <h2><Icon name="users" />Online</h2>
+        {/if}
+        {#if !terraria}
+          <label class="row only" title="Only players on the whitelist can join">
+            <Icon name="lock" />Whitelist
+            <Switch label="Whitelist" isOn={isWhitelistOn(server.id)} onchange={switchWhitelist} />
+          </label>
+        {/if}
+      </div>
+      <MessageLine message={message.for("whitelist")} />
+      <List
+        items={shown}
+        keyOf={({ name }) => name.toLowerCase()}
+        item={row}
+        empty={picked === "online" ? "Nobody is playing" : "Nobody"}
+      />
+    </div>
+  {/if}
 </div>
 
 <style>
   .under:not(:empty) {
     margin-bottom: 14px;
   }
-  .lists {
-    position: relative;
+  .asked {
+    border-color: var(--accent);
+  }
+  .top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 20px;
+  }
+  .top :global(.filters) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .top :global(.filters .choice) {
+    width: auto;
+    min-height: 38px;
+    padding: 6px 12px;
+    gap: 7px;
+    font-size: 14px;
+  }
+  .only {
+    gap: 9px;
+    min-height: 38px;
+    cursor: pointer;
+  }
+  .only > :global(.icon) {
+    color: var(--dim);
+  }
+  /* More than one next to each other, so a name is close to its buttons */
+  .people :global(.list) {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-    align-items: start;
-    gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+    column-gap: 34px;
+  }
+  @media (max-width: 760px) {
+    .top :global(.filters) {
+      gap: 5px;
+    }
+    .top :global(.filters .choice) {
+      padding: 6px 8px;
+      gap: 5px;
+      font-size: 13px;
+    }
+    .only {
+      width: 100%;
+    }
   }
 </style>

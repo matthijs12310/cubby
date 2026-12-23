@@ -128,10 +128,15 @@ export function smoothSize(getElement, side, watch) {
   });
   $effect(() => {
     watch();
-    const element = getElement();
+    const old = before;
+    // First let the things that go away take their own place (fadeAtPlace), so they do not count.
+    queueMicrotask(() => resize(getElement(), old));
+  });
+
+  function resize(element, before) {
     running?.cancel();
     const now = element?.[measure];
-    if (!before || !now || Math.abs(before - now) < 2 || !time(1)) return;
+    if (before === undefined || !now || Math.abs(before - now) < 2 || !time(1)) return;
     element.style.overflow = "hidden";
     const animation = element.animate([{ [side]: `${before}px` }, { [side]: `${now}px` }], {
       duration: 300,
@@ -141,7 +146,7 @@ export function smoothSize(getElement, side, watch) {
     animation.onfinish = animation.oncancel = () => {
       if (running === animation) element.style.overflow = "";
     };
-  });
+  }
 }
 
 /** Opens or closes sideways, together with the space next to it. */

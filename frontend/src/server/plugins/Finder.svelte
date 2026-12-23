@@ -5,7 +5,7 @@
   import Spinner from "../../components/Spinner.svelte";
   import { data } from "../../lib/data.svelte.js";
   import { hasSteamMods, modPage } from "../../lib/minecraft.js";
-  import { fadeAtPlace, growIn, smoothSize } from "../../lib/motion.svelte.js";
+  import { fadeIn, growIn, smoothSize } from "../../lib/motion.svelte.js";
   import { adding, finder, findPlugins, lastAdded } from "./plugins.svelte.js";
 
   let { server, message, oninstall } = $props();
@@ -43,9 +43,12 @@
       {#if finder.isBusy}<Spinner />{:else}<Icon name="send" size={16} />{/if}
     </button>
   </form>
-  <ul class={["list found", { old: finder.isBusy && finder.results.length }]} bind:this={list}>
+  <ul
+    class={["list found", { old: finder.isBusy && finder.results.length, waiting: isEmptyAndBusy }]}
+    bind:this={list}
+  >
     {#if isEmptyAndBusy}
-      <li class="loading" in:growIn out:fadeAtPlace><cube-load size="28"></cube-load></li>
+      <li class="loading" in:growIn out:fadeIn><cube-load size="28"></cube-load></li>
     {:else if finder.problem}
       <li class="dim">{finder.problem}</li>
     {/if}
@@ -118,11 +121,15 @@
     opacity: 0.4;
     pointer-events: none;
   }
+  .waiting {
+    min-height: 110px;
+  }
+  /* It takes no space, so the list has its real size at once when the cube goes away */
   .loading {
-    grid-column: 1 / -1;
+    position: absolute;
+    inset: 0 0 auto;
     display: grid;
     place-items: center;
-    width: 100%;
     height: 110px;
   }
   @media (max-width: 760px) {

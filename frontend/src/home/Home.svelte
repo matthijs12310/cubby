@@ -74,7 +74,7 @@
 <div class="stats">
   {#if data.loaded}
     <div class="card row" title="On">
-      <Icon name="bolt" size={22} /><RollingNumber text="{costs.length}/{services.length}" />
+      <Icon name="power" size={22} /><RollingNumber text="{costs.length}/{services.length}" />
     </div>
     <div class="card row" title="Players online">
       <Icon name="users" size={22} /><RollingNumber text={playersOnline} />
@@ -82,7 +82,7 @@
     <div class="card row" title="Cost now"><RollingNumber text={costNow} /></div>
     <Credit isOpen={page.name === "home"} />
   {:else}
-    <div class="card row"><Icon name="bolt" size={22} /></div>
+    <div class="card row"><Icon name="power" size={22} /></div>
     <div class="card row"><Icon name="users" size={22} /></div>
     <div class="card row"></div>
     <div class="card row"><Icon name="wallet" size={22} /></div>

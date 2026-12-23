@@ -1,7 +1,7 @@
 /** The Minecraft versions of every kind of server. Each kind is asked once. */
 import { api, wait } from "./api.js";
 
-/** Kind -> {versions, latest, experimental} */
+/** Kind -> {versions, latest, experimental, isComplete} */
 const known = $state({});
 const asked = {};
 
@@ -17,17 +17,21 @@ export function loadVersions(kind) {
 }
 
 async function ask(kind) {
-  const load = async () => (known[kind] = await api("GET", `/api/mc/versions?kind=${kind}`));
+  const load = async () => {
+    const answer = await api("GET", `/api/mc/versions?kind=${kind}`);
+    known[kind] = { ...answer, isComplete: !!(answer.latest && answer.experimental) };
+  };
   await load();
-  if (!known[kind].experimental) askForExperimental(load, kind);
+  if (!known[kind].isComplete) askForTheRest(load, kind);
 }
 
-/** The first time, Cubby still looks up which ones are experimental. */
-async function askForExperimental(load, kind) {
-  for (let i = 0; i < 5 && !known[kind].experimental; i++) {
-    await wait(2500);
+/** The first time, Cubby still looks up which one is the latest, and which ones are experimental. */
+async function askForTheRest(load, kind) {
+  for (let i = 0; i < 10 && !known[kind].isComplete; i++) {
+    await wait(1200);
     await load().catch(() => {});
   }
+  known[kind].isComplete = true; // show what there is
 }
 
 export function isExperimental(kind, version) {

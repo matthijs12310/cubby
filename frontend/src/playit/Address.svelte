@@ -1,6 +1,6 @@
 <!-- One address of playit.gg, and the server that has it. -->
 <script>
-  import CopyIconButton from "../components/CopyIconButton.svelte";
+  import CopyAddress from "../components/CopyAddress.svelte";
   import Icon from "../components/Icon.svelte";
   import MessageLine from "../components/MessageLine.svelte";
   import Select from "../components/Select.svelte";
@@ -10,6 +10,7 @@
   import { ask } from "../lib/bubble.svelte.js";
   import { data, findServer } from "../lib/data.svelte.js";
   import { Message } from "../lib/message.svelte.js";
+  import { openDown } from "../lib/motion.svelte.js";
   import { ADDRESS_KINDS, assign, deleteAddress } from "../lib/playit.svelte.js";
 
   let { connection, address } = $props();
@@ -58,7 +59,7 @@
         ><Icon name={kind.icon} size={15} /><span>{kind.name}</span></span
       >
     {/if}
-    {#if shown}<CopyIconButton text={shown} label="Copy the address" />{/if}
+    {#if shown}<CopyAddress address={shown} hasTwoFields={address.type === "terraria"} />{/if}
     <WorkButton
       icon="x"
       class="square"
@@ -68,7 +69,7 @@
       aria-label="Delete this address"
     />
   </div>
-  {#if address.problem}<p class="warn small">{address.problem}</p>{/if}
+  {#if address.problem}<p class="warn small" transition:openDown>{address.problem}</p>{/if}
   {#if shown}
     <div class={["pick", { nobody: !server }]}>
       {#if server}<ServerIcon {server} size={20} />{:else}<Icon name="plus" size={18} />{/if}

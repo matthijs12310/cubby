@@ -1,7 +1,7 @@
 <!-- The rules of the game, from server.properties of Minecraft. -->
 <script>
+  import Group from "./Group.svelte";
   import Details from "../../components/Details.svelte";
-  import Icon from "../../components/Icon.svelte";
   import MessageLine from "../../components/MessageLine.svelte";
   import Select from "../../components/Select.svelte";
   import Setting from "../../components/Setting.svelte";
@@ -36,8 +36,7 @@
 
 {#snippet onOff(name)}<Switch isOn={!!rules[name]} onchange={change(name)} />{/snippet}
 
-<div class="card column">
-  <h2><Icon name="gear" />Game</h2>
+<Group icon="pad" title="Game" note={DIFFICULTIES.find(([id]) => id === rules.difficulty)?.[1]}>
   <TextField
     value={rules.motd}
     maxlength="120"
@@ -46,10 +45,10 @@
     aria-label={TEXT}
     onchange={type("motd")}
   />
-  <Setting icon="bolt" name="Difficulty">
+  <Setting icon="skull" name="Difficulty">
     <Select value={rules.difficulty} options={DIFFICULTIES} onpick={change("difficulty")} />
   </Setting>
-  <Setting icon="cube" name="Game mode">
+  <Setting icon="pencil" name="Game mode">
     <Select value={rules.gamemode} options={modes} onpick={change("gamemode")} />
   </Setting>
   <Setting icon="users" name="Max players">
@@ -62,7 +61,7 @@
       onchange={type("max-players")}
     />
   </Setting>
-  {#if isJava}<Setting icon="bolt" name="PvP">{@render onOff("pvp")}</Setting>{/if}
+  {#if isJava}<Setting icon="swords" name="PvP">{@render onOff("pvp")}</Setting>{/if}
   <Setting icon="lock" name="Whitelist"
     ><Switch isOn={!!rules["white-list"]} onchange={switchWhitelist} /></Setting
   >
@@ -78,7 +77,7 @@
         onchange={type("view-distance")}
       />
     </Setting>
-    <Setting icon="star" name="Seed" title="Only for a new world">
+    <Setting icon="sprout" name="Seed" title="Only for a new world">
       <TextField
         class="short wide"
         maxlength="60"
@@ -90,8 +89,8 @@
       <Setting icon="shield" name="Mojang login check" title="Off lets players in without a bought game">
         {@render onOff("online-mode")}
       </Setting>
-      <Setting icon="moon" name="Hardcore">{@render onOff("hardcore")}</Setting>
+      <Setting icon="heart" name="Hardcore">{@render onOff("hardcore")}</Setting>
       <Setting icon="send" name="Allow flight">{@render onOff("allow-flight")}</Setting>
     {/if}
   </Details>
-</div>
+</Group>

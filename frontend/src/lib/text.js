@@ -18,6 +18,19 @@ export function fileSize(bytes) {
 export const dateAndTime = (time) =>
   new Date(time * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
+/** A time in seconds -> "Today 14:05", "Yesterday 14:05" or "21 Dec 14:05". */
+export function shortDate(time) {
+  const date = new Date(time * 1000);
+  const clock = date.toLocaleTimeString([], { timeStyle: "short" });
+  const midnight = new Date().setHours(0, 0, 0, 0);
+  const days = Math.round((midnight - new Date(date).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (days <= 0) return `Today ${clock}`;
+  if (days === 1) return `Yesterday ${clock}`;
+  const isThisYear = date.getFullYear() === new Date().getFullYear();
+  const day = { day: "numeric", month: "short", ...(!isThisYear && { year: "numeric" }) };
+  return `${date.toLocaleDateString([], day)} ${clock}`;
+}
+
 /** How long ago a time in seconds is. */
 export function timeSince(time) {
   const seconds = Math.max(0, Date.now() / 1000 - time);

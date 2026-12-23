@@ -43,7 +43,8 @@ async def what_friends_see(cubby: Cubby, server_id: str, config: dict) -> dict:
     join = status.get("join") or {}
     simple_status = {"stopped": "off", "running": "on", "error": "bad"}.get(status["status"], "wait")
     is_on = simple_status == "on"
-    address = (join.get(config["address"]) or join.get("modal")) if is_on else None
+    own_address = join.get(config["address"])
+    address = (own_address or join.get("modal")) if is_on else None
     steam_app = STEAM_APPS.get(kind_of(config))
     return {
         "ok": True,
@@ -58,6 +59,7 @@ async def what_friends_see(cubby: Cubby, server_id: str, config: dict) -> dict:
         "idle_min": config["idle_min"],
         "off_in": _seconds_until_off(status) if is_on else None,
         "address": address,
+        "instead": bool(address and not own_address),  # the address of Modal, because the picked one does not work
         "steam": steam_app,
         "second": join.get("modal") if steam_app and is_on and join.get("modal") != address else None,  # if playit fails
         "bedrock": join.get("bedrock") if is_on else None,  # the address for Bedrock players

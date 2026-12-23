@@ -20,7 +20,7 @@
           { step: "extras", icon: "star", label: "Extra", value: extras || "Nothing" },
           {
             step: "keepFiles",
-            icon: "save",
+            icon: "archive",
             label: "After a stop",
             value: form.keepFiles ? "Kept" : "Thrown away",
           },
@@ -32,7 +32,7 @@
           { step: "look", icon: "paint", label: "Desktop", value: nameIn(system?.looks)(form.look)?.name },
         ]
       : []),
-    { step: "desktopSize", icon: "bolt", label: "Size", value: nameIn(system?.sizes)(form.size)?.label },
+    { step: "desktopSize", icon: "size", label: "Size", value: nameIn(system?.sizes)(form.size)?.label },
   ]);
 </script>
 

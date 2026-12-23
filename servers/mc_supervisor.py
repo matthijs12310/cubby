@@ -1009,8 +1009,10 @@ def player_action(action: str, name: str) -> tuple[bool, str]:
             if re.search(r"lost connection|(joined|left) the game|logged in with|UUID of player", t):
                 continue  # about this player, but no answer
             if m and not LIST_RE.search(t) and re.search(re.escape(name) if name else "whitelist", t, re.I) or m and re.search(
-                    r"does not exist|Nothing changed|already|not banned|not whitelisted|No player was found|error occurred", t):
-                bad = re.search(r"does not exist|No player was found|error occurred", t)
+                    r"does not exist|Couldn't find profile|Nothing changed|already|not banned|not whitelisted|No player was found|error occurred", t):
+                if re.search(r"does not exist|Couldn't find profile", t):
+                    return False, f"There is no player called {name}"
+                bad = re.search(r"No player was found|error occurred", t)
                 return not bad, m.group(1)[:200]
     return True, "Sent. See the console for the answer."
 

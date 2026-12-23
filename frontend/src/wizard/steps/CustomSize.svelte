@@ -18,7 +18,7 @@
   <Icon name="users" size={26} /><b>about {form.players}</b><span class="dim">players</span>
 </div>
 {@render slider("memoryGB", "disk", "Memory", " GB", { min: 8, max: 32, step: 4 })}
-{@render slider("cpu", "bolt", "CPU", "", { min: 4, max: 16, step: 2 })}
+{@render slider("cpu", "cpu", "CPU", "", { min: 4, max: 16, step: 2 })}
 
 <style>
   .fits {

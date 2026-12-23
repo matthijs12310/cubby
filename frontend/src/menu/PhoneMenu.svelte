@@ -121,6 +121,12 @@
       transform: none;
     }
   }
+  /* From the home screen: at the end of the page, see App.svelte */
+  @media (max-width: 760px) and (display-mode: standalone) {
+    .phone-menu {
+      position: absolute;
+    }
+  }
   @keyframes rise {
     from {
       opacity: 0;

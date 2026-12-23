@@ -14,7 +14,7 @@ export const KINDS = [
     adds: "plugins",
   },
   { id: "fabric", name: "Fabric", icon: "plug", about: "Mods", adds: "mods" },
-  { id: "neoforge", name: "NeoForge", icon: "bolt", about: "Mods, also the big ones", adds: "mods" },
+  { id: "neoforge", name: "NeoForge", icon: "hammer", about: "Mods, also the big ones", adds: "mods" },
   { id: "vanilla", name: "Vanilla", icon: "cube", about: "Plain Minecraft", adds: "" },
   {
     id: "pumpkin",
@@ -113,7 +113,7 @@ export const WORLD_SIZES = [
 export const WORLD_MODES = [
   { id: "classic", name: "Classic", icon: "star" },
   { id: "expert", name: "Expert", icon: "flask" },
-  { id: "master", name: "Master", icon: "bolt" },
+  { id: "master", name: "Master", icon: "skull" },
   { id: "journey", name: "Journey", icon: "paint", about: "Only for Journey characters" },
 ];
 
@@ -160,13 +160,22 @@ export const ADDRESSES = [
   {
     id: "modal",
     name: "Modal",
-    icon: "bolt",
+    icon: "cloud",
     title: "Just try it",
     example: ["r491", ".modal.host:33365"],
     good: ["Nothing to do"],
     bad: ["New address each start", "Slower"],
   },
 ];
+/** Where friends join now. `address` is "" while nobody can join. `isInstead`: the address you picked does not work, so it
+    is the one of Modal. */
+export function joinNow(server) {
+  const { status, join } = server.state;
+  if (status !== "running" || !join) return { address: "", isInstead: false };
+  const own = join[server.address || "modal"];
+  if (own || isBedrock(server)) return { address: own || "", isInstead: false }; // Bedrock can't join over Modal
+  return { address: join.modal || "", isInstead: !!join.modal };
+}
 export const MINEKUBE_ENDING = ".play.minekube.net";
 
 /** Kind -> the first version that Minekube works on. The same as in servers/software.py. */

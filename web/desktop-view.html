@@ -284,16 +284,25 @@
         if (document.fullscreenElement) document.exitFullscreen();
         else document.documentElement.requestFullscreen().catch(() => {});
       };
+      async function showClipboard(isOpen) {
+        const panel = $("#clip");
+        if (!isOpen && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+          await panel.animate([{}, { opacity: 0, transform: "translateY(12px)" }], {
+            duration: 180,
+            easing: "ease-in",
+          }).finished;
+        panel.hidden = !isOpen;
+      }
       $("#clipBtn").onclick = () => {
-        $("#clip").hidden = !$("#clip").hidden;
+        showClipboard($("#clip").hidden);
       };
       $("#clipClose").onclick = () => {
-        $("#clip").hidden = true;
+        showClipboard(false);
         rfb && rfb.focus();
       };
       $("#clipSend").onclick = () => {
         rfb && rfb.clipboardPasteFrom($("#clipText").value);
-        $("#clip").hidden = true;
+        showClipboard(false);
         rfb && rfb.focus();
       };
 

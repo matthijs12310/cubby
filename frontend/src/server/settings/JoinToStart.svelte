@@ -24,7 +24,7 @@
       name: "Whitelist",
       title: "The whitelist and operators in the Players tab",
     },
-    { id: "custom", icon: "gear", name: "Custom", title: "Only the players you type" },
+    { id: "custom", icon: "pencil", name: "Custom", title: "Only the players you type" },
   ];
   const who = $derived(server.gate_who || "anyone");
   const message = new Message();

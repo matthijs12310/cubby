@@ -47,8 +47,9 @@ const busyPlayers = new SvelteSet();
 /** Server id -> new lists that came while a button was at work. */
 const waiting = {};
 
-/** The star is one button: it makes someone operator, and takes it away again. */
-export const buttonOf = (action) => (action === "deop" ? "op" : action);
+/** The star is one button: it makes someone operator, and takes it away again. The lock and the ban are the same. */
+const OPPOSITES = { deop: "op", "whitelist-remove": "whitelist-add", unban: "ban" };
+export const buttonOf = (action) => OPPOSITES[action] ?? action;
 
 const keyOf = (id, action, name) => `${id} ${buttonOf(action)} ${name}`;
 export const isPlayerBusy = (id, action, name) => busyPlayers.has(keyOf(id, action, name));

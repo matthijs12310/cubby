@@ -23,6 +23,11 @@
       error: now.error || "It failed to start",
     }[now.status] ?? "Off",
   );
+  /** An empty frame is white, so it only shows when its page is there. */
+  let isLoaded = $state(false);
+  $effect(() => {
+    if (!isOn) isLoaded = false;
+  });
   const message = new Message();
 
   /** Modal has no room in Europe now. */
@@ -36,7 +41,10 @@
 <div class={["screen", { terminal: isDevbox(desktop) }]}>
   <!-- An open desktop keeps it on, so it is only there while you look at it. -->
   {#if isOn && data.areDesktopsReal}
+    {#if !isLoaded}<div class="off" out:fadeIn><cube-load size="40"></cube-load></div>{/if}
     <iframe
+      class={{ loaded: isLoaded }}
+      onload={() => (isLoaded = true)}
       title={desktop.name}
       allow="clipboard-read; clipboard-write"
       src="/desktops/{desktop.id}/view?embed=1"
@@ -75,6 +83,11 @@
     width: 100%;
     height: 100%;
     border: 0;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .loaded {
+    opacity: 1;
   }
   .off {
     display: grid;

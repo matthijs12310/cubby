@@ -1,6 +1,6 @@
 <!-- One card on Home. What it shows is made in cards.js. -->
 <script>
-  import CopyIconButton from "../components/CopyIconButton.svelte";
+  import CopyAddress from "../components/CopyAddress.svelte";
   import FadingText from "../components/FadingText.svelte";
   import Icon from "../components/Icon.svelte";
   import MessageLine from "../components/MessageLine.svelte";
@@ -8,6 +8,7 @@
   import ServerIcon from "../components/ServerIcon.svelte";
   import { fadeIn, openSideways } from "../lib/motion.svelte.js";
   import { data } from "../lib/data.svelte.js";
+  import { isTerraria } from "../lib/minecraft.js";
   import { Message } from "../lib/message.svelte.js";
   import { startServer, stopServer } from "../lib/servers.svelte.js";
   import { iconOf, startDesktop, stopDesktop } from "../lib/desktops.svelte.js";
@@ -68,7 +69,7 @@
       {:else if !card.deleting}
         {#if card.address}
           <span class="copy" transition:openSideways
-            ><CopyIconButton text={card.address} label="Copy the address" /></span
+            ><CopyAddress address={card.address} hasTwoFields={isTerraria(card.server)} /></span
           >
         {/if}
         <a class="btn square" href="{card.link}/settings" title="Settings" aria-label="Settings"
