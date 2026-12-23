@@ -225,9 +225,10 @@ The **Files** tab of a server shows only the files of that server.
 <!-- home save -->
 When there is a newer Cubby, you see **Update** in the menu.
 
-1. Press it. The setup page opens.
-2. Log in with the same Modal account. The update starts by itself, and your passphrase, servers and worlds stay.
-3. The setup page closes, and your Cubby opens again as the new version.
+1. Press it. Cubby updates itself in about half a minute. You do not log in anywhere.
+2. The page opens again as the new version.
+
+Your passphrase, servers and worlds stay, and a server that is on stays on. If it does not work, you can also update at `getcubby.vercel.app`.
 
 ## Move to another account
 <!-- move move -->

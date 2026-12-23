@@ -1,5 +1,6 @@
 <!-- The menu on the left. Phones have PhoneMenu. -->
 <script>
+  import FadingText from "../components/FadingText.svelte";
   import Icon from "../components/Icon.svelte";
   import ServerIcon from "../components/ServerIcon.svelte";
   import ThemeButton from "../components/ThemeButton.svelte";
@@ -10,7 +11,7 @@
   import { isAtConnections, linkTo, open, page } from "../lib/page.svelte.js";
   import { logOut } from "../lib/service-worker.js";
   import { statusColor } from "../lib/text.js";
-  import { openUpdate, update } from "../lib/update.svelte.js";
+  import { startUpdate, update } from "../lib/update.svelte.js";
   import { search } from "../search/search.svelte.js";
   import { wizard } from "../wizard/wizard.svelte.js";
 
@@ -119,9 +120,19 @@
     {@render desktops("Devboxes", data.desktops.filter(isDevbox))}
   </div>
   <span class="grow"></span>
-  {#if update.newest}
-    <button type="button" class="it update" onclick={openUpdate} transition:openDown>
-      <Icon name="save" /><span>Update to {update.newest}</span>
+  {#if update.newest || update.work}
+    <button
+      type="button"
+      class="it update"
+      disabled={!!update.work}
+      onclick={startUpdate}
+      transition:openDown
+    >
+      {#if update.work}
+        <cube-draw key="update" to={update.work.part}></cube-draw><FadingText text={update.work.text} />
+      {:else}
+        <Icon name="save" /><span>Update to {update.newest}</span>
+      {/if}
     </button>
   {/if}
   {@render pageButton("connections", "link", "Connections", isAtConnections())}

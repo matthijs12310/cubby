@@ -17,7 +17,7 @@ Minecraft and Terraria servers, desktops (Windows and Linux) and devboxes on you
 3. Go back to the setup page, choose a passphrase and press **Deploy**. This takes about half a minute.
 4. Open your dashboard. `getcubby.vercel.app/<your Modal workspace>` is a short link to it.
 
-Do the same to update.
+To update, press **Update** in the menu of Cubby. It installs the new version by itself, without another login.
 
 Want a short address of your own that stays in the address bar, like `cubby.<name>.workers.dev`? See [cloudflare/README.md](cloudflare/README.md).
 

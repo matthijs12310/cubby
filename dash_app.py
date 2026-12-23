@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent
 # refuses the newest one. So: the newest one that this program knows.
 NEW_BUILDER = Path(modal.__file__).parent / "builder" / "2026.10.txt"
 os.environ.setdefault("MODAL_IMAGE_BUILDER_VERSION", "2026.10" if NEW_BUILDER.exists() else "2025.06")
-VERSION = "0.30.3"  # shown under the name in the dashboard; keep pyproject.toml the same
+VERSION = "0.31.0"  # shown under the name in the dashboard; keep pyproject.toml the same
 
 
 def _setting(name: str, default: str) -> str:
@@ -204,6 +204,14 @@ def cubby_receive() -> None:
     move.receive(state_dict, servers_volume, Path("/data"))
 
 
+@app.function(image=small_image, cpu=(0.5, 4), memory=1024, timeout=900, max_containers=1)
+def cubby_update() -> None:
+    """Installs the newest Cubby over this one."""
+    from servers import self_update
+
+    self_update.run(state_dict)
+
+
 @app.function(
     name=WEB_NAME,
     image=dash_image,
@@ -231,6 +239,7 @@ def cubby():
         run_desktop=desktop_session,
         send_files=cubby_send,
         receive_files=cubby_receive,
+        update_cubby=cubby_update,
     )
     # For the setup: it stops this container after an update, or the old Cubby stays on.
     state_dict.put("dashboard", {"id": os.environ.get("MODAL_TASK_ID", ""), "started": time.time()})

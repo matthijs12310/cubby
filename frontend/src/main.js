@@ -35,5 +35,5 @@ async function open() {
   moveAgain();
   if (isOpening()) await Promise.all([partsAreReady(), Promise.race([document.fonts.ready, wait(1500)])]);
   showPage();
-  tellIfUpdated(app.dataset.version);
+  tellIfUpdated();
 }

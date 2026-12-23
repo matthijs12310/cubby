@@ -378,6 +378,20 @@ class Page(BaseHTTPRequestHandler):
         self._json({"ok": True})
 
 
+def update_inside() -> int:
+    """`python setup.py --inside-modal`: Cubby updates itself, see servers/self_update.py. It reads what this prints: every
+    step as one line of JSON. Older versions of Cubby use this too, so it has to keep working like this."""
+    save = set_state
+
+    def tell(**new) -> None:
+        save(**new)
+        print(json.dumps(new), flush=True)
+
+    globals()["set_state"] = tell
+    deploy("", os.environ.get("MODAL_REGION") or "eu")
+    return 0 if state["step"] == "done" else 1
+
+
 def main() -> None:
     print("\n  Cubby setup\n")
     if CLOUD and not importlib.util.find_spec("modal"):
@@ -409,4 +423,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--inside-modal"]:
+        sys.exit(update_inside())
     main()

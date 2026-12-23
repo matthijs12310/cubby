@@ -17,7 +17,7 @@
   import { logOut } from "../lib/service-worker.js";
   import { serverMessage } from "../lib/settings.svelte.js";
   import { priceText } from "../lib/text.js";
-  import { openUpdate, update } from "../lib/update.svelte.js";
+  import { startUpdate, update } from "../lib/update.svelte.js";
   import CardList from "./CardList.svelte";
   import Credit from "./Credit.svelte";
   import NewIcon from "./NewIcon.svelte";
@@ -84,11 +84,20 @@
   </Notice>
 {/if}
 {#if data.needsNewIcon && !data.movedTo}<NewIcon />{/if}
-{#if update.newest}
+{#if update.newest || update.work}
   <!-- Computers have it in the menu. -->
   <div class="new-version">
-    <Notice kind="info" title="Cubby {update.newest} is here" icon="save">
-      <button type="button" class="btn compact" onclick={openUpdate}>Update</button>
+    <Notice
+      kind="info"
+      title={update.work ? "Updating Cubby" : `Cubby ${update.newest} is here`}
+      text={update.work?.text}
+      icon="save"
+    >
+      {#if update.work}
+        <cube-draw key="update" to={update.work.part}></cube-draw>
+      {:else}
+        <button type="button" class="btn compact" onclick={startUpdate}>Update</button>
+      {/if}
     </Notice>
   </div>
 {/if}
