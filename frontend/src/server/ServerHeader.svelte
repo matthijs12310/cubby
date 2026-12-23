@@ -12,9 +12,10 @@
   import { openDown, openSideways, smoothSize } from "../lib/motion.svelte.js";
   import { linkTo, open } from "../lib/page.svelte.js";
   import { isOff, serverPower } from "../lib/power.js";
-  import { isRunning, startServer, stopServer } from "../lib/servers.svelte.js";
+  import { isRunning, restartServer, startServer, stopServer } from "../lib/servers.svelte.js";
   import { screen } from "../lib/screen.svelte.js";
   import { SERVER_STATUS, statusColor } from "../lib/text.js";
+  import { askRestart } from "./ask-restart.js";
   import { pickIcon } from "./icon.js";
   import { playitProgress } from "./playit-progress.js";
 
@@ -60,6 +61,10 @@
     const button = event.currentTarget;
     if (await ask(button, "Force stop?", "The last minutes are not saved.", "Force stop", "Wait"))
       run(stopServer(server.id, { force: true }));
+  }
+
+  async function restart(event) {
+    if (await askRestart(server, event.currentTarget)) run(restartServer(server.id));
   }
 
   // The name gets wider with another state, and Start is next to it.
@@ -111,6 +116,11 @@
       onstart={() => run(startServer(server.id))}
       onstop={() => run(stopServer(server.id))}
     />
+    {#if power.power === "on"}
+      <button type="button" class="btn square" title="Restart" aria-label="Restart" onclick={restart}
+        ><Icon name="restart" size={17} /></button
+      >
+    {/if}
     {#if endNow}
       <button
         type="button"

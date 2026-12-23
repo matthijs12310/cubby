@@ -102,7 +102,8 @@ async function power(id, action, body) {
 export async function restartServer(id) {
   await saveSettings();
   const { state } = findServer(id);
-  const needsOtherMachine = state.stale === "all"; // then it is a stop and a start
+  // Then it is a stop and a start. The same as in ServerPower.restart().
+  const needsOtherMachine = state.stale === "all" || !!state.bedrock;
   window.cubeForget(id);
   changeServer(id, {
     state: {

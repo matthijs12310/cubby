@@ -34,7 +34,7 @@
 
 {#if isShown}
   <div class="restart" transition:openDown>
-    <FloatingCard kind="warn" icon="undo" title="Restart to use your changes" text={changes}>
+    <FloatingCard kind="warn" icon="restart" title="Restart to use your changes" text={changes}>
       {#if !isInSettings}
         <button type="button" class="btn compact" onclick={() => (later[server.id] = changes)}>Later</button>
       {/if}
