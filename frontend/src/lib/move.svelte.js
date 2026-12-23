@@ -13,6 +13,7 @@ export const move = $state({
   receiving: { step: "start" },
   /** Bytes of everything here, for the costs. null: not known yet. */
   size: null,
+  isCounting: false,
   /** The code. Only this tab knows it. */
   code: "",
 });
@@ -46,8 +47,10 @@ function show({ sending, receiving }) {
 
 /** Not a problem when it does not work: then the page shows an example. */
 export async function loadSize() {
+  move.isCounting = true;
   const { size } = await api("GET", "/api/move/size").catch(() => ({}));
   move.size = size ?? move.size;
+  move.isCounting = false;
 }
 
 let timer;
