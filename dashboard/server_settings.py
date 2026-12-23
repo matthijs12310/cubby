@@ -6,6 +6,8 @@ import secrets
 from servers import pricing, software
 from servers.mc_host import uses_bedrock
 
+from .themes import THEMES
+
 EXTRA_MEMORY_MB = 1024  # what Java itself and our supervisor need, on top of the memory for Minecraft
 PLAYER_NAME = re.compile(r"^[A-Za-z0-9_]{1,16}$")
 HIDDEN_KEY = "********"  # the page shows this instead of a saved playit key
@@ -41,7 +43,6 @@ BEDROCK_PROPERTIES = {
 }
 FOR_A_NEW_WORLD = ("level-seed", "world-size", "world-mode")
 ICONS = {"", "sword", "pick", "tree", "castle", "gem", "flame", "crown", "heart", "star", "ghost", "peak", "rocket", "flag"}
-FRIENDS_PAGE_THEMES = {"", "cubby", "ocean", "ember", "berry", "light", "sky"}  # "": the theme of this Cubby
 
 
 def kind_of(config: dict) -> str:
@@ -192,7 +193,7 @@ def clean_minekube_name(text: str) -> str:
 def _clean_friends_page(sent: dict, old: dict) -> dict:
     """The look of the friends page: "theme", "text" and "bg", the mark of the picture behind it."""
     look = dict(old)
-    if sent.get("theme") in FRIENDS_PAGE_THEMES:
+    if sent.get("theme") in THEMES:  # "": the theme of this Cubby
         look["theme"] = sent["theme"]
     if "text" in sent:
         look["text"] = re.sub(r"\s+", " ", str(sent["text"] or "")).strip()[:120]

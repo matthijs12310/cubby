@@ -1,5 +1,5 @@
 /* The other color themes. The green one is in style.css, where you also find what every color is for.
-   The names of the themes are also in dashboard/pages.py and frontend/src/lib/theme.svelte.js. */
+   The names of the themes are also in dashboard/themes.py, frontend/src/lib/theme.svelte.js, setup.py and web/setup.html. */
 [data-theme="ocean"] {
   --bg: #0b1a20;
   --side: #0f2129;
@@ -41,6 +41,102 @@
   --soft: #4a2540;
   --running: #8fe0a8;
   --stop: #ffa08f;
+}
+/* From here to light: popular themes from code editors, with some colors a bit lighter or darker so you can read them. Black
+   is the green one for OLED screens. */
+[data-theme="dracula"] {
+  --bg: #282a36;
+  --side: #21222c;
+  --card: #343746;
+  --field: #1d1e27;
+  --line: #4d5066;
+  --ink: #f8f8f2;
+  --dim: #b4b9d1;
+  --accent: #bd93f9;
+  --on-accent: #1d1e27;
+  --soft: #3f3753;
+  --running: #50fa7b;
+  --stop: #ff7b7b;
+  --warn: #f1fa8c;
+  --link: #8be9fd;
+}
+[data-theme="tokyo"] {
+  --bg: #1a1b26;
+  --side: #16161e;
+  --card: #222433;
+  --field: #13131a;
+  --line: #363b54;
+  --ink: #c0caf5;
+  --dim: #9aa5ce;
+  --accent: #7aa2f7;
+  --on-accent: #13131a;
+  --soft: #2e3852;
+  --running: #9ece6a;
+  --stop: #f7768e;
+  --warn: #e0af68;
+  --link: #7dcfff;
+}
+[data-theme="catppuccin"] {
+  --bg: #1e1e2e;
+  --side: #181825;
+  --card: #262637;
+  --field: #11111b;
+  --line: #45475a;
+  --ink: #cdd6f4;
+  --dim: #a6adc8;
+  --accent: #cba6f7;
+  --on-accent: #11111b;
+  --soft: #433a57;
+  --running: #a6e3a1;
+  --stop: #f38ba8;
+  --warn: #f9e2af;
+  --link: #89b4fa;
+}
+[data-theme="nord"] {
+  --bg: #2e3440;
+  --side: #2a303b;
+  --card: #3b4252;
+  --field: #272c36;
+  --line: #4c566a;
+  --ink: #eceff4;
+  --dim: #b9c2d1;
+  --accent: #88c0d0;
+  --on-accent: #232831;
+  --soft: #3a4854;
+  --running: #a3be8c;
+  --stop: #f0a3a9;
+  --warn: #ebcb8b;
+  --link: #81a1c1;
+}
+[data-theme="gruvbox"] {
+  --bg: #282828;
+  --side: #1d2021;
+  --card: #32302f;
+  --field: #1d2021;
+  --line: #504945;
+  --ink: #ebdbb2;
+  --dim: #bdae93;
+  --accent: #fabd2f;
+  --on-accent: #1d2021;
+  --soft: #524624;
+  --running: #b8bb26;
+  --stop: #ff7a66;
+  --warn: #fe8019;
+  --link: #83a598;
+}
+[data-theme="black"] {
+  --bg: #000000;
+  --side: #0a0b0a;
+  --card: #121412;
+  --field: #000000;
+  --line: #2a2d2a;
+  --ink: #f1f4f0;
+  --dim: #a5aca3;
+  --accent: #7bf062;
+  --on-accent: #0c1a08;
+  --soft: #25421f;
+  --running: #7bf062;
+  --stop: #ff8f85;
 }
 [data-theme="light"] {
   --bg: #eef1ee;

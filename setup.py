@@ -31,7 +31,7 @@ SITE = os.environ.pop("CUBBY_SETUP_SITE", "")  # setup website: its address, lik
 APP = os.environ.get("MODAL_APP_NAME") or "modal-cloud-gaming"
 SECRET = os.environ.get("MODAL_SECRET_NAME") or "cloud-gaming-auth"
 DICT = os.environ.get("MODAL_DICT_NAME") or "cloud-gaming-state"
-THEMES = ("", "ocean", "ember", "berry", "light", "sky")
+THEMES = ("", "ocean", "ember", "berry", "dracula", "tokyo", "catppuccin", "nord", "gruvbox", "black", "light", "sky")
 REGIONS = ("eu", "us", "ap", "any", "us-west")
 FILES = {"style.css": "text/css", "themes.css": "text/css", "cube.js": "text/javascript", "cubby.svg": "image/svg+xml", "setup.html": "text/html"}
 

@@ -781,17 +781,18 @@ button.tile:active {
 
 .themes {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 9px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
 }
 .themes button {
   display: grid;
   justify-items: center;
   gap: 7px;
-  padding: 9px 4px;
+  padding: 9px 2px;
   border: 1px solid transparent;
   border-radius: 11px;
-  font-size: 13px;
+  font-size: 12.5px;
+  white-space: nowrap;
   transition:
     border-color 0.2s,
     background-color 0.2s,
@@ -905,6 +906,9 @@ button.tile:active {
   box-shadow: 0 12px 32px var(--shade);
   transform-origin: var(--tip) 100%;
   animation: bub 0.22s var(--ease);
+}
+.bubble:has(.themes) {
+  width: min(350px, calc(100vw - 20px));
 }
 .bubble::after {
   content: "";

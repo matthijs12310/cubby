@@ -8,6 +8,12 @@ export const THEMES = [
   { id: "ocean", name: "Ocean" },
   { id: "ember", name: "Ember" },
   { id: "berry", name: "Berry" },
+  { id: "dracula", name: "Dracula" },
+  { id: "tokyo", name: "Tokyo Night" },
+  { id: "catppuccin", name: "Catppuccin" },
+  { id: "nord", name: "Nord" },
+  { id: "gruvbox", name: "Gruvbox" },
+  { id: "black", name: "Black" },
   { id: "light", name: "Light" },
   { id: "sky", name: "Sky" },
 ];
