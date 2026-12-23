@@ -239,7 +239,8 @@ def deploy(passphrase: str, region: str) -> None:
         elif re.search(r"Created (web )?function|Created .* => ", line):
             set_state(step="busy", text="Almost done", started=started)
     out = "\n".join(lines)
-    url = re.search(r"https://[a-zA-Z0-9._-]+\.modal\.run", out)
+    # Modal names every web address. The one of "cubby-send" is only for moving to another account.
+    url = re.search(r"https://(?![a-zA-Z0-9._-]*cubby-send)[a-zA-Z0-9._-]+\.modal\.run", out)
     if p.wait() or not url:
         (ROOT / "logs").mkdir(exist_ok=True)
         (ROOT / "logs" / "deploy.log").write_text(out, encoding="utf-8")
