@@ -55,7 +55,7 @@ export function noticeOf(server) {
       kind: "warn",
       title: "Nobody can join yet",
       text: "This server needs an address of playit.gg.",
-      link: { name: "Settings", href: linkTo.server(id, "settings") },
+      link: { name: "Settings", href: linkTo.server(id, "settings", "address") },
     };
   return null;
 }

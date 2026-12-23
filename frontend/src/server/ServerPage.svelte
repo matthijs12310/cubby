@@ -17,6 +17,7 @@
   import { askRestart } from "./ask-restart.js";
   import Backups from "./backups/Backups.svelte";
   import Console from "./console/Console.svelte";
+  import Logs from "./logs/Logs.svelte";
   import { noticeOf } from "./notice.js";
   import Players from "./players/Players.svelte";
   import Plugins from "./plugins/Plugins.svelte";
@@ -76,6 +77,7 @@
     {:else if tab === "players"}<Players {server} problem={playersProblem} />
     {:else if tab === "plugins"}<Plugins {server} />
     {:else if tab === "backups"}<Backups {server} />
+    {:else if tab === "logs"}<Logs {server} />
     {:else if tab === "files"}
       <FileBrowser folder={page.folder} root="servers/{id}" linkTo={linkTo.serverFiles} />
     {:else if tab === "settings"}<Settings {server} />{/if}

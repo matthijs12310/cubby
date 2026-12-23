@@ -20,6 +20,8 @@ export const data = $state({
   players: {},
   /** Server id -> {plugins, backups}, as GET /api/mc/servers/{id}/files gives them. */
   serverFiles: {},
+  /** Server id -> [{name, start, end, went_wrong}], the newest first. */
+  savedLogs: {},
   /** The desktops, as GET /api/desktops gives them. What they do now is in their `state`. */
   desktops: [],
   /** Windows and the Linux distros: [{id, name, sizes, looks}]. */

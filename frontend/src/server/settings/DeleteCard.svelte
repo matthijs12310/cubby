@@ -75,7 +75,7 @@
   }
 </script>
 
-<Group icon="x" title="Delete" onlyPhoneTitle>
+<Group icon="x" title="Delete">
   <div class="row">
     <WorkButton
       class="grow"

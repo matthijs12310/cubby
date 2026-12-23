@@ -79,7 +79,7 @@
 {#snippet kindMark()}{#if kind.experimental}<ExperimentalMark text={kind.experimental} />{/if}{/snippet}
 {#snippet versionMark()}{#if isExperimental(kind.id, server.version)}<ExperimentalMark />{/if}{/snippet}
 
-<Group icon="cube" title="General" startsOpen>
+<Group icon="cube" title="General">
   <div class="row">
     <IconButton {server} onclick={(event) => pickIcon(server, event.currentTarget, nameMessage)} />
     <TextField

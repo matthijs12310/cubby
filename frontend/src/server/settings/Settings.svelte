@@ -1,40 +1,36 @@
-<!-- The settings of a server. They are saved by themselves (lib/settings.svelte.js). -->
+<!-- The settings of a server, one part at a time. They are saved by themselves (lib/settings.svelte.js). -->
 <script>
   import AddressCard from "./AddressCard.svelte";
   import DeleteCard from "./DeleteCard.svelte";
   import FriendsCard from "./FriendsCard.svelte";
   import GameCard from "./GameCard.svelte";
   import GeneralCard from "./GeneralCard.svelte";
-  import TerrariaCard from "./TerrariaCard.svelte";
-  import { isTerraria } from "../../lib/minecraft.js";
   import SizeCard from "./SizeCard.svelte";
+  import TerrariaCard from "./TerrariaCard.svelte";
+  import ListAndPage from "../../components/ListAndPage.svelte";
+  import { isTerraria } from "../../lib/minecraft.js";
+  import { linkTo, open, page } from "../../lib/page.svelte.js";
+  import { SETTINGS_PARTS } from "./parts.js";
 
   let { server } = $props();
+
+  const CARDS = {
+    general: GeneralCard,
+    size: SizeCard,
+    address: AddressCard,
+    friends: FriendsCard,
+    delete: DeleteCard,
+  };
 </script>
 
-<div class="cols" data-tab-body>
-  <div class="scol"><GeneralCard {server} /><SizeCard {server} /></div>
-  <div class="scol">
-    {#if isTerraria(server)}<TerrariaCard {server} />{:else}<GameCard {server} />{/if}
-  </div>
-  <div class="scol"><AddressCard {server} /><FriendsCard {server} /><DeleteCard {server} /></div>
-</div>
-
-<style>
-  .cols {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
-    align-items: start;
-    gap: 14px;
-  }
-  .scol {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  @media (max-width: 760px) {
-    .cols {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-</style>
+<ListAndPage
+  title="Settings"
+  items={SETTINGS_PARTS}
+  picked={page.part}
+  onpick={(part) => open(linkTo.server(server.id, "settings", part), { replace: !part })}
+>
+  {#snippet children(part)}
+    {@const Card = part === "game" ? (isTerraria(server) ? TerrariaCard : GameCard) : CARDS[part]}
+    <Card {server} />
+  {/snippet}
+</ListAndPage>

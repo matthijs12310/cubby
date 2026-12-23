@@ -8,6 +8,7 @@ export function tabsOf(server) {
     { id: "players", name: "Players", icon: "users" },
     adds && { id: "plugins", name: adds === "mods" ? "Mods" : "Plugins", icon: "plug" },
     { id: "backups", name: "Backups", icon: "archive" },
+    { id: "logs", name: "Logs", icon: "log" },
     { id: "files", name: "Files", icon: "folder" },
     { id: "settings", name: "Settings", icon: "gear" },
   ].filter(Boolean);

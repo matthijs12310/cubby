@@ -37,7 +37,7 @@
   }
 </script>
 
-<Group icon="play" title="Friends can start it" note={link || server.gate_token ? "On" : "Off"}>
+<Group icon="play" title="Friends can start it">
   <Setting
     name="Friends link"
     title="A page where friends press Start and see the address. They can't stop or change anything."

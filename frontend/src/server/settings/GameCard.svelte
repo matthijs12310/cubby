@@ -36,7 +36,7 @@
 
 {#snippet onOff(name)}<Switch isOn={!!rules[name]} onchange={change(name)} />{/snippet}
 
-<Group icon="pad" title="Game" note={DIFFICULTIES.find(([id]) => id === rules.difficulty)?.[1]}>
+<Group icon="pad" title="Game">
   <TextField
     value={rules.motd}
     maxlength="120"

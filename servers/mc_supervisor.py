@@ -39,6 +39,7 @@ import minekube_gate
 import pumpkin
 import software
 import own_user
+import run_log
 import terraria
 import tmodloader
 
@@ -81,6 +82,7 @@ lock = threading.Lock()
 log_news = threading.Condition(lock)  # a new line in the log
 log_lines: list[tuple[int, str]] = []
 log_seq = 0
+saved_log = run_log.RunLog(DATA / "logs" / SID)
 state = {
     "boot": BOOT_ID,
     "status": "preparing",  # preparing, starting, running, stopping, stopped, error
@@ -126,6 +128,7 @@ def log(line: str) -> None:
     with lock:
         log_seq += 1
         log_lines.append((log_seq, line))
+        saved_log.add(line)
         if len(log_lines) > 3000:
             del log_lines[:500]
         log_news.notify_all()
@@ -364,6 +367,7 @@ def full_command(base: list[str], again: bool = False) -> tuple[list[str], dict]
 
 
 def commit_volume() -> None:
+    saved_log.save()
     try:
         subprocess.run(["sync", str(DATA)], timeout=120)
     except Exception as e:
@@ -1608,6 +1612,7 @@ def read_log() -> None:
 
 def main() -> int:
     global proc
+    saved_log.start()
     server = ThreadingHTTPServer(("0.0.0.0", 8080), Api)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: request_stop())
@@ -1638,6 +1643,8 @@ def main() -> int:
     except Exception as e:
         log(f"[manager] Start failed: {e}")
         set_state(status="error", step="Start failed", error=str(e)[:300])
+        saved_log.finish(went_wrong=True)
+        commit_volume()
         time.sleep(20)  # let the dashboard read the error
         return 1
 
@@ -1681,6 +1688,7 @@ def main() -> int:
             tried.with_suffix(".no").write_text("it did not start with it")
     gate.stop()
     log(f"[manager] Server exited with code {rc}.")
+    saved_log.finish(went_wrong=rc != 0 and not stop_requested.is_set())
     set_state(status="stopping", step="Saving to volume", progress=0.8)
     commit_volume()
     set_state(status="stopped", step="Stopped")

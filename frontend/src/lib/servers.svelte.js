@@ -127,6 +127,7 @@ export async function deleteServer(server, { isHidden = false } = {}) {
 export function forget(id) {
   delete data.players[id];
   delete data.serverFiles[id];
+  delete data.savedLogs[id];
   delete logs[id];
 }
 

@@ -43,7 +43,7 @@
 <nav class="phone-menu" aria-label="Phone menu">
   <u {@attach followPicked("[aria-current]", () => [current, buttons.length])}></u>
   {#key !!server}
-    <div>
+    <div class={{ many: buttons.length > 6 }}>
       {#each buttons as { id, name, icon, isCurrent, hasNews, press }, index (id)}
         <button
           type="button"
@@ -99,6 +99,14 @@
         transform 0.14s,
         color 0.28s;
       animation: rise 0.26s var(--ease) var(--delay) backwards;
+    }
+    /* Seven tabs next to each other */
+    .many {
+      gap: 0;
+      margin: 0 -4px;
+    }
+    .many button {
+      font-size: 11px;
     }
     button:active {
       transform: scale(0.93);

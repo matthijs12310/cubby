@@ -39,6 +39,13 @@ export function timeSince(time) {
   return `${(seconds / 3600).toFixed(1)} h`;
 }
 
+/** How long something was on, like "3 h 12 min". */
+export function timeBetween(start, end) {
+  const minutes = Math.max(1, Math.round((end - start) / 60));
+  const rest = minutes % 60;
+  return [minutes >= 60 && `${Math.floor(minutes / 60)} h`, rest && `${rest} min`].filter(Boolean).join(" ");
+}
+
 /** The same text for every number, to see if only a number changed. */
 export const withoutNumbers = (text) => String(text).replace(/\d+/g, "0");
 

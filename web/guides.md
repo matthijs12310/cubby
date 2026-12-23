@@ -49,8 +49,8 @@
 - **Minekube** needs no account and the address stays the same. Strangers can find it, so keep the whitelist on.
 - **Modal** needs nothing, but the address is new at every start.
 
-1. Open the server, then **Settings**.
-2. Change **Join address**.
+1. Open the server, then **Settings**, then **Join address**.
+2. Pick another one.
 3. Restart the server.
 
 ## Java and Bedrock together
@@ -104,7 +104,7 @@ Microsoft's own server: it feels the most like Bedrock, but Java players cannot 
 
 ## The friends page
 <!-- settings users -->
-1. Open the server, then **Settings**.
+1. Open the server, then **Settings**, then **Friends can start it**.
 2. Turn on **Friends link** and send the link to your friends.
 3. They can start the server and see the address. They cannot change anything.
 
@@ -115,7 +115,7 @@ Microsoft's own server: it feels the most like Bedrock, but Java players cannot 
 The server starts when a friend joins it in Minecraft.
 
 1. Make a free account on railway.com.
-2. Open the server, then **Settings**, then **Join to start**.
+2. Open the server, then **Settings**, then **Friends can start it**. Turn on **Join to start**.
 3. Make a token on Railway and paste it in Cubby. You do this one time.
 4. Press **Make the address**. Players join that address.
 
@@ -146,7 +146,7 @@ Everybody is in one list. The buttons above it show a part, like only who is onl
 
 > Paper, Purpur and Folia use plugins. Fabric and NeoForge use mods: your friends often need the same mods. Vanilla and Pumpkin have none.
 
-Another kind for the same world: **Settings** → **Kind**. The next start makes a backup first.
+Another kind for the same world: **Settings** → **General** → **Kind**. The next start makes a backup first.
 
 ## Backups
 <!-- backups archive -->
@@ -156,9 +156,17 @@ Another kind for the same world: **Settings** → **Kind**. The next start makes
 
 > To move a world from your computer, choose its `.zip` under **Import a world**, then press **Restore**.
 
+## Logs
+<!-- logs log -->
+Every time the server is on, Cubby saves its log. The newest 30 stay.
+
+- A red one went wrong. The reason is almost always in its last lines.
+- **Find** shows only the lines with your words, like the name of a player.
+- The log of a server that is on now is a few seconds behind. **Console** is live.
+
 ## The server is slow
 <!-- settings gear -->
-1. Lower **View distance** in **Settings**. This helps most.
+1. Lower **View distance** in **Settings** → **Game** → **More**. This helps most.
 2. Pick a bigger **Size**.
 3. Remove plugins you do not need.
 

@@ -2,6 +2,7 @@
 
       /                                    Home
       /#minecraft/my-server/settings       a tab of a server (without a tab: the console)
+      /#minecraft/my-server/settings/size  a part of the settings, or one of the logs
       /#minecraft/my-server/files/world    a folder of a server
       /#files/servers                      a folder
       /#playit                             the addresses of playit.gg
@@ -9,25 +10,27 @@
 import { switchServer } from "../server/switch-server.js";
 
 const PAGES = ["home", "minecraft", "files", "playit", "desktop"];
-const TABS = ["console", "players", "plugins", "backups", "files", "settings"];
+const TABS = ["console", "players", "plugins", "backups", "logs", "files", "settings"];
 
 export const page = $state(readAddress());
 
 function readAddress() {
+  const base = { serverId: "", tab: "", part: "", folder: "" };
   const [name, ...rest] = location.hash.slice(1).split("/").filter(Boolean).map(decodeURIComponent);
-  if (name === "files") return { name, serverId: "", tab: "", folder: rest.join("/") };
-  if (name === "windows") return { name: "desktop", serverId: "windows", tab: "", folder: "" }; // old bookmarks
-  if (name === "desktop") return { name, serverId: rest[0] ?? "", tab: "", folder: "" };
+  if (name === "files") return { ...base, name, folder: rest.join("/") };
+  if (name === "windows") return { ...base, name: "desktop", serverId: "windows" }; // old bookmarks
+  if (name === "desktop") return { ...base, name, serverId: rest[0] ?? "" };
   if (name === "minecraft") {
     const [serverId = "", tab, ...folders] = rest;
     return {
       name,
       serverId,
       tab: TABS.includes(tab) ? tab : "console",
+      part: ["settings", "logs"].includes(tab) ? (folders[0] ?? "") : "",
       folder: ["servers", serverId, ...(tab === "files" ? folders : [])].join("/"),
     };
   }
-  return { name: PAGES.find((known) => known === name) ?? "home", serverId: "", tab: "", folder: "" };
+  return { ...base, name: PAGES.find((known) => known === name) ?? "home" };
 }
 
 const link = (...parts) => "#" + parts.filter(Boolean).map(encodeURIComponent).join("/");
@@ -36,7 +39,8 @@ export const linkTo = {
   home: () => location.pathname,
   playit: () => link("playit"),
   desktop: (id) => link("desktop", id),
-  server: (id, tab) => link("minecraft", id, tab === "console" ? "" : tab),
+  /** `part`: of the settings or the logs. */
+  server: (id, tab, part) => link("minecraft", id, tab === "console" ? "" : tab, part),
   /** `folder` is like "servers/my-server/world". */
   files: (folder = "") => link("files", ...folder.split("/")),
   serverFiles: (folder) => {

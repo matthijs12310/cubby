@@ -50,7 +50,7 @@
   const changeCpu = (cpu) => change({ cpu, cpu_min: Math.min(cpu, server.cpu_min) });
 </script>
 
-<Group icon="size" title="Size" note={picked?.name ?? "Custom"}>
+<Group icon="size" title="Size">
   <div class="sizes">
     <Choices class="choices-row" label="Size" options={sizes} picked={picked?.id} onpick={pick}>
       {#snippet option({ name, players, price })}

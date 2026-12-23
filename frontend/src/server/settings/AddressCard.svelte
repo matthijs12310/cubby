@@ -26,7 +26,7 @@
   const isAddress = $derived(!connecting && kind.id !== "modal");
 </script>
 
-<Group icon="link" title="Join address" note={kind.name}>
+<Group icon="link" title="Join address">
   <button type="button" class="address" onclick={() => wizard.openForAddress(server)}>
     {#if connecting}<Fill part={connecting.part} />{/if}
     <Icon name={kind.icon} size={20} />

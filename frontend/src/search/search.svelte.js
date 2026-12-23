@@ -7,6 +7,7 @@ import { gameOf, kindOf } from "../lib/minecraft.js";
 import { linkTo, open, page as openPage } from "../lib/page.svelte.js";
 import { logOut } from "../lib/service-worker.js";
 import { DESKTOP_STATUS, SERVER_STATUS, statusColor } from "../lib/text.js";
+import { SETTINGS_PARTS } from "../server/settings/parts.js";
 import { tabsOf } from "../server/tabs.js";
 import { wizard } from "../wizard/wizard.svelte.js";
 
@@ -18,7 +19,8 @@ const TAB_WORDS = {
   plugins: "mods addons modrinth",
   backups: "restore save download world",
   files: "folder upload download",
-  settings: "memory size address version kind difficulty delete name icon minekube playit friends",
+  logs: "old crash error history",
+  settings: "change",
 };
 
 class Search {
@@ -80,6 +82,18 @@ function everything() {
         rank: server.id === openPage.serverId ? 0.4 : 0.5, // of the open server first
         isExtra: true,
         go: () => open(linkTo.server(server.id, id)),
+      })),
+    ),
+    ...servers.filter(isReady).flatMap((server) =>
+      SETTINGS_PARTS.map(({ id, name, icon, words }) => ({
+        id: `setting ${server.id} ${id}`,
+        name,
+        icon,
+        detail: `${server.name}, settings`,
+        words,
+        rank: server.id === openPage.serverId ? 0.42 : 0.52,
+        isExtra: true,
+        go: () => open(linkTo.server(server.id, "settings", id)),
       })),
     ),
     ...(help.guides ?? []).map(({ name, icon }) => ({

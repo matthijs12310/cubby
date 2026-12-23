@@ -21,7 +21,7 @@ from pathlib import Path
 from . import software
 
 SUPERVISOR = Path(__file__).parent / "mc_supervisor.py"
-HELPERS = ("software", "own_user", "pumpkin", "terraria", "tmodloader", "minekube_gate", "bedrock")
+HELPERS = ("software", "own_user", "pumpkin", "terraria", "tmodloader", "minekube_gate", "bedrock", "run_log")
 HANDOVER_WAIT_S = 45  # the interrupted copy must be done with the world before a new one opens it
 
 

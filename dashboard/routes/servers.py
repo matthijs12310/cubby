@@ -120,6 +120,7 @@ def make_router(cubby: Cubby) -> APIRouter:
             await delete_files(server_id, names & {*WORLD_FOLDERS, VERSION_FILE} if what == "world" else names - {"backups"})
             if what == "all":
                 await cubby.clear_keys(server_id, "mc_plugins")
+                await delete_logs(server_id)
         return {"ok": True}
 
     @router.delete("/api/mc/servers/{server_id}")
@@ -134,6 +135,7 @@ def make_router(cubby: Cubby) -> APIRouter:
                 await cubby.volume.remove_file.aio(folder, recursive=True)
             except Exception:
                 pass  # never started: there is no folder
+            await delete_logs(server_id)
             config = servers.pop(server_id)
             await cubby.state.put("mc_servers", servers)
             await cubby.clear_keys(server_id, *KEYS_OF_A_SERVER)
@@ -147,6 +149,12 @@ def make_router(cubby: Cubby) -> APIRouter:
             raise ApiError("Server not found", 404)
         if await cubby.runs.find_working(server_id):
             raise ApiError("Stop the server first.", 409)
+
+    async def delete_logs(server_id: str) -> None:
+        try:
+            await cubby.volume.remove_file.aio(f"/logs/{server_id}", recursive=True)
+        except Exception:
+            pass  # there are none
 
     async def delete_files(server_id: str, names: set[str]) -> None:
         """Deletes these files and folders, and checks that they are really gone."""
