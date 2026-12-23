@@ -282,6 +282,8 @@
         }
 
         // ---- the Cubby that opened this page with its Update button, see frontend/src/lib/update.svelte.js
+        /** From the login page of a Cubby: the passkey is lost. A new passphrase also ends all passkeys. */
+        const isReset = location.hash === "#reset";
         const cubbyTab = location.hash === "#update" ? window.opener : null;
         /** Asks the tab, and only when it shows the Cubby at `url`. Another website never gets the message. */
         function tellCubby(url, cubby) {
@@ -438,7 +440,7 @@
             )
               $("#token input").focus();
             if ($("#code")) $("#code").textContent = s.code || "";
-          } else if (s.step === "form" && s.is_newest && !isChanging) {
+          } else if (s.step === "form" && s.is_newest && !isChanging && !isReset) {
             if (
               part(
                 `newest:${s.workspace}`,
@@ -452,15 +454,16 @@
               region = key.startsWith("form") ? region : s.region;
             const known = s.region && !REGIONS.some(([id]) => id === s.region); // a narrow region stays as it is
             if (known) region = s.region;
+            const isNew = !s.installed;
             if (
               part(
                 `form:${s.workspace}`,
                 `<div class="account"><i class="dot on"></i><span class="grow">${esc(s.workspace)}</span><button type="button" class="btn txt" data-do="login">Change</button></div>
-        <form id="go"><div class="column"><div class="passphrase"><input class="field" type="password" name="pw" placeholder="${s.installed ? "Same passphrase" : "Choose a passphrase"}" aria-label="Passphrase" autocomplete="new-password" ${s.installed ? "" : "required"}><button type="button" data-do="eye" aria-label="Show">${EYE}</button></div>
-        ${s.installed ? "" : '<button type="button" class="btn txt make" data-do="make">Make a strong one</button>'}
+        <form id="go"><div class="column"><div class="passphrase"><input class="field" type="password" name="pw" placeholder="${isNew ? "Choose a passphrase" : isReset ? "New passphrase" : "Same passphrase"}" aria-label="Passphrase" autocomplete="new-password" ${isNew || isReset ? "required" : ""}><button type="button" data-do="eye" aria-label="Show">${EYE}</button></div>
+        ${s.installed && !isReset ? "" : '<button type="button" class="btn txt make" data-do="make">Make a strong one</button>'}
         ${known ? "" : `<label class="region">Runs in<select name="region">${REGIONS.map(([id, name]) => `<option value="${id}"${id === region ? " selected" : ""}>${name}</option>`).join("")}</select></label>`}
         ${s.version && !s.is_newest ? `<p class="dim small">You have ${esc(s.version)}, the newest is ${esc(s.newest)}</p>` : ""}
-        <button class="btn primary">${s.installed ? "Update" : "Deploy"}</button><p class="err" role="alert"></p></div></form>`,
+        <button class="btn primary">${isNew ? "Deploy" : isReset ? "Save" : "Update"}</button><p class="err" role="alert"></p></div></form>`,
               )
             )
               $("#go input").focus();

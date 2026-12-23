@@ -59,12 +59,14 @@
             <path d="M5 11h14v9H5zM8 11V8a4 4 0 018 0v3" /></svg
           >Open
         </button>
-        <button class="btn" id="passkey" hidden type="button">
+        <!-- With a passkey the passphrase is off, so then there is only this. -->
+        <button class="btn primary" id="passkey" type="button">
           <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M8 11a4 4 0 100 8 4 4 0 000-8M11 12.500L20 4M16 7.500l3 3" /></svg
           >Use a passkey
         </button>
         <p id="errMsg" class="err" role="alert"></p>
+        <a class="dim small" id="lost" href="https://getcubby.vercel.app/#reset">Lost your passkey?</a>
       </form>
     </main>
     <script>
@@ -109,7 +111,14 @@
         };
 
         const passkey = document.getElementById("passkey");
-        if (!window.PublicKeyCredential) passkey.hidden = true;
+        if ("passkey" in form.dataset) {
+          if (window.PublicKeyCredential)
+            passkey.focus({ focusVisible: false }); // so Enter works too
+          else {
+            passkey.disabled = true;
+            err.textContent = "This browser can't use passkeys";
+          }
+        }
         passkey.addEventListener("click", () => open(withPasskey, passkey));
         form.addEventListener("submit", (e) => {
           e.preventDefault();

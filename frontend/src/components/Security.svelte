@@ -2,7 +2,14 @@
 <script>
   import { Message } from "../lib/message.svelte.js";
   import { openDown } from "../lib/motion.svelte.js";
-  import { addPasskey, canUsePasskeys, deletePasskey, loadPasskeys, logOutOthers } from "../lib/passkeys.js";
+  import {
+    addPasskey,
+    canUsePasskeys,
+    deletePasskey,
+    loadPasskeys,
+    logOutOthers,
+    startAdding,
+  } from "../lib/passkeys.js";
   import { screen } from "../lib/screen.svelte.js";
   import { logOut } from "../lib/service-worker.js";
   import { shortDate } from "../lib/text.js";
@@ -19,22 +26,37 @@
   let passphrase = $state("");
   let addButton = $state();
 
+  /** Set when Cubby knows that it is you: then your device can make the new one. */
+  let start = $state.raw(null);
+
   async function add(_, busy) {
     message.clear();
-    if (!passphrase) return false;
+    if (!start && !passkeys.length && !passphrase) return false;
     busy();
-    if (!(await addPasskey(passphrase))) return false;
+    if (!start) {
+      start = await startAdding(passkeys.length ? "" : passphrase);
+      if (!start || passkeys.length) return false; // the next press makes it
+    }
+    try {
+      if (!(await addPasskey(start))) return false; // it can be tried again
+    } catch (error) {
+      start = null;
+      throw error;
+    }
+    start = null;
     passkeys = await loadPasskeys();
     passphrase = "";
     isAdding = false;
-    message.show("You can log in with it now");
+    message.show(passkeys.length > 1 ? "You can log in with it now" : "Your passphrase is off now");
   }
 
   async function remove({ id }) {
     message.clear();
+    start = null;
     try {
-      await deletePasskey(id);
+      if (!(await deletePasskey(id))) return;
       passkeys = passkeys.filter((passkey) => passkey.id !== id);
+      message.show(passkeys.length ? "Deleted" : "You log in with your passphrase again");
     } catch (error) {
       message.error(error.message);
     }
@@ -47,13 +69,20 @@
     message.show("Only this browser is logged in now");
   }
 
-  const iconOf = (name) => (["iPhone", "iPad", "Android"].includes(name) ? "phone" : "monitor");
+  const iconOf = (name) => (["iPhone", "iPad", "Android", "Phone"].includes(name) ? "phone" : "monitor");
 </script>
 
 <div class="security">
   <div>
     <b>Passkeys</b>
-    <p class="dim small">Log in with your face, finger or PIN. Your passphrase always works too.</p>
+    {#if passkeys.length}
+      <p class="dim small">
+        Your passphrase is off. {passkeys.length > 1 ? "" : "Add your phone too, so you have two. "}Lost them
+        all? Your Modal login gets you back in.
+      </p>
+    {:else}
+      <p class="dim small">Log in with your face, finger or PIN. Then your passphrase is off.</p>
+    {/if}
   </div>
   {#each passkeys as passkey (passkey.id)}
     <div class="passkey" transition:openDown>
@@ -69,7 +98,11 @@
     </div>
   {/each}
   {#if canUsePasskeys}
-    {#if isAdding}
+    {#if passkeys.length}
+      <WorkButton icon="plus" class={start ? "primary" : ""} {message} onclick={add}
+        >{start ? "Make the new one" : "Add a passkey"}</WorkButton
+      >
+    {:else if isAdding}
       <form
         transition:openDown
         onsubmit={(event) => {

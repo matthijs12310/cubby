@@ -1338,6 +1338,22 @@ button.tile:active {
   font-size: 16px;
   width: 100%;
 }
+/* The login page has the passphrase or the passkey, never both. */
+#loginForm:not([data-passkey]) :is(#passkey, #lost),
+#loginForm[data-passkey] :is(#passInput, #submitBtn) {
+  display: none;
+}
+#lost {
+  align-self: center;
+  margin-top: -14px;
+  padding: 6px;
+}
+#errMsg:not(:empty) + #lost {
+  margin-top: 0;
+}
+#lost:hover {
+  color: var(--ink);
+}
 .solo .logo {
   color: var(--accent);
   display: flex;

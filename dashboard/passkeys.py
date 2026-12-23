@@ -1,10 +1,10 @@
-"""Passkeys: log in with your face, finger or PIN. Only when you want: the passphrase always works too.
+"""Passkeys: log in with your face, finger or PIN. Only when you want, but with a passkey the passphrase is off.
 
 Your device keeps the secret half, and we save the public half in the Dict. A passkey belongs to one web address, so after
-a move you make a new one. They also stop when you choose a new passphrase."""
+a move you make a new one. All passkeys lost? Log in to Modal on the setup page and choose a new passphrase: the setup then
+makes a new key too, and passkeys of an older key do not count (`_is_ours`)."""
 
 import asyncio
-import re
 import secrets
 import time
 
@@ -18,6 +18,7 @@ from .state_cache import CachedDict
 SECONDS = 5 * 60  # to answer your device
 MOST = 20
 DEVICES = ("iPhone", "iPad", "Android", "Windows", "Mac", "CrOS", "Linux")  # as browsers call them
+ELSEWHERE = {"phone": "Phone", "key": "Security key"}
 
 
 def _host_of(request: Request) -> str:
@@ -36,9 +37,13 @@ class Passkeys:
         self._login = login
         self._state = state
         self._lock = asyncio.Lock()
+        login.needs_passkey = self.exist
+
+    def _is_ours(self, passkey: dict) -> bool:
+        return passkey["key"] == self._login.key_mark()
 
     def _is_good(self, passkey: dict, host: str) -> bool:
-        return passkey["host"] == host and passkey["key"] == self._login.key_mark()
+        return passkey["host"] == host and self._is_ours(passkey)
 
     async def _read(self) -> list[dict]:
         try:
@@ -46,12 +51,9 @@ class Passkeys:
         except Exception as error:
             raise ApiError("Modal is not answering. Try again.", 502) from error
 
-    async def exist(self, host: str) -> bool:
-        """For the login page. Never a problem: then it only has the passphrase."""
-        try:
-            return any(self._is_good(one, host) for one in await self._state.get_recent("passkeys", []))
-        except Exception:
-            return False
+    async def exist(self) -> bool:
+        """Then the passphrase is off. Also at another address of this Cubby, or that would be a way around it."""
+        return any(self._is_ours(one) for one in await self._read())
 
     async def _use_challenge(self, sent: dict, purpose: str) -> bytes:
         """Each one works once, so nobody can send an old answer again."""
@@ -62,7 +64,27 @@ class Passkeys:
 
     def _challenge(self, purpose: str) -> dict:
         challenge = self._login.make_signed(SECONDS, purpose)
-        return {"challenge": challenge, "bytes": to_text(challenge.encode())}
+        return {"ok": True, "challenge": challenge, "bytes": to_text(challenge.encode())}
+
+    async def _check(self, sent: dict, purpose: str, host: str, wrong: int) -> None:
+        """Stops with an error when this is not one of your passkeys. `wrong`: the status of that error."""
+        challenge = await self._use_challenge(sent, purpose)
+        credential = sent.get("credential") if isinstance(sent.get("credential"), dict) else {}
+        async with self._lock:
+            passkeys = await self._read()
+            passkey = next((one for one in passkeys if one["id"] == credential.get("id") and self._is_good(one, host)), None)
+            if not passkey:
+                raise ApiError("Cubby does not know this passkey", wrong)
+            from webauthn import verify_authentication_response  # here, so Cubby starts fast without it
+            try:
+                checked = verify_authentication_response(
+                    credential=credential, expected_challenge=challenge, credential_public_key=from_text(passkey["public"]),
+                    credential_current_sign_count=passkey["count"], **_how(host))
+            except Exception as error:
+                raise ApiError("This passkey did not work", wrong) from error
+            if checked.new_sign_count != passkey["count"]:
+                passkey["count"] = checked.new_sign_count
+                await self._state.put("passkeys", passkeys)
 
     def make_router(self) -> APIRouter:
         router = APIRouter()
@@ -70,29 +92,11 @@ class Passkeys:
 
         @router.post("/api/login/passkey/start")
         async def start_login():
-            return {"ok": True, **self._challenge("in.")}
+            return self._challenge("in.")
 
         @router.post("/api/login/passkey")
         async def log_in(request: Request):
-            sent = await read_json(request)
-            challenge = await self._use_challenge(sent, "in.")
-            credential = sent.get("credential") if isinstance(sent.get("credential"), dict) else {}
-            host = _host_of(request)
-            async with self._lock:
-                passkeys = await self._read()
-                passkey = next((one for one in passkeys if one["id"] == credential.get("id") and self._is_good(one, host)), None)
-                if not passkey:
-                    raise ApiError("Cubby does not know this passkey", 401)
-                from webauthn import verify_authentication_response  # here, so Cubby starts fast without it
-                try:
-                    checked = verify_authentication_response(
-                        credential=credential, expected_challenge=challenge, credential_public_key=from_text(passkey["public"]),
-                        credential_current_sign_count=passkey["count"], **_how(host))
-                except Exception as error:
-                    raise ApiError("This passkey did not work", 401) from error
-                if checked.new_sign_count != passkey["count"]:
-                    passkey["count"] = checked.new_sign_count
-                    await self._state.put("passkeys", passkeys)
+            await self._check(await read_json(request), "in.", _host_of(request), 401)
             return self._login.open_door()
 
         @router.get("/api/passkeys", dependencies=private)
@@ -100,16 +104,23 @@ class Passkeys:
             passkeys = [one for one in await self._read() if self._is_good(one, _host_of(request))]
             return {"ok": True, "passkeys": [{name: one[name] for name in ("id", "name", "made")} for one in passkeys]}
 
+        @router.post("/api/passkeys/sure", dependencies=private)
+        async def start_sure():
+            """Adding and deleting ask for a passkey again, so someone at your open browser can't do that."""
+            return self._challenge("sure.")
+
         @router.post("/api/passkeys/start", dependencies=private)
         async def start_adding(request: Request):
-            """Needs the passphrase, so someone at your open browser can't make one."""
-            if not await self._login.check_passphrase(request, str((await read_json(request)).get("password") or "")):
+            """The first one needs the passphrase, the next ones a passkey that you have."""
+            sent, host = await read_json(request), _host_of(request)
+            if await self.exist():
+                await self._check(sent, "sure.", host, 403)
+            elif not await self._login.check_passphrase(request, str(sent.get("password") or "")):
                 raise ApiError("Wrong passphrase", 403)
-            host = _host_of(request)
             passkeys = [one for one in await self._read() if self._is_good(one, host)]
             if len(passkeys) >= MOST:
                 raise ApiError("Delete another passkey first.")
-            return {"ok": True, **self._challenge("add."), "user": secrets.token_urlsafe(16),
+            return {**self._challenge("add."), "user": secrets.token_urlsafe(16),
                     "name": host.split("--")[0].split(":")[0], "have": [one["id"] for one in passkeys]}
 
         @router.post("/api/passkeys", dependencies=private)
@@ -123,16 +134,20 @@ class Passkeys:
             except Exception as error:
                 raise ApiError("This passkey did not work") from error
             browser = request.headers.get("user-agent", "")
-            device = next((name for name in DEVICES if re.search(name, browser)), "Passkey").replace("CrOS", "Chromebook")
+            device = next((name for name in DEVICES if name in browser), "Passkey").replace("CrOS", "Chromebook")
+            if sent.get("elsewhere") in ELSEWHERE:  # made from this browser, but it is on something else
+                device = ELSEWHERE[sent["elsewhere"]]
             async with self._lock:
-                passkeys = [one for one in await self._read() if one["key"] == self._login.key_mark()]  # the old ones go
+                passkeys = [one for one in await self._read() if self._is_ours(one)]  # the old ones go
                 await self._state.put("passkeys", [*passkeys, {
                     "id": to_text(made.credential_id), "public": to_text(made.credential_public_key), "count": made.sign_count,
                     "host": host, "key": self._login.key_mark(), "name": device, "made": time.time()}])
             return {"ok": True}
 
         @router.delete("/api/passkeys/{passkey_id}", dependencies=private)
-        async def delete(passkey_id: str):
+        async def delete(passkey_id: str, request: Request):
+            """Without the last one the passphrase works again."""
+            await self._check(await read_json(request), "sure.", _host_of(request), 403)
             async with self._lock:
                 await self._state.put("passkeys", [one for one in await self._read() if one["id"] != passkey_id])
             return {"ok": True}
