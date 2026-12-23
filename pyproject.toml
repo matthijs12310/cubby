@@ -1,6 +1,6 @@
 [project]
 name = "cubby"
-version = "0.30.2"
+version = "0.30.3"
 description = "Minecraft and Terraria servers and desktops on your own Modal account"
 requires-python = ">=3.11"
 dependencies = ["modal"]

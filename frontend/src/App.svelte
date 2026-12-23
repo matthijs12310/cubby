@@ -2,6 +2,7 @@
 <script>
   import Bubble from "./components/Bubble.svelte";
   import Hint from "./components/Hint.svelte";
+  import UpdateDone from "./components/UpdateDone.svelte";
   import ConnectionsPage from "./connections/ConnectionsPage.svelte";
   import { stopEgg } from "./easter-eggs.js";
   import FilesPage from "./files/FilesPage.svelte";
@@ -92,6 +93,7 @@
 <Wizard />
 <Search />
 <Bubble />
+<UpdateDone />
 <Hint />
 
 <style>

@@ -18,7 +18,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-VERSION = 2  # one more when this file changes: Cubby then puts the new one on Railway by itself
+VERSION = 3  # one more when this file changes: Cubby then puts the new one on Railway by itself
 GATE_URL = os.environ.get("GATE_URL", "").strip()
 PORT = int(os.environ.get("MC_PORT", 25565))
 HOLD_S = 150  # how long a player waits on "Logging in..."
@@ -161,7 +161,7 @@ async def server_list(proto: int, r, w) -> None:
     answer = await ask_server(proto, d["address"]) if is_on and d.get("address") else None
     if not answer:
         name = d.get("name") or "Minecraft server"
-        text = "Starting..." if d.get("status") == "wait" else "Asleep - join to start"
+        text = "Stopping..." if d.get("stopping") else "Starting..." if d.get("status") == "wait" else "Asleep - join to start"
         answer = {
             **icon,
             "version": {"name": "Cubby", "protocol": proto},
@@ -182,13 +182,14 @@ async def join(proto: int, name: str, r, w) -> None:
         await w.drain()
 
     d = await dashboard()
-    if d.get("status") == "off":
-        print("server is off, asked to start by", name, flush=True)
-        d = await dashboard(player=name)
-        if d.get("code") == 403:
-            return await kick("The server is off, and you are not on the list of players who can start it.")
-    end, query = time.time() + HOLD_S, 0
+    end, query, is_asked = time.time() + HOLD_S, 0, False
     while True:
+        if d.get("status") == "off" and not is_asked:  # also when it was still stopping when they came
+            is_asked = True
+            print("server is off, asked to start by", name, flush=True)
+            d = await dashboard(player=name)
+            if d.get("code") == 403:
+                return await kick("The server is off, and you are not on the list of players who can start it.")
         if d.get("status") == "on" and d.get("address"):
             if d.get("transfer") and await send_on(proto, name, d["address"], r, w):
                 return

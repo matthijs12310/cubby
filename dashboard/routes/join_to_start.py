@@ -31,6 +31,7 @@ async def what_listener_sees(cubby: Cubby, server_id: str, config: dict) -> dict
         "ok": True,
         "name": view["name"],
         "status": view["status"],
+        "stopping": view["stopping"],
         "address": view["address"],
         "transfer": started_with_it and version >= CAN_SEND_PLAYERS_ON,
         "online": len(view["players"]),

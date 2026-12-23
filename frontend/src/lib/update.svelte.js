@@ -6,9 +6,11 @@ import { api } from "./api.js";
 const UPDATE_PAGE = "https://getcubby.vercel.app";
 const EVERY_MS = 3600 * 1000;
 const RELOADED = "cubbyReloaded";
+/** The version you had when you pressed Update. */
+const UPDATING = "cubbyUpdatingFrom";
 
 /** `newest` is "" when this one is the newest. */
-export const update = $state({ newest: "" });
+export const update = $state({ newest: "", /** Shows the message that it worked. */ justInstalled: "" });
 
 const numbers = (version) => version.split(".").map(Number);
 
@@ -20,6 +22,7 @@ export function isNewer(version, own) {
 
 /** Opens the setup page in a new tab. It must be able to talk to us, so no "noopener". */
 export function openUpdate() {
+  localStorage.setItem(UPDATING, ownVersion);
   window.open(`${UPDATE_PAGE}/#update`, "cubby-update");
 }
 
@@ -28,6 +31,17 @@ window.addEventListener("message", ({ origin, source, data }) => {
   source.postMessage({ cubby: "yes" }, origin);
   if (data.cubby === "updated") location.reload();
 });
+
+let ownVersion = "";
+
+/** Is this the new version, after you pressed Update? Then the page tells it. Call it when the page is there. */
+export function tellIfUpdated(own) {
+  ownVersion = own;
+  const before = localStorage.getItem(UPDATING);
+  if (!before || !isNewer(own, before)) return;
+  localStorage.removeItem(UPDATING);
+  update.justInstalled = own;
+}
 
 let timer;
 export async function lookForUpdate(own) {

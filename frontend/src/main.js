@@ -8,7 +8,7 @@ import { holdStill, moveAgain } from "./lib/motion.svelte.js";
 import { refresh } from "./lib/refresh.js";
 import { recall, rememberWhenClosed } from "./lib/remember.js";
 import { startServiceWorker } from "./lib/service-worker.js";
-import { lookForUpdate, lookWhenYouComeBack } from "./lib/update.svelte.js";
+import { lookForUpdate, lookWhenYouComeBack, tellIfUpdated } from "./lib/update.svelte.js";
 import { wizard } from "./wizard/wizard.svelte.js";
 
 const app = document.querySelector("#app");
@@ -35,4 +35,5 @@ async function open() {
   moveAgain();
   if (isOpening()) await Promise.all([partsAreReady(), Promise.race([document.fonts.ready, wait(1500)])]);
   showPage();
+  tellIfUpdated(app.dataset.version);
 }
