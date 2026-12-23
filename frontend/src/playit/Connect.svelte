@@ -1,9 +1,10 @@
-<!-- The place for a connection that is not there yet: connect playit.gg, or a second time. -->
+<!-- Connect playit.gg: approve it there, and then an API key. Or the small place for a second connection. -->
 <script>
   import Icon from "../components/Icon.svelte";
   import MessageLine from "../components/MessageLine.svelte";
   import Pane from "../components/Pane.svelte";
   import Path from "../components/Path.svelte";
+  import ApiKey from "./ApiKey.svelte";
   import { connect, playit, stopConnecting } from "../lib/playit.svelte.js";
 
   let { isFirst } = $props();
@@ -12,8 +13,15 @@
 </script>
 
 <div class={["connect", { first: isFirst }]}>
-  <Pane position={step === "waiting" ? 1 : 0} watch={problem} role="status">
-    {#if step === "waiting"}
+  <Pane position={playit.needsKey ? 2 : step === "waiting" ? 1 : 0} watch={problem} role="status">
+    {#if playit.needsKey}
+      <div class="stage">
+        <b class="big">Now the API key</b>
+        <span class="dim">With it, Cubby can also delete agents that you don't need</span>
+        <ApiKey />
+        <button type="button" class="btn compact" onclick={() => (playit.needsKey = false)}>Skip</button>
+      </div>
+    {:else if step === "waiting"}
       <div class="stage">
         <cube-load></cube-load>
         <b>Approve it on playit.gg</b>
@@ -33,7 +41,7 @@
             steps={[
               ["Make a free account", "About 2 minutes, one time"],
               ["Press Approve", "So Cubby can use it"],
-              ["Come back here", "Then you make addresses"],
+              ["Add an API key", "So Cubby can delete old agents"],
             ]}
           />
         {:else}

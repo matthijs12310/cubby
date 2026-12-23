@@ -4,28 +4,18 @@
   import List from "../components/List.svelte";
   import MessageLine from "../components/MessageLine.svelte";
   import Notice from "../components/Notice.svelte";
-  import Path from "../components/Path.svelte";
   import WorkButton from "../components/WorkButton.svelte";
   import { ask } from "../lib/bubble.svelte.js";
   import { Message } from "../lib/message.svelte.js";
   import { openDown } from "../lib/motion.svelte.js";
-  import { deleteAgent, forgetApiKey, playit, saveApiKey } from "../lib/playit.svelte.js";
+  import { deleteAgent, forgetApiKey, playit } from "../lib/playit.svelte.js";
+  import ApiKey from "./ApiKey.svelte";
 
   const message = new Message();
   const { has_key: hasKey, others, problem } = $derived(playit.agents);
 
   let isOpen = $state(false);
-  let key = $state("");
   const isAsking = $derived(!hasKey && (isOpen || playit.agentLeft));
-
-  async function save(_, busy) {
-    if (!key.trim()) return false;
-    message.clear();
-    busy();
-    await saveApiKey(key.trim());
-    key = "";
-    isOpen = false;
-  }
 
   async function forget(button) {
     const text = "Then Cubby can't delete agents any more.";
@@ -75,29 +65,7 @@
   </div>
 
   {#if isAsking}
-    <div class="setup" transition:openDown>
-      <Path
-        steps={[
-          ["Press Create API Key", "On playit.gg, one time"],
-          ["Pick the scopes for agents", "To see and to delete them"],
-          ["Copy the secret", "And paste it here"],
-        ]}
-      />
-      <div class="row key">
-        <a class="btn" href="https://playit.gg/account/details/api-keys" target="_blank" rel="noopener"
-          ><Icon name="full" size={16} />Open playit.gg</a
-        >
-        <input
-          class="field grow"
-          type="password"
-          autocomplete="off"
-          placeholder="Secret"
-          aria-label="The secret of the API key"
-          bind:value={key}
-        />
-        <WorkButton class="primary" {message} disabled={!key.trim()} onclick={save}>Save</WorkButton>
-      </div>
-    </div>
+    <div transition:openDown><ApiKey onsaved={() => (isOpen = false)} /></div>
   {/if}
   <MessageLine message={message.current} />
   {#if hasKey && problem}<Notice title="The agents could not be loaded" text={problem} />{/if}
@@ -141,14 +109,6 @@
     gap: 2px;
     font-size: 14px;
   }
-  .setup {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .key .field {
-    min-width: 0;
-  }
   .agent {
     min-height: 50px;
     padding: 0 8px 0 14px;
@@ -159,12 +119,6 @@
   @media (max-width: 760px) {
     .agents {
       padding: 14px;
-    }
-    .key {
-      flex-wrap: wrap;
-    }
-    .key > a {
-      flex: 1 0 100%;
     }
   }
 </style>

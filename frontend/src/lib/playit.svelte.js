@@ -22,6 +22,8 @@ export const playit = $state({
   claim: { step: "off" },
   /** `others`: [{id, name, online}], the agents that Cubby does not use. They are only known with an API key. */
   agents: { has_key: false, problem: "", others: [] },
+  /** You just connected the first time: the setup goes on with the API key. */
+  needsKey: false,
   /** You removed a connection, but its agent is still on playit.gg. */
   agentLeft: false,
   /** Connection id -> the kinds of addresses that are being made. */
@@ -73,7 +75,7 @@ export async function removeConnection(connection) {
 
 export async function saveApiKey(key) {
   await change(() => api("PUT", "/api/playit/api-key", { key }));
-  playit.agentLeft = false;
+  playit.agentLeft = playit.needsKey = false;
 }
 export const forgetApiKey = () => change(() => api("DELETE", "/api/playit/api-key"));
 export const deleteAgent = ({ id }) => change(() => api("DELETE", `/api/playit/agents/${id}`));
@@ -132,7 +134,10 @@ export function followClaim() {
     while (!isStopped) {
       const answer = await api("POST", "/api/playit/check").catch(() => null);
       if (isStopped) return;
-      if (answer?.step === "connected") await loadPlayit();
+      if (answer?.step === "connected") {
+        await loadPlayit();
+        playit.needsKey = playit.connections.length === 1 && !playit.agents.has_key;
+      }
       if (answer) playit.claim = answer;
       if (answer && answer.step !== "waiting") return;
       await wait(2500);

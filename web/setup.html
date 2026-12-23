@@ -95,10 +95,6 @@
       #body .btn.primary {
         transition: opacity 0.25s;
       }
-      #body .btn[aria-disabled] {
-        opacity: 0.35;
-        cursor: default;
-      }
       .code .ok {
         color: var(--accent);
       }
@@ -397,13 +393,12 @@
                 `login:${s.url}:${pasting}`,
                 pasting
                   ? `<form id="token"><div class="column"><input class="field" name="id" placeholder="ak-..." aria-label="Token ID" autocomplete="off" required><input class="field" name="secret" type="password" placeholder="as-..." aria-label="Token secret" autocomplete="off" required><button class="btn primary">Use this token</button><p class="err" role="alert"></p></div></form><button type="button" class="btn txt" data-do="paste">Back</button>`
-                  : `<div class="code" data-do="copy"><span class="dim">Copy this code</span><b id="code"></b><button type="button" title="Copy" aria-label="Copy the code">${COPY}</button></div><a class="btn primary" id="open" data-href="${esc(s.url)}" role="link" aria-disabled="true" target="_blank" rel="noopener">Log in with Modal</a><button type="button" class="btn txt" data-do="paste">Use a token</button>`,
+                  : `<div class="code" data-do="copy"><span class="dim">Your code</span><b id="code"></b><button type="button" title="Copy" aria-label="Copy the code">${COPY}</button></div><a class="btn primary" id="open" data-do="open" href="${esc(s.url)}" target="_blank" rel="noopener">Copy and log in with Modal</a><p class="dim small">Paste the code when Modal asks for the code from your terminal</p><button type="button" class="btn txt" data-do="paste">Use a token</button>`,
               ) &&
               pasting
             )
               $("#token input").focus();
             if ($("#code")) $("#code").textContent = s.code || "";
-            if (s.code && s.code === gotCode) unlock();
           } else if (s.step === "form") {
             if (s.region && REGIONS.some(([id]) => id === s.region))
               region = key.startsWith("form") ? region : s.region;
@@ -463,32 +458,20 @@
             if (b.dataset.region === id) $(".regions u").style.transform = `translateX(${i * 100}%)`;
           });
         }
-        // Modal asks for the code, so its page opens after the code is copied.
-        let copied,
-          gotCode = "";
-        function unlock() {
-          const a = $("#open");
-          if (!a || a.href) return;
-          a.href = a.dataset.href;
-          a.removeAttribute("aria-disabled");
-        }
-        document.addEventListener("copy", () => {
-          // selected and copied by hand
-          if ($("#code")?.textContent && getSelection().containsNode($("#code"), true)) {
-            gotCode = $("#code").textContent;
-            unlock();
-          }
-        });
+        // Modal asks for the code, so the button that opens its page copies it too. It stays here to read.
+        let copied;
         async function copyCode() {
           const code = $("#code").textContent;
           if (!code) return;
-          try {
-            await navigator.clipboard.writeText(code);
-          } catch {
-            return getSelection().selectAllChildren($("#code"));
-          }
-          gotCode = code;
-          unlock();
+          getSelection().selectAllChildren($("#code"));
+          // This one is done at once. The other one may be too late when Modal's page opens.
+          if (!document.execCommand("copy"))
+            try {
+              await navigator.clipboard.writeText(code);
+            } catch {
+              return; // it is selected, to copy by hand
+            }
+          getSelection().removeAllRanges();
           const box = $(".code");
           if (!box) return;
           box.dataset.ok = "1";
@@ -540,7 +523,7 @@
             return;
           }
           if (b.dataset.do === "start") return startMachine();
-          if (b.dataset.do === "copy") return copyCode();
+          if (b.dataset.do === "copy" || b.dataset.do === "open") return copyCode();
           if (b.dataset.do === "paste") {
             pasting = !pasting;
             return poll();

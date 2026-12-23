@@ -48,6 +48,8 @@
         </Notice>
       {:else}<cube-load></cube-load>{/if}
     </div>
+  {:else if playit.needsKey}
+    <div class="connections"><Connect isFirst /></div>
   {:else}
     <div class="connections">
       {#each playit.connections as connection, index (connection.id)}
