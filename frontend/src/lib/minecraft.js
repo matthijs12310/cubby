@@ -43,10 +43,10 @@ export const KINDS = [
     id: "pumpkin",
     name: "Pumpkin",
     icon: "pumpkin",
-    about: "Very fast, but not complete",
+    about: "Starts at once, but not complete",
     experimental: "Experimental. Pistons and dispensers do not work yet, and there are no Paper plugins.",
     adds: "",
-    fits: [5, 10, 25, 40], // not measured yet
+    fits: [4, 5, 6, 6], // measured with 0.3.0 on Minecraft 26.4
     isAlone: true,
   },
   {
