@@ -7,6 +7,8 @@ export const data = $state({
   areDesktopsReal: false,
   /** Why the servers could not be loaded. */
   problem: "",
+  /** Everything went to another Modal account: the address of that Cubby. */
+  movedTo: "",
   /** playit.gg is connected. */
   hasPlayit: false,
   /** The Minecraft servers, as GET /api/mc/servers gives them. We add two marks: `deleting`, while one is being

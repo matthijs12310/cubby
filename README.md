@@ -47,7 +47,7 @@ Everything runs in **your own Modal account**:
 - **Minecraft and Terraria servers** run in Modal Functions (or Sandboxes, your choice). Their files live on the `cubby-servers` Volume.
 - **Desktops** run in a Modal Sandbox. The disk is saved as a Modal filesystem snapshot.
 
-To take your servers with you, to another Volume or another Modal account: `python copy_storage.py --help`.
+To take your servers with you to another Modal account, use the page **Move**. For another Volume: `python copy_storage.py --help`.
 
 The code of the servers is in `servers/`. Some names still say "cloud-gaming": this project started as a cloud gaming setup, which was removed (it is still in the Git history).
 
@@ -77,6 +77,7 @@ Press **New** and pick **Minecraft**. It asks for the kind of server, the Minecr
 - **Join to start:** a sleeping listener on Railway starts the server when a friend joins (log in with Railway once, and Cubby sets it up). You choose who can start it.
 - **Players:** see who is online, and manage the whitelist, operators and bans. Someone the whitelist refused shows up under **Wants to join**: press **Allow**. This also works for Bedrock players who join through Minekube.
 - **Sizes** (measured with test players, at a steady 20 ticks per second with room left): with Paper, Purpur or Folia up to 10 players on Small, 15 on Normal, 30 on Large and Huge. With Fabric or Vanilla 5, 6 and 8, and with NeoForge 2, 3 and 6. One Minecraft world uses mostly one CPU thread, so Huge has more memory for mods and big worlds, but does not take more players than Large. You choose its memory and CPU.
+- **Move to another Modal account:** the page **Move** in the old Cubby gives a code, and the new Cubby gets everything with it: worlds, plugins, backups, settings and addresses. No Modal token needed. Desktops and devboxes can't go along.
 - **Fast start:** the first start of a Minecraft version makes files for it in the background (about a minute, once). After that, Paper, Purpur, Folia and Vanilla start in about half the time.
 - **Two types:** *Cheap* (default, a Modal Function) or *Never interrupted* (a Modal Sandbox, 3x the price). Modal can (rarely) move a cheap server to another machine: players get a warning, the world is saved, and the server starts again by itself in 1-2 minutes. The dashboard shows that it was not a crash.
 - **Cost:** a 3 GB server in the EU is about $0.06/h when quiet and up to $0.15/h when very busy (*Never interrupted*: $0.19–0.44/h). You pay for the reserved CPU (default half a core) plus the extra CPU the server really uses. Nothing while stopped (only Volume storage).

@@ -13,6 +13,7 @@ What is saved in the Modal Dict:
   mc_backup:<id>, mc_backup_at:<id>                          a backup that is being made
   mc_latest:<kind>, mc_exp:<kind>, mc_fast:<version>         see versions.py and server_status.py
   railway, railway_login   your login with Railway and the project for join to start, see railway.py
+  move_code, move_out, move_in, move_in_at   moving to another account, see servers/move.py
   desktops            the settings of all desktops: {desktop id: settings}
   desktop_*:<id>, win, win_*                                 the desktops, see servers/desktops.py
 
@@ -31,6 +32,7 @@ from typing import Any
 
 from .desktop_settings import DesktopSettings
 from .errors import ApiError
+from .moving import Moving
 from .pictures import Pictures
 from .playit_setup import PlayitSetup
 from .railway import Railway
@@ -60,6 +62,8 @@ class ModalParts:
     world_tool: Any  # function: backup, restore and import of a world
     prepare_fast_start: Any  # function: the files that make a Minecraft version start fast
     run_desktop: Any  # function: one session of a desktop
+    send_files: Any  # web app: gives everything to a Cubby on another account
+    receive_files: Any  # function: gets everything from the old Cubby
 
 
 class Cubby:
@@ -79,6 +83,7 @@ class Cubby:
         self.desktops = DesktopSettings(self)
         self.playit = PlayitSetup(self)
         self.railway = Railway(self)
+        self.moving = Moving(self)
 
     # ---- saved settings
 

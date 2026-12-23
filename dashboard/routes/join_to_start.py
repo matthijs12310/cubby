@@ -77,6 +77,16 @@ def _last_page(title: str, text: str, closes: bool = False) -> HTMLResponse:
         f'font:16px system-ui"><h1 style="margin:0;color:#e9ede7">{title}</h1><p>{escape(text)}</p>{script}')
 
 
+async def connect_listener(cubby: Cubby, server_id: str, host: str) -> dict:
+    """Makes the listener on Railway or repairs it, and turns join to start on. `host`: the address of this dashboard."""
+    config = await cubby.server(server_id)
+    code = config.get("gate_token") or secrets.token_urlsafe(18)
+    made = await cubby.railway.put_listener(server_id, config, f"https://{host}/api/gate/{code}")
+    async with cubby.change_server(server_id) as config:
+        config.update(made, gate_token=code)
+    return config
+
+
 def make_router(cubby: Cubby) -> APIRouter:
     """The settings: on or off, who may start the server, and the Railway address to show."""
     router = APIRouter()
@@ -130,13 +140,7 @@ def make_router(cubby: Cubby) -> APIRouter:
 
     @router.post("/api/mc/servers/{server_id}/railway")
     async def put_on_railway(server_id: str, request: Request):
-        """It makes the listener, and turns join to start on."""
-        config = await cubby.server(server_id)
-        code = config.get("gate_token") or secrets.token_urlsafe(18)
-        gate_url = f"https://{request.headers['host']}/api/gate/{code}"
-        made = await cubby.railway.put_listener(server_id, config, gate_url)
-        async with cubby.change_server(server_id) as config:
-            config.update(made, gate_token=code)
+        config = await connect_listener(cubby, server_id, request.headers["host"])
         return {"ok": True, "server": cubby.server_for_page(server_id, config)}
 
     return router

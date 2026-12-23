@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 # refuses the newest one. So: the newest one that this program knows.
 NEW_BUILDER = Path(modal.__file__).parent / "builder" / "2026.10.txt"
 os.environ.setdefault("MODAL_IMAGE_BUILDER_VERSION", "2026.10" if NEW_BUILDER.exists() else "2025.06")
-VERSION = "0.26.0"  # shown under the name in the dashboard; keep pyproject.toml the same
+VERSION = "0.27.0"  # shown under the name in the dashboard; keep pyproject.toml the same
 
 
 def _setting(name: str, default: str) -> str:
@@ -183,6 +183,27 @@ def mc_tool(sid: str, name: str, action: str) -> dict:
 
 
 @app.function(
+    name=f"cubby-send-{ROUTING_REGION}", image=dash_image, cpu=(0.5, 4), memory=1024, scaledown_window=60, max_containers=1,
+    region=SERVERS_REGION, routing_region=ROUTING_REGION, volumes={"/data": servers_volume},
+)
+@modal.concurrent(max_inputs=20)
+@modal.asgi_app(label="cubby-send" if APP_NAME == "modal-cloud-gaming" else f"{APP_NAME}-cubby-send")
+def cubby_send():
+    """Gives everything to your Cubby on another account. Only with the code that you make on the page Move."""
+    from servers import move
+
+    return move.make_sender(state_dict, Path("/data"), servers_volume.reload)
+
+
+@app.function(image=small_image, cpu=(0.5, 4), memory=1024, timeout=12 * 3600, region=SERVERS_REGION, volumes={"/data": servers_volume})
+def cubby_receive() -> None:
+    """Gets everything from your Cubby on another account."""
+    from servers import move
+
+    move.receive(state_dict, servers_volume, Path("/data"))
+
+
+@app.function(
     name=WEB_NAME,
     image=dash_image,
     cpu=0.25,
@@ -207,5 +228,7 @@ def cubby():
         world_tool=mc_tool,
         prepare_fast_start=mc_fast,
         run_desktop=desktop_session,
+        send_files=cubby_send,
+        receive_files=cubby_receive,
     )
     return create_app(parts, VERSION, web_folder=Path("/opt/web"), novnc_folder=Path("/opt/novnc"))

@@ -9,7 +9,7 @@
   import { isDevbox } from "../lib/desktops.svelte.js";
   import { listedServers } from "../lib/listed-servers.svelte.js";
   import { openDown } from "../lib/motion.svelte.js";
-  import { page } from "../lib/page.svelte.js";
+  import { linkTo, page } from "../lib/page.svelte.js";
   import { followPlayers } from "../lib/players.svelte.js";
   import { refresh } from "../lib/refresh.js";
   import { screen } from "../lib/screen.svelte.js";
@@ -66,6 +66,8 @@
   </div>
   <HelpButton />
   <!-- Computers have these in the menu on the left. -->
+  <a class="btn square only-phone" title="Move" aria-label="Move" href={linkTo.move()}><Icon name="move" /></a
+  >
   <ThemeButton class="btn square only-phone" title="Theme" aria-label="Theme"
     ><Icon name="paint" /></ThemeButton
   >
@@ -74,6 +76,11 @@
   >
 </header>
 <MessageLine message={serverMessage.current} />
+{#if data.movedTo}
+  <Notice kind="info" title="Your servers are on your new Cubby" text="They can't start here any more.">
+    <a class="btn compact" href={data.movedTo}>Open it</a>
+  </Notice>
+{/if}
 
 <div class="kinds">
   {#if data.problem}

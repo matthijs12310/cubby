@@ -180,6 +180,21 @@ Every time the server is on, Cubby saves its log. The newest 30 stay.
 
 The **Files** tab of a server shows only the files of that server.
 
+## Move to another account
+<!-- move move -->
+For when you want your Cubby on another Modal account.
+
+1. Make a new Cubby on that account at `getcubby.vercel.app`.
+2. In the old Cubby, stop all servers. Open **Move** and press **Make a code**.
+3. In the new Cubby, open **Move**, paste the code and press **Next**.
+4. Look what is there, and press **Move here**. You can close the page.
+
+- Servers go along with their worlds, plugins, backups and settings. The playit.gg, Minekube and Railway addresses stay the same.
+- The friends links are new. The old ones send your friends on, as long as the old Cubby is there.
+- Desktops and devboxes can't go along. Download your files from them first.
+
+> The old account needs some credit left, or the old Cubby can't send anything.
+
 ## Desktops
 <!-- desktop monitor -->
 1. Pick a size and press **Start**.

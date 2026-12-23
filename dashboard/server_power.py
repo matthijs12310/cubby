@@ -31,6 +31,7 @@ class ServerPower:
         await self._wait_for_bedrock_address(server_id)
         async with self.cubby.lock:
             config = await self.cubby.server(server_id)
+            await self.cubby.moving.must_be_here(server_id)
             if await self.cubby.runs.find_working(server_id):
                 return {"ok": True, "already": True}
             if config.get("draft"):

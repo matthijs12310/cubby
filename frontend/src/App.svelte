@@ -12,6 +12,7 @@
   import { openOneByOne } from "./lib/motion.svelte.js";
   import { linkTo, open, page } from "./lib/page.svelte.js";
   import { refresh } from "./lib/refresh.js";
+  import MovePage from "./move/MovePage.svelte";
   import Menu from "./menu/Menu.svelte";
   import PhoneMenu from "./menu/PhoneMenu.svelte";
   import PlayitPage from "./playit/PlayitPage.svelte";
@@ -71,6 +72,8 @@
       <section class="view"><FilesPage /></section>
     {:else if page.name === "playit"}
       <section class="view tall"><PlayitPage /></section>
+    {:else if page.name === "move"}
+      <section class="view tall"><MovePage /></section>
     {:else if page.name === "desktop"}
       <section class="view">
         {#if desktop}{#key desktop.id}<DesktopPage {desktop} />{/key}{/if}

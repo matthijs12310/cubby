@@ -120,6 +120,7 @@
   <span class="grow"></span>
   {@render pageButton("playit", "link", "playit")}
   {@render pageButton("files", "folder", "Files")}
+  {@render pageButton("move", "move", "Move")}
   <ThemeButton class="it dim" data-comes-in><Icon name="paint" /><span>Theme</span></ThemeButton>
   <button type="button" class="it dim" data-comes-in onclick={logOut}
     ><Icon name="out" /><span>Log out</span></button

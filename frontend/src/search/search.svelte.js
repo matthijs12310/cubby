@@ -64,6 +64,7 @@ function everything() {
     page("Home", "home", linkTo.home, "money credit cost servers"),
     page("playit", "link", linkTo.playit, "address tunnel agent connection"),
     page("Files", "folder", linkTo.files, "volume upload download"),
+    page("Move", "move", linkTo.move, "transfer account copy migrate another modal"),
     {
       id: "new",
       name: "New server",

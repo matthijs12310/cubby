@@ -143,6 +143,8 @@ def make_router(cubby: Cubby, login: Login, version: str, web_folder: Path, novn
             _, config = await find_by_code(cubby, "wake_token", code)
         except ApiError:
             config = {}
+        if config and (new_place := await cubby.moving.moved_to()):
+            return RedirectResponse(f"{new_place}/join/{code}", status_code=302, headers={**NOT_IN_SEARCH, "Cache-Control": "no-store"})
         look = config.get("look") or {}
         html = await page("wake.html", look.get("theme"))
         if look.get("bg"):  # in the page itself, so the picture is there from the start

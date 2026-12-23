@@ -6,10 +6,11 @@
       /#minecraft/my-server/files/world    a folder of a server
       /#files/servers                      a folder
       /#playit                             the addresses of playit.gg
+      /#move                               to another Modal account
       /#desktop/windows                    a desktop */
 import { switchServer } from "../server/switch-server.js";
 
-const PAGES = ["home", "minecraft", "files", "playit", "desktop"];
+const PAGES = ["home", "minecraft", "files", "playit", "move", "desktop"];
 const TABS = ["console", "players", "plugins", "backups", "logs", "files", "settings"];
 
 export const page = $state(readAddress());
@@ -38,6 +39,7 @@ const link = (...parts) => "#" + parts.filter(Boolean).map(encodeURIComponent).j
 export const linkTo = {
   home: () => location.pathname,
   playit: () => link("playit"),
+  move: () => link("move"),
   desktop: (id) => link("desktop", id),
   /** `part`: of the settings or the logs. */
   server: (id, tab, part) => link("minecraft", id, tab === "console" ? "" : tab, part),

@@ -26,10 +26,11 @@ def make_router(cubby: Cubby) -> APIRouter:
     async def list_servers():
         servers = await cubby.servers(recent=True)
         kinds = sorted({kind_of(config) for config in servers.values()})
-        statuses, latest, connections = await asyncio.gather(
+        statuses, latest, connections, moved_to = await asyncio.gather(
             asyncio.gather(*[cubby.status.of(server_id, config) for server_id, config in servers.items()]),
             asyncio.gather(*[cubby.versions.latest(kind) for kind in kinds]),
             cubby.read_recent("mc_playit", {}),
+            cubby.moving.moved_to(),
         )
         items = [{**cubby.server_for_page(server_id, config), "state": status}
                  for (server_id, config), status in zip(servers.items(), statuses)]
@@ -38,6 +39,7 @@ def make_router(cubby: Cubby) -> APIRouter:
             "ok": True,
             "servers": items,
             "region": cubby.region,
+            "moved_to": moved_to,
             "playit": bool(connections) or any(config.get("playit_secret") for config in servers.values()),
             "latest": dict(zip(kinds, latest)),
             "pricing": {**pricing.mc_rates(cubby.region), "overhead_mb": EXTRA_MEMORY_MB},
