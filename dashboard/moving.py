@@ -16,7 +16,6 @@ from servers import move
 from .errors import ApiError
 
 CODE_SECONDS = 30 * 60
-SIZE_SECONDS = 5 * 60
 NEW_ICON_DAYS = 30
 CODE_START = "cubby-"
 OUR_ADDRESS = re.compile(r"https://[a-z0-9.-]{1,200}\.modal\.run")
@@ -26,19 +25,14 @@ class Moving:
     def __init__(self, cubby):
         self.cubby = cubby
         self._fixing = False
-        self._size = (float("-inf"), 0)  # when we looked, and what we found
 
     # ---- the old Cubby
 
     async def size(self) -> int:
-        """Bytes of everything that goes along. With many worlds it takes some seconds, so we keep it for a while."""
-        looked_at, size = self._size
-        if time.monotonic() - looked_at > SIZE_SECONDS:
-            entries = await self.cubby.volume.listdir.aio("/", recursive=True)
-            size = sum(entry.size for entry in entries
-                       if entry.type == FileEntryType.FILE and entry.path.strip("/").split("/")[0] not in move.MADE_AGAIN)
-            self._size = (time.monotonic(), size)
-        return size
+        """Bytes of everything that goes along. With many worlds it takes some seconds."""
+        entries = await self.cubby.volume.listdir.aio("/", recursive=True)
+        return sum(entry.size for entry in entries
+                   if entry.type == FileEntryType.FILE and entry.path.strip("/").split("/")[0] not in move.MADE_AGAIN)
 
     async def make_code(self) -> str:
         servers = await self.cubby.servers_to_change()

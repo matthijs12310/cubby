@@ -2,6 +2,7 @@
 <script>
   import Icon from "../components/Icon.svelte";
   import ServerIcon from "../components/ServerIcon.svelte";
+  import SecurityButton from "../components/SecurityButton.svelte";
   import ThemeButton from "../components/ThemeButton.svelte";
   import VersionButton from "../components/VersionButton.svelte";
   import { data } from "../lib/data.svelte.js";
@@ -128,6 +129,7 @@
   {@render pageButton("files", "folder", "Files")}
   {@render pageButton("move", "move", "Move")}
   <ThemeButton class="it dim" data-comes-in><Icon name="paint" /><span>Theme</span></ThemeButton>
+  <SecurityButton class="it dim" data-comes-in><Icon name="shield" /><span>Security</span></SecurityButton>
   <button type="button" class="it dim" data-comes-in onclick={logOut}
     ><Icon name="out" /><span>Log out</span></button
   >

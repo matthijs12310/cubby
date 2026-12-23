@@ -1,4 +1,4 @@
-<!-- What the move costs. Cubby counts the files first, and that takes a few seconds: until then there is a cube. The box
+<!-- What the move costs. Cubby counts the files each time you open the page, and that takes a few seconds: until then there is a cube. The box
      has the size of the answer from the start, so nothing on the page moves. -->
 <script>
   import Icon from "../components/Icon.svelte";
@@ -8,7 +8,7 @@
   import { costOfMove, move } from "../lib/move.svelte.js";
   import { dollars, fileSize } from "../lib/text.js";
 
-  const isCounting = $derived(move.size === null && move.isCounting);
+  const isCounting = $derived(move.isCounting);
   const size = $derived(move.size ?? 1e10); // when it could not count: an example
   const what = $derived((move.size === null && !isCounting ? "" : "your ") + fileSize(size));
 </script>

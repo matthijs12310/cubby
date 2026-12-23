@@ -11,15 +11,17 @@ from . import pages, routes
 from .cubby import Cubby, ModalParts
 from .errors import ApiError
 from .login import Login
+from .passkeys import Passkeys
 from .routes import update
 
 SERVER_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
 
 
 def create_app(parts: ModalParts, version: str, web_folder: Path, novnc_folder: Path) -> FastAPI:
-    app = FastAPI()
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)  # strangers do not need the list of all addresses
     cubby = Cubby(parts)
-    login = Login()
+    login = Login(cubby.state)
+    passkeys = Passkeys(login, cubby.state)
 
     @app.exception_handler(ApiError)
     async def show_error(request: Request, error: ApiError):
@@ -47,6 +49,17 @@ def create_app(parts: ModalParts, version: str, web_folder: Path, novnc_folder: 
             return JSONResponse({"ok": False, "error": "Bad server id"}, status_code=400)
         return await call_next(request)
 
+    @app.middleware("http")
+    async def refuse_other_sites(request: Request, call_next):
+        """Another website may not press a button here. All Cubbies are on modal.run, so for the browser every other page on
+        modal.run is the same site, and it sends the login along. Programs send none of these headers: they have no login."""
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            origin = request.headers.get("origin")
+            is_ours = origin is None or origin.split("://", 1)[-1] == request.headers.get("host")
+            if not is_ours or request.headers.get("sec-fetch-site", "none") not in ("same-origin", "none"):
+                return JSONResponse({"ok": False, "error": "Not allowed from another website"}, status_code=403)
+        return await call_next(request)
+
     for subject in routes.PRIVATE:
         app.include_router(subject.make_router(cubby), dependencies=[Depends(login.must_be_logged_in)])
     app.include_router(update.make_router(cubby, version), dependencies=[Depends(login.must_be_logged_in)])
@@ -54,7 +67,8 @@ def create_app(parts: ModalParts, version: str, web_folder: Path, novnc_folder: 
         app.include_router(subject.make_public_router(cubby))
     app.include_router(routes.desktops.make_screen_router(cubby, login.is_logged_in))
     app.include_router(login.make_router())
-    app.include_router(pages.make_router(cubby, login, version, web_folder, novnc_folder))
+    app.include_router(passkeys.make_router())
+    app.include_router(pages.make_router(cubby, login, passkeys, version, web_folder, novnc_folder))
 
     app.add_middleware(CompressText)
     return app

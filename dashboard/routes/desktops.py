@@ -239,8 +239,8 @@ def make_screen_router(cubby: Cubby, is_logged_in) -> APIRouter:
     @router.websocket("/api/desktops/{desktop_id}/screen")
     async def screen(browser: WebSocket, desktop_id: str):
         origin = browser.headers.get("origin", "")
-        from_our_page = not origin or origin.split("://", 1)[-1] == browser.headers.get("host", "")
-        if not is_logged_in(browser) or not from_our_page:
+        from_our_page = origin.split("://", 1)[-1] == browser.headers.get("host", "")
+        if not from_our_page or not await is_logged_in(browser):
             return await browser.close(code=4401)
         state = await cubby.read(Saved.key(desktop_id, "state")) or {}
         if not state.get("vnc") or state.get("status") != "running":

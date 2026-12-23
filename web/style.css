@@ -907,7 +907,8 @@ button.tile:active {
   transform-origin: var(--tip) 100%;
   animation: bub 0.22s var(--ease);
 }
-.bubble:has(.themes) {
+.bubble:has(.themes),
+.bubble:has(.security) {
   width: min(350px, calc(100vw - 20px));
 }
 .bubble::after {

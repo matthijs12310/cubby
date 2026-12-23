@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent
 # refuses the newest one. So: the newest one that this program knows.
 NEW_BUILDER = Path(modal.__file__).parent / "builder" / "2026.10.txt"
 os.environ.setdefault("MODAL_IMAGE_BUILDER_VERSION", "2026.10" if NEW_BUILDER.exists() else "2025.06")
-VERSION = "0.33.1"  # shown under the name in the dashboard; keep pyproject.toml the same
+VERSION = "0.34.0"  # shown under the name in the dashboard; keep pyproject.toml the same
 
 
 def _setting(name: str, default: str) -> str:
@@ -96,7 +96,7 @@ def _at_the_same_time(*commands: str) -> str:
 dash_image = base_image.dockerfile_commands(
     "COPY servers/mob_textures.py /opt/",
     _at_the_same_time(
-        "pip install -q --no-cache-dir --no-compile --disable-pip-version-check fastapi 'uvicorn[standard]' httpx",
+        "pip install -q --no-cache-dir --no-compile --disable-pip-version-check fastapi 'uvicorn[standard]' httpx webauthn",
         # The viewer of the desktops (behind the login of the dashboard).
         _unpack(f"https://github.com/novnc/noVNC/archive/refs/tags/{NOVNC_VERSION}.tar.gz", "/opt/novnc"),
         # Pictures of animals for an easter egg, from Mojang's own Minecraft client. Not in this repo.

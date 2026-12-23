@@ -6,7 +6,7 @@ const out = new URL("public/", import.meta.url);
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(new URL("static/", out), { recursive: true });
-for (const name of ["style.css", "themes.css", "cube.js", "cubby.svg"])
+for (const name of ["style.css", "themes.css", "cube.js", "cubby.svg", "words.txt"])
   cpSync(new URL(name, web), new URL(`static/${name}`, out));
 
 const page = readFileSync(new URL("setup.html", web), "utf8");

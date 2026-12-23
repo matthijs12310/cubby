@@ -33,7 +33,15 @@ SECRET = os.environ.get("MODAL_SECRET_NAME") or "cloud-gaming-auth"
 DICT = os.environ.get("MODAL_DICT_NAME") or "cloud-gaming-state"
 THEMES = ("", "ocean", "ember", "berry", "dracula", "tokyo", "catppuccin", "nord", "gruvbox", "black", "light", "sky")
 REGIONS = ("eu", "us", "ap", "any", "us-west")
-FILES = {"style.css": "text/css", "themes.css": "text/css", "cube.js": "text/javascript", "cubby.svg": "image/svg+xml", "setup.html": "text/html"}
+FILES = {"style.css": "text/css", "themes.css": "text/css", "cube.js": "text/javascript", "cubby.svg": "image/svg+xml",
+         "words.txt": "text/plain", "setup.html": "text/html"}
+
+# These do not count in a passphrase. As they are after "3" became "e" and so on.
+EASY_WORDS = ("password", "passphrase", "wachtwoord", "minecraft", "cubby", "server", "gaming", "welcome", "welkom", "letmein",
+              "iloveyou", "admin", "administrator", "football", "voetbal", "baseball", "princess", "sunshine", "monkey", "dragon",
+              "master", "superman", "batman", "pokemon", "fortnite", "roblox", "secret", "geheim", "qwerty", "qwertyuiop", "azerty",
+              "asdfghjkl", "asdfgh", "zxcvbnm", "zxcvbn", "abcdefghijklmnopqrstuvwxyz", "abcdef", "abc",
+              *("0123456789".translate(str.maketrans("4310570", "aeiosto"))[start:end] for start in range(8) for end in range(start + 3, 11)))
 
 # Runs `modal ...` without opening a browser itself: the page shows the link.
 NO_BROWSER = """
@@ -108,6 +116,18 @@ def set_state(**new) -> None:
 
 def plain(text: str) -> str:
     return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text)
+
+
+def problem_of(passphrase: str) -> str:
+    """Why this passphrase is too easy, or "". People try the well-known ones first, with a number behind it."""
+    if len(passphrase) < 10:
+        return "Use 10 or more characters"
+    rest = passphrase.lower().translate(str.maketrans("@4310$57", "aaeiosst"))
+    for word in sorted(EASY_WORDS, key=len, reverse=True):
+        rest = rest.replace(word, "")
+    if len(rest) < 6 or len(set(rest)) < 5:
+        return "This is too easy to guess"
+    return ""
 
 
 def auth_values(passphrase: str) -> list[str]:
@@ -368,8 +388,8 @@ class Page(BaseHTTPRequestHandler):
             pw, region = str(body.get("passphrase") or ""), str(body.get("region") or "")
             if region not in REGIONS:
                 return self._json({"ok": False, "error": "Pick a region"}, 400)
-            if len(pw) < 8 and (pw or not installed):
-                return self._json({"ok": False, "error": "Use 8 or more characters"}, 400)
+            if (pw or not installed) and (problem := problem_of(pw)):
+                return self._json({"ok": False, "error": problem}, 400)
             job = (deploy, pw, region)
         if not job:
             return self._json({"ok": False, "error": "Wait a moment"}, 409)

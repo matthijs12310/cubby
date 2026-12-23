@@ -457,6 +457,7 @@
                 `form:${s.workspace}`,
                 `<div class="account"><i class="dot on"></i><span class="grow">${esc(s.workspace)}</span><button type="button" class="btn txt" data-do="login">Change</button></div>
         <form id="go"><div class="column"><div class="passphrase"><input class="field" type="password" name="pw" placeholder="${s.installed ? "Same passphrase" : "Choose a passphrase"}" aria-label="Passphrase" autocomplete="new-password" ${s.installed ? "" : "required"}><button type="button" data-do="eye" aria-label="Show">${EYE}</button></div>
+        ${s.installed ? "" : '<button type="button" class="btn txt make" data-do="make">Make a strong one</button>'}
         ${known ? "" : `<label class="region">Runs in<select name="region">${REGIONS.map(([id, name]) => `<option value="${id}"${id === region ? " selected" : ""}>${name}</option>`).join("")}</select></label>`}
         ${s.version && !s.is_newest ? `<p class="dim small">You have ${esc(s.version)}, the newest is ${esc(s.newest)}</p>` : ""}
         <button class="btn primary">${s.installed ? "Update" : "Deploy"}</button><p class="err" role="alert"></p></div></form>`,
@@ -554,6 +555,24 @@
           if (err) err.textContent = j.ok ? "" : j.error || "No connection";
           poll();
         }
+        /** Four random words. There are 7776 (the list of the EFF), so nobody can guess them. */
+        async function makePassphrase() {
+          const answer = await fetch("/static/words.txt").catch(() => null);
+          const field = $("#go input");
+          if (!answer?.ok || !field) return;
+          const words = (await answer.text()).trim().split("\n");
+          const most = 2 ** 32 - (2 ** 32 % words.length); // so every word has the same chance
+          const pick = () => {
+            for (;;) {
+              const [number] = crypto.getRandomValues(new Uint32Array(1));
+              if (number < most) return words[number % words.length];
+            }
+          };
+          field.type = "text";
+          field.value = [pick(), pick(), pick(), pick()].join(" ");
+          $("#go .make").textContent = "Another one";
+          $("#go .err").textContent = "";
+        }
         document.addEventListener("click", (e) => {
           if (machine && e.target.closest("#cubby")) return stopMachine(); // done
           const b = e.target.closest("[data-do],[data-theme-pick]");
@@ -564,6 +583,7 @@
             i.type = i.type === "password" ? "text" : "password";
             return;
           }
+          if (b.dataset.do === "make") return makePassphrase();
           if (b.dataset.do === "start") return startMachine();
           if (b.dataset.do === "copy" || b.dataset.do === "open") return copyCode();
           if (b.dataset.do === "paste") {

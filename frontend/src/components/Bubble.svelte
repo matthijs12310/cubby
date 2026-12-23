@@ -10,10 +10,14 @@
 
   $effect(() => {
     if (!now || !box) return;
-    place = placeAt(now.at, box);
+    const { at } = now;
+    const follow = new ResizeObserver(() => (place = placeAt(at, box))); // what is in it can grow
+    follow.observe(box);
+    place = placeAt(at, box);
     const first = box.querySelector("input") ?? box.querySelector("button, a");
     first?.focus({ preventScroll: true });
     if (first?.matches("input")) first.select();
+    return () => follow.disconnect();
   });
 
   /** Above the button, or under it when there is no room. */

@@ -4,6 +4,7 @@
   import Icon from "../components/Icon.svelte";
   import MessageLine from "../components/MessageLine.svelte";
   import Notice from "../components/Notice.svelte";
+  import SecurityButton from "../components/SecurityButton.svelte";
   import ThemeButton from "../components/ThemeButton.svelte";
   import VersionButton from "../components/VersionButton.svelte";
   import { data } from "../lib/data.svelte.js";
@@ -15,7 +16,6 @@
   import { refresh } from "../lib/refresh.js";
   import { screen } from "../lib/screen.svelte.js";
   import { isRunning } from "../lib/servers.svelte.js";
-  import { logOut } from "../lib/service-worker.js";
   import { serverMessage } from "../lib/settings.svelte.js";
   import { priceText } from "../lib/text.js";
   import HomeUpdate from "./HomeUpdate.svelte";
@@ -77,8 +77,8 @@
   <ThemeButton class="btn square only-phone" title="Theme" aria-label="Theme"
     ><Icon name="paint" /></ThemeButton
   >
-  <button type="button" class="btn square only-phone" title="Log out" aria-label="Log out" onclick={logOut}
-    ><Icon name="out" /></button
+  <SecurityButton class="btn square only-phone" title="Security" aria-label="Security"
+    ><Icon name="shield" /></SecurityButton
   >
 </header>
 <MessageLine message={serverMessage.current} />

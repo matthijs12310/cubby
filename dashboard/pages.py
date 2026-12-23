@@ -14,6 +14,7 @@ from servers.desktops import Saved
 from .cubby import Cubby
 from .errors import ApiError
 from .login import Login
+from .passkeys import Passkeys
 from .routes.body import read_json
 from .routes.friends_link import find_by_code
 from .themes import THEMES
@@ -66,7 +67,7 @@ class Theme:
         self._read_at = time.monotonic()
 
 
-def make_router(cubby: Cubby, login: Login, version: str, web_folder: Path, novnc_folder: Path) -> APIRouter:
+def make_router(cubby: Cubby, login: Login, passkeys: Passkeys, version: str, web_folder: Path, novnc_folder: Path) -> APIRouter:
     router = APIRouter()
     theme = Theme(cubby)
     novnc_folder = novnc_folder.resolve()
@@ -94,19 +95,22 @@ def make_router(cubby: Cubby, login: Login, version: str, web_folder: Path, novn
     @router.get("/modal")
     @router.get("/modal/")
     async def dashboard(request: Request):
-        if not login.is_logged_in(request):
+        if not await login.is_logged_in(request):
             return RedirectResponse("/login", status_code=302)
         return HTMLResponse(await page("index.html"))
 
     @router.get("/login")
     async def login_page(request: Request):
-        if login.is_logged_in(request):
+        if await login.is_logged_in(request):
             return RedirectResponse("/", status_code=302)
-        return HTMLResponse(await page("login.html"))
+        html = await page("login.html")
+        if await passkeys.exist(request.headers["host"]):
+            html = html.replace(' id="passkey" hidden', ' id="passkey"', 1)
+        return HTMLResponse(html)
 
     @router.get("/desktops/{desktop_id}/view")
     async def desktop_screen(desktop_id: str, request: Request):
-        if not login.is_logged_in(request):
+        if not await login.is_logged_in(request):
             return RedirectResponse("/login", status_code=302)
         if (await cubby.desktops.one(desktop_id))["system"] == "devbox":
             return await devbox_page(desktop_id, "terminal")
@@ -114,7 +118,7 @@ def make_router(cubby: Cubby, login: Login, version: str, web_folder: Path, novn
 
     @router.get("/desktops/{desktop_id}/code")
     async def devbox_code(desktop_id: str, request: Request):
-        if not login.is_logged_in(request):
+        if not await login.is_logged_in(request):
             return RedirectResponse("/login", status_code=302)
         return await devbox_page(desktop_id, "code")
 

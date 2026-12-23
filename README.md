@@ -136,7 +136,11 @@ Sidebar → **Files**: everything on your Volume. Open folders, download, upload
 
 ## Security
 
-`scrypt` passphrase, signed `HttpOnly` cookie, a login rate limit per IP, and a fresh token for every server start. Your Modal token is not stored in the cloud.
+`scrypt` passphrase, signed `HttpOnly` cookie, a limit on wrong tries (also for all strangers together), and a fresh token for every server start. Your Modal token is not stored in the cloud.
+
+**Passkeys** are optional: **Security** in the menu → **Add a passkey**. Then you can log in with your face, finger or PIN. The passphrase always works too. A passkey belongs to one address, so make a new one after a move. **Log out everywhere else** is there too.
+
+The setup can make a passphrase of four random words, from the [list of the EFF](https://www.eff.org/dice) (CC BY 3.0).
 
 Plugins and mods are programs from strangers. Each server runs as its own user, so they can only open the files of that server, and no keys.
 
