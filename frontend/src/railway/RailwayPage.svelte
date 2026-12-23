@@ -21,7 +21,7 @@
 
   const LIMIT = {
     title: "Why is there a limit?",
-    text: "Every address is a small program that runs on Railway. Their Free plan runs 3 of them, and a paid plan more. Cubby can't change that.",
+    text: "Every address is a small program that runs on Railway. Their trial runs 5 of them, the Free plan 3, and a paid plan more. Cubby can't change that.",
     link: "https://railway.com/pricing",
     name: "Plans of Railway",
   };

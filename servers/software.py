@@ -41,6 +41,9 @@ MINEKUBE_PLUGIN = ("paper", "purpur")  # what the Minekube plugin works on, from
 MINEKUBE_FROM = {"paper": (1, 17), "purpur": (1, 17), "folia": (1, 19, 4), "fabric": (1, 19, 4), "pumpkin": (26, 4)}
 # Geyser lets Bedrock players in on these, from this version on.
 GEYSER_FROM = {"paper": (1, 20, 5), "purpur": (1, 20, 5), "folia": (1, 20, 5)}
+# ViaVersion lets other versions of Minecraft in (via.py). It needs Java 17. ViaFabric is made for these and all of 26.
+VIA_FROM = {"paper": (1, 17), "purpur": (1, 17), "folia": (1, 19, 4), "fabric": (26,)}
+VIA_FABRIC_TOO = {"1.17.1", "1.18.2", "1.19.4", "1.20.6", "1.21.11"}
 OLDEST = (1, 17)  # older Vanilla and Fabric have the "Log4Shell" hole, and no simple way to close it
 NO_LOOKUPS = ["-Dlog4j2.formatMsgNoLookups=true"]  # closes it for 1.17 to 1.18
 RELEASE = re.compile(r"[0-9]+(\.[0-9]+)+")
@@ -66,6 +69,12 @@ def can_use_minekube(kind: str, version: str) -> bool:
 
 def can_use_geyser(kind: str, version: str) -> bool:
     return kind in GEYSER_FROM and (version == "latest" or vtuple(version) >= GEYSER_FROM[kind])
+
+
+def can_use_via(kind: str, version: str) -> bool:
+    if kind == "fabric" and version in VIA_FABRIC_TOO:
+        return True
+    return kind in VIA_FROM and (version == "latest" or vtuple(version) >= VIA_FROM[kind])
 
 
 def neoforge_mc(build: str) -> str:

@@ -217,6 +217,7 @@ class Wizard {
     if (choice === "world") form.worldFile = null;
     form.save();
     clearTimeout(this.#nextStepTimer);
+    if (choice === "joins" && form.riskyVersions) return; // first there is a warning to read
     this.#nextStepTimer = setTimeout(
       () => this.isShowing(form) && this.next(),
       lessMotion.matches ? 0 : SHOW_CHOICE_MS,

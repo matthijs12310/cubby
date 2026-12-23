@@ -3,7 +3,7 @@
 ## New server
 <!-- home cube -->
 1. Press **New**, then **Minecraft**.
-2. Pick the kind and how many players.
+2. Pick the kind, the version, who can join and how many players.
 3. Pick a new world, or import one as a `.zip`.
 4. Pick how friends join and if they can start the server.
 5. Give it a name. The first start takes about a minute.
@@ -52,6 +52,19 @@
 1. Open the server, then **Settings**, then **Join address**.
 2. Pick another one.
 3. Restart the server.
+
+## Another version of Minecraft
+<!-- settings tag -->
+Normally friends need the same version as your server. In **Settings** → **General** you can let others in:
+
+- **Newer Minecraft can join**: for friends who update first.
+- **Older Minecraft can join**: pick how far back.
+
+Then restart the server. Cubby adds ViaVersion and its helpers by itself, and keeps them up to date.
+
+- Old games don't see new blocks and items the right way.
+- 1.20.5 to 1.21.4 are easy to abuse, so they are blocked until you allow them.
+- It works on Paper, Purpur, Folia and Fabric. On Fabric only from 26.1, and on 1.21.11, 1.20.6, 1.19.4, 1.18.2 and 1.17.1.
 
 ## Java and Bedrock together
 <!-- settings phone -->
@@ -110,7 +123,7 @@ A friend joins the address, and the server starts. The first friend waits about 
 - Pick another server at an address, and it starts that one from now on. If that server has an address too, they swap.
 - **Asleep** is normal: the listener costs nothing then, and wakes up when someone joins.
 - **Repair** shows when it does not run on Railway. After the trial of 30 days, first pick the Free plan there.
-- The Free plan has room for 3 addresses.
+- The trial has room for 5 addresses, and the Free plan for 3.
 
 > Who can start a server is in its **Settings**, under **Friends can start it**.
 
@@ -141,7 +154,7 @@ The server starts when a friend joins it in Minecraft.
 2. Press **Connect Railway**. Log in or make a free account, and press the button to approve it.
 3. Go back to Cubby. It makes the address, and players join that.
 
-- Every server has its own address. You see them all under **Connections**, **Railway**. The Free plan has room for 3.
+- Every server has its own address. You see them all under **Connections**, **Railway**. The trial has room for 5, and the Free plan for 3.
 - Railway begins with a trial of 30 days. After that, pick the Free plan there and press **Repair** in Cubby.
 
 > Friends join that address from now on. The first friend waits about a minute.
@@ -211,7 +224,8 @@ The **Files** tab of a server shows only the files of that server.
 When there is a newer Cubby, you see **Update** in the menu.
 
 1. Press it. The setup page opens.
-2. Log in with the same Modal account and press **Update**. Your passphrase, servers and worlds stay. Have you the newest one already? Then the page opens your Cubby.
+2. Log in with the same Modal account. The update starts by itself, and your passphrase, servers and worlds stay.
+3. The setup page closes, and your Cubby opens again as the new version.
 
 ## Move to another account
 <!-- move move -->

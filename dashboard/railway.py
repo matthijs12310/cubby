@@ -33,7 +33,7 @@ MINECRAFT_PORT = 25565
 WAIT_SECONDS = 75
 LOOK_SECONDS = 120  # Railway answers only 100 questions per hour on the Free plan
 PLAN_SECONDS = 30 * 60
-PLACES = {"FREE": 3, "HOBBY": 50, "PRO": 100}  # services in a project: https://docs.railway.com/pricing/plans
+PLACES = {"FREE": 3, "TRIAL": 5, "HOBBY": 50, "PRO": 100}  # services in a project: https://docs.railway.com/pricing/plans
 SHOWN_AS = {"SUCCESS": "awake", "SLEEPING": "asleep", "BUILDING": "starting", "DEPLOYING": "starting", "INITIALIZING": "starting",
             "QUEUED": "starting", "WAITING": "starting"}  # all others: "stopped"
 
@@ -54,6 +54,7 @@ START_SERVICE = """mutation ($service: String!, $environment: String!) {
 FIND_START = "query ($id: String!) { deployment(id: $id) { status } }"
 FIND_ALL = """query ($id: String!) { environment(id: $id) {
   serviceInstances { edges { node { serviceId deletedAt latestDeployment { status } } } } } }"""
+FIND_TRIAL = "query ($id: String!) { project(id: $id) { workspace { customer { isTrialing } } } }"
 FIND_PLAN = "query ($id: String!) { project(id: $id) { workspace { plan } } }"
 DELETE_SERVICE = "mutation ($id: String!) { serviceDelete(id: $id) }"
 
@@ -236,14 +237,25 @@ class Railway:
                        for service in services}}
 
     async def _find_plan(self, key: str, project: str) -> str:
-        """FREE, HOBBY or PRO. "" when Railway does not tell it."""
+        """FREE, TRIAL, HOBBY or PRO. "" when Railway does not tell it."""
         if time.time() > self._plan_until:
             self._plan_until = time.time() + PLAN_SECONDS
             try:
-                self._plan = (await _ask(key, FIND_PLAN, id=project))["project"]["workspace"]["plan"]
+                plan = (await _ask(key, FIND_PLAN, id=project))["project"]["workspace"]["plan"]
+                if plan == "HOBBY" and await self._is_trial(key, project):
+                    plan = "TRIAL"
+                self._plan = plan
             except (BadKey, ApiError, httpx.HTTPError, KeyError, TypeError) as error:
                 print(f"[mc] Railway did not tell the plan: {error!r}", flush=True)
         return self._plan
+
+    async def _is_trial(self, key: str, project: str) -> bool:
+        """Railway calls the first 30 days HOBBY too, but with less room."""
+        try:
+            return bool((await _ask(key, FIND_TRIAL, id=project))["project"]["workspace"]["customer"]["isTrialing"])
+        except (BadKey, ApiError, httpx.HTTPError, KeyError, TypeError) as error:
+            print(f"[mc] Railway did not tell if this is a trial: {error!r}", flush=True)
+            return False
 
     async def _save(self, **changes) -> dict:
         account = {**await self.cubby.state.get("railway", {}), **changes}

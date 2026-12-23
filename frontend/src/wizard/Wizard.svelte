@@ -14,6 +14,7 @@
   import Distro from "./steps/Distro.svelte";
   import Look from "./steps/Look.svelte";
   import CustomSize from "./steps/CustomSize.svelte";
+  import Joins from "./steps/Joins.svelte";
   import Kind from "./steps/Kind.svelte";
   import Minekube from "./steps/Minekube.svelte";
   import Playit from "./steps/Playit.svelte";
@@ -32,6 +33,7 @@
     service: Service,
     kind: Kind,
     version: Version,
+    joins: Joins,
     size: Size,
     customSize: CustomSize,
     world: World,
@@ -69,6 +71,7 @@
     form.draft,
     form.worldFile,
     form.bedrock,
+    form.riskyVersions,
   ]);
 
   const isWaitingForPlayit = $derived(

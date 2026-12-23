@@ -29,6 +29,7 @@
     step === "minekube" ||
       step === "extras" ||
       step === "customSize" ||
+      (step === "joins" && !!form.riskyVersions) ||
       (step === "playit" && form.isPlayitConnected) ||
       step === "railway" ||
       (step === "world" && form.world === "import" && !!form.worldFile),

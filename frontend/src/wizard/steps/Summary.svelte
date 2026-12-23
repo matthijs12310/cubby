@@ -3,8 +3,10 @@
   import IconButton from "../../components/IconButton.svelte";
   import MessageLine from "../../components/MessageLine.svelte";
   import { ADDRESSES, kindOf, sizesOf, WORLD_MODES, WORLD_SIZES } from "../../lib/minecraft.js";
+  import { canLetOthersIn } from "../../lib/other-versions.js";
   import { isExperimental, versionsOf } from "../../lib/versions.svelte.js";
   import { chooseIcon } from "../../server/icon.js";
+  import { JOINS } from "../joins.js";
   import { STARTERS } from "../starters.js";
   import Choices from "./Choices.svelte";
   import Title from "./Title.svelte";
@@ -64,6 +66,12 @@
           note: isLatest ? versionsOf(form.kind)?.latest : "",
           experimental: isExperimental(form.kind, form.version),
         },
+      canLetOthersIn(form) && {
+        step: "joins",
+        icon: "users",
+        label: "Can join",
+        value: JOINS.find(({ id }) => id === form.joins).name,
+      },
       {
         step: "size",
         icon: "users",

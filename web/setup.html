@@ -275,6 +275,42 @@
           fetch(`/api/machine?id=${id}`, { method: "DELETE", headers: { "X-Cubby": "1" }, keepalive: true });
         }
 
+        // ---- the Cubby that opened this page with its Update button, see frontend/src/lib/update.svelte.js
+        const cubbyTab = location.hash === "#update" ? window.opener : null;
+        /** Asks the tab, and only when it shows the Cubby at `url`. Another website never gets the message. */
+        function tellCubby(url, cubby) {
+          if (!cubbyTab || cubbyTab.closed) return Promise.resolve(false);
+          return new Promise((done) => {
+            const { origin } = new URL(url);
+            const heard = (e) =>
+              e.source === cubbyTab && e.origin === origin && e.data?.cubby === "yes" && end(true);
+            const end = (answer) => {
+              removeEventListener("message", heard);
+              done(answer);
+            };
+            addEventListener("message", heard);
+            setTimeout(end, 1500, false);
+            cubbyTab.postMessage({ cubby }, origin);
+          });
+        }
+        /** Back to the tab you came from. It opens the new version by itself. */
+        let isGoingBack = false;
+        async function goBack(url) {
+          if (isGoingBack) return;
+          isGoingBack = true;
+          if (!(await tellCubby(url, "updated"))) return;
+          if (machine) stopMachine();
+          window.close();
+        }
+        /** You pressed Update there, so for the same Cubby there is nothing more to ask. */
+        let isAsked = false;
+        async function updateAtOnce(s) {
+          if (isAsked) return;
+          isAsked = true;
+          if ((await tellCubby(s.url, "is-this-you")) && $("#go") && !$("#go input").value)
+            send("deploy", { passphrase: "", region });
+        }
+
         let key = "",
           offset = 0,
           started = 0,
@@ -307,7 +343,9 @@
         // While it deploys you can pick a theme. The tiles stay when it is done, only the top changes.
         let theme = "";
         const tiles = () =>
-          `<p class="dim small themed">Pick a theme</p><div class="themes" role="group" aria-label="Theme">${THEMES.map(([id, name]) => `<button type="button" data-theme-pick="${id}" aria-pressed="${id === theme}"><span class="theme-color" data-theme="${id || "cubby"}"></span>${name}</button>`).join("")}</div><p class="err" id="themeErr" role="alert"></p>`;
+          cubbyTab
+            ? ""
+            : `<p class="dim small themed">Pick a theme</p><div class="themes" role="group" aria-label="Theme">${THEMES.map(([id, name]) => `<button type="button" data-theme-pick="${id}" aria-pressed="${id === theme}"><span class="theme-color" data-theme="${id || "cubby"}"></span>${name}</button>`).join("")}</div><p class="err" id="themeErr" role="alert"></p>`;
         function top(name, html) {
           if (key === name) return;
           const old = $("#top");
@@ -402,6 +440,7 @@
               )
             )
               opening = setTimeout(() => $("#cubby")?.click(), 3000);
+            if (cubbyTab) goBack(s.url);
           } else if (s.step === "form") {
             if (s.region && REGIONS.some(([id]) => id === s.region))
               region = key.startsWith("form") ? region : s.region;
@@ -418,6 +457,7 @@
               )
             )
               $("#go input").focus();
+            if (cubbyTab && s.installed && s.url) updateAtOnce(s);
           } else if (s.step === "busy") {
             started = s.started;
             top(
@@ -436,6 +476,7 @@
               "done",
               `<a class="btn primary" id="cubby" href="${esc(s.url)}">Open Cubby</a>${shown(s.url)}`,
             );
+            if (cubbyTab) goBack(s.url);
           } else if (s.step === "error") {
             part(
               `error:${s.text}`,

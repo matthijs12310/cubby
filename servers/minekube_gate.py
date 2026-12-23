@@ -5,6 +5,7 @@ can't do. The supervisor uses it (mc_host.supervisor_code() sends this file alon
 
 import base64
 import json
+import os
 import re
 import secrets
 import socket
@@ -19,6 +20,7 @@ import pumpkin
 RELEASES = "https://github.com/minekube/gate/releases"
 MODRINTH = "https://api.modrinth.com/v2/project"
 FABRIC_MODS = {"fabricproxy-lite": "fabricproxy-lite", "fabric-api": "fabric-api"}  # mod id -> project on Modrinth
+ADD_MODS = "-Dfabric.addMods="
 PORT = 25565
 SERVER_PORT = 25566
 # In its log. The name comes from the account, so a player can't write this line.
@@ -66,6 +68,16 @@ def undo(server: Path) -> None:
     mark.unlink()
 
 
+def with_mods(command: list[str], jars: list[Path]) -> list[str]:
+    """Fabric loads these too, from outside the mods folder. It takes one list, and not the same mod twice."""
+    old = next((option for option in command if option.startswith(ADD_MODS)), "")
+    mods = old.removeprefix(ADD_MODS).split(os.pathsep) if old else []
+    if any(Path(mod).name == "fabric-api.jar" for mod in mods):
+        jars = [jar for jar in jars if "-fabric-api-" not in jar.name]
+    option = ADD_MODS + os.pathsep.join([*mods, *map(str, jars)])
+    return [command[0], option, *(one for one in command[1:] if one != old)]
+
+
 class Gate:
     """One running Gate. `log`, `download` and `get_json` are those of the supervisor."""
 
@@ -96,7 +108,7 @@ class Gate:
             newest = self._newest_minecraft()
             if _numbers(version) > _numbers(newest):
                 raise NotPossible(f"Minekube works up to Minecraft {newest} now.")
-            options = [f"-Dfabric.addMods={self._mods(server, version)}"] if kind == "fabric" else []
+            options = [ADD_MODS + self._mods(server, version)] if kind == "fabric" else []
         except BaseException:
             self.stop()
             raise

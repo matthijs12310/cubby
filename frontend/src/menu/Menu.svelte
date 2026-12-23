@@ -10,7 +10,7 @@
   import { isAtConnections, linkTo, open, page } from "../lib/page.svelte.js";
   import { logOut } from "../lib/service-worker.js";
   import { statusColor } from "../lib/text.js";
-  import { UPDATE_PAGE, update } from "../lib/update.svelte.js";
+  import { openUpdate, update } from "../lib/update.svelte.js";
   import { search } from "../search/search.svelte.js";
   import { wizard } from "../wizard/wizard.svelte.js";
 
@@ -120,9 +120,9 @@
   </div>
   <span class="grow"></span>
   {#if update.newest}
-    <a class="it update" href={UPDATE_PAGE} target="_blank" rel="noopener" transition:openDown>
+    <button type="button" class="it update" onclick={openUpdate} transition:openDown>
       <Icon name="save" /><span>Update to {update.newest}</span>
-    </a>
+    </button>
   {/if}
   {@render pageButton("connections", "link", "Connections", isAtConnections())}
   {@render pageButton("files", "folder", "Files")}

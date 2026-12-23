@@ -4,7 +4,7 @@ export const SETTINGS_PARTS = [
     id: "general",
     name: "General",
     icon: "cube",
-    words: "name icon kind version idle stop when empty longest run",
+    words: "name icon kind version newer older viaversion viabackwards idle stop when empty longest run",
   },
   { id: "size", name: "Size", icon: "size", words: "memory cpu ram interrupted cost" },
   {

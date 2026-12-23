@@ -7,6 +7,7 @@
 - SIGUSR1 = Modal interrupts this machine: warns players, saves and stops within ~20 s.
 - Optional playit.gg agent (PLAYIT_SECRET) for a fixed join address.
 - MC_BEDROCK: the playit.gg address for Bedrock players (bedrock.py).
+- MC_JOINS: which other versions of Minecraft can join (via.py).
 - MC_ADDRESS=minekube: a fixed address without an account, with the Minekube Connect plugin or its proxy (minekube_gate.py).
 
 - Started with MC_MAKE=1 it runs no server, but makes the "fast start" files of one version (see fast_command).
@@ -42,6 +43,7 @@ import own_user
 import run_log
 import terraria
 import tmodloader
+import via
 
 DATA = Path(os.environ.get("MC_DATA", "/data"))
 SID = os.environ["MC_ID"]
@@ -68,6 +70,7 @@ PLAYIT_SECRET = os.environ.get("PLAYIT_SECRET", "").strip()
 DEADLINE = float(os.environ.get("MC_DEADLINE", "0") or 0)  # end of "max run time" (epoch), 0 = none
 ADDRESS = os.environ.get("MC_ADDRESS", "modal")
 BEDROCK = os.environ.get("MC_BEDROCK", "")  # where Bedrock players join
+JOINS = json.loads(os.environ.get("MC_JOINS", "") or "{}")  # which other versions of Minecraft can join
 MODS = [mod for mod in os.environ.get("MC_MODS", "").split(",") if mod]  # only for tModLoader
 WAS = os.environ.get("MC_WAS", "")  # the kind it was, when it was changed in the settings
 RESUMED = os.environ.get("MC_RESUMED", "")  # "saved"/"unsaved" when Modal started this server again
@@ -348,13 +351,14 @@ def full_command(base: list[str], again: bool = False) -> tuple[list[str], dict]
         log(f"[manager] {e}")
         command, more = base, {}
         set_state(address_problem="Minekube could not be loaded. Until then, use the address shown here.", minekube="")
+    command = other_versions(command)
     set_state(bedrock="")
     if not BEDROCK:
         return command, more
     if not IS_BEDROCK:
         try:
             set_state(step="Loading Bedrock support")
-            for jar in bedrock.plugins(str(state["version"]), SRV / "plugins", JARS, download, http_json):
+            for jar in bedrock.plugins(SRV / "plugins", JARS, download, http_json):
                 command = command + add_plugin(jar)
             more = {**more, **bedrock.geyser_settings(BEDROCK)}
         except Exception as e:  # Java players can still join
@@ -364,6 +368,25 @@ def full_command(base: list[str], again: bool = False) -> tuple[list[str], dict]
     bedrock.wait_for_port(stop_requested.is_set, log)
     set_state(bedrock=BEDROCK)
     return command, more
+
+
+def other_versions(command: list[str]) -> list[str]:
+    """Lets players with another version of Minecraft in."""
+    version = str(state["version"])
+    if not software.can_use_via(KIND, version):
+        return command
+    try:
+        geyser = bedrock.needs_via(version, http_json) if BEDROCK else []
+        if via.needed(KIND, version, JOINS, geyser):
+            set_state(step="Loading other versions")
+        jars = via.jars(KIND, version, JOINS, geyser, SRV, JARS, download, http_json)
+    except Exception as e:  # players with the same version can still join
+        log(f"[manager] The server starts without other versions of Minecraft: {e}")
+        set_state(address_problem=f"Only Minecraft {version} can join now. Restart the server to try again.")
+        return command
+    if KIND != "fabric":
+        return [*command, *(option for jar in jars for option in add_plugin(jar))]
+    return minekube_gate.with_mods(command, jars) if jars else command
 
 
 def commit_volume() -> None:
@@ -813,7 +836,7 @@ def request_stop() -> None:
 
 def restart(body: dict) -> bool:
     """Only Minecraft starts again, in the same container: much faster than stop and start. main() starts it."""
-    global BEDROCK, PROPS, ADDRESS, VERSION, MODS, IDLE_MIN, ICON, ICON_IS_OWN, whitelist_is_on
+    global BEDROCK, JOINS, PROPS, ADDRESS, VERSION, MODS, IDLE_MIN, ICON, ICON_IS_OWN, whitelist_is_on
     with lock:
         if stop_requested.is_set() or restarting.is_set() or not ready.is_set() or state["backup"]:
             return False
@@ -832,6 +855,7 @@ def restart(body: dict) -> bool:
     start_playit(str(body.get("secret") or ""))
     ADDRESS = str(body.get("address") or "modal")
     BEDROCK = str(body.get("bedrock") or "")
+    JOINS = body.get("joins") or {}
     os.environ["CONNECT_ENDPOINT"] = str(body.get("name") or "")  # read by the Minekube plugin
     log(f"[manager] Restarting {GAME} with the new settings.")
 

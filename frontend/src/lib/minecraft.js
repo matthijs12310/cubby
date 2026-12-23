@@ -221,10 +221,11 @@ export function minekubeProblem(kind, version = "latest") {
   return "";
 }
 
-function isOlder(version, than) {
+/** `than` is a list of numbers, like [1, 20, 5]. */
+export function isOlder(version, than) {
   const numbers = version.split(".").map(Number);
-  for (let i = 0; i < numbers.length; i++) {
-    const difference = numbers[i] - (than[i] || 0);
+  for (let i = 0; i < Math.max(numbers.length, than.length); i++) {
+    const difference = (numbers[i] || 0) - (than[i] || 0);
     if (difference) return difference < 0;
   }
   return false;

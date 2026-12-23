@@ -15,7 +15,9 @@ import {
   sizesOf,
 } from "../lib/minecraft.js";
 import { Message } from "../lib/message.svelte.js";
+import { canLetOthersIn, riskyVersions } from "../lib/other-versions.js";
 import { loadServers } from "../lib/servers.svelte.js";
+import { fromJoins, toJoins } from "./joins.js";
 
 const BIGGEST_FIXED_SIZE_MB = 6144;
 
@@ -23,6 +25,8 @@ const BIGGEST_FIXED_SIZE_MB = 6144;
 const EDITABLE = [
   "kind",
   "version",
+  "joins",
+  "risky",
   "size",
   "memoryGB",
   "cpu",
@@ -53,6 +57,10 @@ export class NewServer {
   picture = $state.raw(null);
   kind = $state("paper");
   version = $state("latest");
+  /** Who can join, see joins.js. */
+  joins = $state("own");
+  /** Also the versions that are easy to abuse. */
+  risky = $state(false);
   size = $state("small");
   /** Only for the size "huge". */
   memoryGB = $state(12);
@@ -100,6 +108,8 @@ export class NewServer {
   );
   cost = $derived(costPerHour(this.machine, this.mode, data.pricing));
   players = $derived(sizesOf(this).find((size) => size.id === this.size)?.players);
+  /** The versions that are easy to abuse, if these choices let them in. */
+  riskyVersions = $derived(riskyVersions(this, toJoins(this.joins)));
   minekubeProblem = $derived(minekubeProblem(this.kind, this.version));
   isPlayitConnected = $derived(!!this.draft?.playit_address);
   isRailwayConnected = $derived(!!this.draft?.gate_address);
@@ -116,6 +126,7 @@ export class NewServer {
     "service",
     "kind",
     ...(this.isTerraria || this.isBedrock ? [] : ["version"]),
+    ...(canLetOthersIn(this) ? ["joins"] : []),
     "size",
     ...(this.size === "huge" ? ["customSize"] : []),
     ...(this.isTerraria ? ["worldSize", "worldMode"] : this.isBedrock ? [] : ["world"]),
@@ -162,6 +173,8 @@ export class NewServer {
     this.icon = draft.icon || "";
     this.kind = kindOf(draft).id;
     this.version = draft.version || "latest";
+    this.joins = fromJoins(draft.joins);
+    this.risky = !!draft.joins?.risky;
     this.mode = draft.mode;
     this.size = isCustom
       ? "huge"
@@ -246,6 +259,7 @@ export class NewServer {
       icon: this.icon,
       kind: this.kind,
       version: this.version,
+      joins: toJoins(this.joins, this.risky),
       ram_mb,
       cpu,
       cpu_min,

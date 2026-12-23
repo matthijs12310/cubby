@@ -18,6 +18,9 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import software
+import via
+
 PORT = 19132  # players see this one too: it is what the game fills in by itself
 GEYSER = "https://download.geysermc.org/v2/projects/{}/versions/latest/builds/latest"
 MODRINTH = "https://api.modrinth.com/v2/project/{}/version?loaders=%5B%22{}%22%5D"
@@ -72,18 +75,15 @@ def geyser_settings(address: str) -> dict:
     }
 
 
-def plugins(version: str, folder: Path, saved: Path, download, http_json) -> list[Path]:
-    """The plugins this server needs, without those you have in `folder` yourself. `saved` is on the Volume."""
-    yours = {name for jar in folder.glob("*.jar") if (name := _plugin_name(jar))}
-    needed = ["geyser", "floodgate"]
-    if not _is_geyser_for(version, http_json):  # ViaVersion translates between versions of Java
-        needed += ["viaversion", "viabackwards"]
+def plugins(folder: Path, saved: Path, download, http_json) -> list[Path]:
+    """Geyser and Floodgate, without those you have in `folder` yourself. `saved` is on the Volume."""
+    yours = {name for jar in folder.glob("*.jar") if (name := via.own_name(jar))}
     jars = []
-    for name in needed:
+    for name in ("geyser", "floodgate"):
         if name in yours or f"{name}-spigot" in yours:
             continue
         try:
-            jar, url = (_newest_geyser if name in ("geyser", "floodgate") else _newest_via)(name, version, http_json)
+            jar, url = _newest_geyser(name, http_json)
             jar = saved / f"bedrock-{jar}"
             if not jar.exists():
                 download(url, jar)
@@ -96,36 +96,20 @@ def plugins(version: str, folder: Path, saved: Path, download, http_json) -> lis
     return jars
 
 
-def _plugin_name(jar: Path) -> str:
+def needs_via(version: str, http_json) -> list[str]:
+    """Geyser speaks one version of Java, and its Fabric download says which. If that is not `version`, ViaVersion must
+    translate (via.py), and this gives the versions that Geyser speaks."""
     try:
-        with zipfile.ZipFile(jar) as z:
-            return re.search(r"(?m)^name:\s*[\"']?([\w-]+)", z.read("plugin.yml").decode())[1].lower()
+        speaks = [one for one in http_json(MODRINTH.format("geyser", "fabric"))[0]["game_versions"] if software.RELEASE.fullmatch(one)]
     except Exception:
-        return ""
+        return [version]  # with ViaVersion it works anyway
+    return [] if version in speaks else speaks
 
 
-def _is_geyser_for(version: str, http_json) -> bool:
-    """Geyser speaks one version of Java. Its Fabric download says which."""
-    try:
-        return version in http_json(MODRINTH.format("geyser", "fabric"))[0]["game_versions"]
-    except Exception:
-        return False  # with ViaVersion it works anyway
-
-
-def _newest_geyser(name: str, version: str, http_json) -> tuple[str, str]:
+def _newest_geyser(name: str, http_json) -> tuple[str, str]:
     url = GEYSER.format(name)
     build = http_json(url)
     return f"{name}-{build['version']}-{build['build']}.jar", f"{url}/downloads/spigot"
-
-
-def _newest_via(name: str, version: str, http_json) -> tuple[str, str]:
-    """The newest release that knows this version. Else a test build, and else the newest release."""
-    found = http_json(MODRINTH.format(name, "paper"))
-    releases = [one for one in found if one["version_type"] == "release"]
-    known = [one for one in [*releases, *found] if version in one["game_versions"]]
-    best = (known or releases or found)[0]
-    number = re.sub(r"[^\w.-]", "_", best["version_number"])
-    return f"{name}-{number}.jar", best["files"][0]["url"]
 
 
 # ---- Microsoft's own server

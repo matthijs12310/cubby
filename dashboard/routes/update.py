@@ -39,7 +39,7 @@ def make_router(cubby: Cubby, version: str) -> APIRouter:
 
     @router.get("/api/update")
     async def newest():
-        """The page knows its own version. "" when GitHub does not answer."""
+        """`newest` is "" when GitHub does not answer. A page that is open since before the update sees it in `version`."""
         if not is_saved:
             await save_own()
         if time.monotonic() - last["at"] > LOOK_AGAIN_SECONDS:
@@ -48,6 +48,6 @@ def make_router(cubby: Cubby, version: str) -> APIRouter:
                 last["newest"] = await asyncio.to_thread(read_newest)
             except Exception as error:
                 print(f"[update] {error!r}", flush=True)
-        return {"ok": True, "newest": last["newest"]}
+        return {"ok": True, "newest": last["newest"], "version": version}
 
     return router

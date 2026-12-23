@@ -21,7 +21,7 @@ from pathlib import Path
 from . import software
 
 SUPERVISOR = Path(__file__).parent / "mc_supervisor.py"
-HELPERS = ("software", "own_user", "pumpkin", "terraria", "tmodloader", "minekube_gate", "bedrock", "run_log")
+HELPERS = ("software", "own_user", "pumpkin", "terraria", "tmodloader", "minekube_gate", "via", "bedrock", "run_log")
 HANDOVER_WAIT_S = 45  # the interrupted copy must be done with the world before a new one opens it
 
 
@@ -51,6 +51,11 @@ def bedrock_address(cfg: dict) -> str:
     return (cfg.get("playit_bedrock_address") or "") if cfg.get("address") == "playit" and uses_bedrock(cfg) else ""
 
 
+def joins(cfg: dict) -> dict:
+    """Which other versions of Minecraft can join, see via.py. {}: never chosen."""
+    return (cfg.get("joins") or {}) if software.can_use_via(cfg.get("kind") or "paper", cfg["version"]) else {}
+
+
 def build_env(sid: str, run: dict) -> dict:
     """Environment of the supervisor (used for Functions and Sandboxes)."""
     cfg = run["cfg"]
@@ -64,9 +69,11 @@ def build_env(sid: str, run: dict) -> dict:
         "MC_ICON_IS_OWN": "1" if str(cfg.get("icon") or "").startswith("own:") else "",
         "MC_ALLOW": ",".join(cfg.get("allow") or []),
         "MC_PROPS": json.dumps({**(cfg.get("props") or {}), "accepts-transfers": bool(cfg.get("gate_token")),
-                                "enforce-secure-profile": cfg.get("address") != "minekube" and not bedrock}),
+                                # games before 1.19 can't sign their chat
+                                "enforce-secure-profile": cfg.get("address") != "minekube" and not bedrock and not joins(cfg).get("older")}),
         "MC_DEADLINE": str(run["started_at"] + int(cfg["max_hours"]) * 3600),
         "MC_BEDROCK": bedrock,
+        "MC_JOINS": json.dumps(joins(cfg)),
         "MC_ADDRESS": cfg.get("address") or "modal",
         "MC_MODS": ",".join(cfg.get("mods") or []),  # tModLoader: numbers on the Steam Workshop
         "PYTHONUNBUFFERED": "1",

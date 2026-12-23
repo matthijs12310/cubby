@@ -17,7 +17,7 @@ SUPERVISOR_PORT = 8080
 MINECRAFT_PORT = 25565
 # What a running server takes over when only Minecraft restarts.
 RESTART_SETTINGS = ("props", "address", "minekube_name", "playit_secret", "playit_address", "playit_tunnel", "version", "idle_min", "gate_token", "mods",
-                    "bedrock", "playit_bedrock_address")
+                    "bedrock", "playit_bedrock_address", "joins")
 
 
 class ServerPower:
@@ -142,6 +142,7 @@ class ServerPower:
             "name": settings.get("CONNECT_ENDPOINT", ""),
             "secret": settings.get("PLAYIT_SECRET", ""),
             "bedrock": settings["MC_BEDROCK"],
+            "joins": json.loads(settings["MC_JOINS"]),
             "icon": settings["MC_ICON"],
             "icon_is_own": bool(settings["MC_ICON_IS_OWN"]),
         })

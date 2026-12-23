@@ -17,7 +17,7 @@
   import { logOut } from "../lib/service-worker.js";
   import { serverMessage } from "../lib/settings.svelte.js";
   import { priceText } from "../lib/text.js";
-  import { UPDATE_PAGE, update } from "../lib/update.svelte.js";
+  import { openUpdate, update } from "../lib/update.svelte.js";
   import CardList from "./CardList.svelte";
   import Credit from "./Credit.svelte";
   import NewIcon from "./NewIcon.svelte";
@@ -88,7 +88,7 @@
   <!-- Computers have it in the menu. -->
   <div class="new-version">
     <Notice kind="info" title="Cubby {update.newest} is here" icon="save">
-      <a class="btn compact" href={UPDATE_PAGE} target="_blank" rel="noopener">Update</a>
+      <button type="button" class="btn compact" onclick={openUpdate}>Update</button>
     </Notice>
   </div>
 {/if}

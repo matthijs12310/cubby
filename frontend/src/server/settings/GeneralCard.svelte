@@ -12,10 +12,12 @@
   import { data } from "../../lib/data.svelte.js";
   import { Message } from "../../lib/message.svelte.js";
   import { isBedrock, isTerraria, KINDS, kindOf } from "../../lib/minecraft.js";
+  import { canLetOthersIn } from "../../lib/other-versions.js";
   import { changeSettings } from "../../lib/settings.svelte.js";
   import { isExperimental, loadVersions, versionsOf } from "../../lib/versions.svelte.js";
   import { pickIcon } from "../icon.js";
   import { changeKind } from "./change-kind.js";
+  import OtherVersions from "./OtherVersions.svelte";
 
   let { server } = $props();
 
@@ -109,6 +111,7 @@
         onpick={(version) => changeSettings(server, { version })}
       />
     </Setting>
+    {#if canLetOthersIn(server)}<OtherVersions {server} />{/if}
   {/if}
   <Setting icon="moon" name="Stop when empty">
     <Select

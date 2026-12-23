@@ -113,6 +113,11 @@ def clean_config(sent: dict, old: dict | None = None) -> dict:
     _set_address(config, sent, changes)
     if "bedrock" in sent:  # a Java server that also lets Bedrock players in, see servers/bedrock.py
         config["bedrock"] = bool(sent["bedrock"])
+    if isinstance(sent.get("joins"), dict):  # players with another version of Minecraft, see servers/via.py
+        joins = sent["joins"]
+        older = str(joins.get("older") or "")
+        config["joins"] = {"newer": bool(joins.get("newer")), "older": older if software.RELEASE.fullmatch(older) else "",
+                           "risky": bool(joins.get("risky"))}
     if changes("props"):
         properties = dict(default_properties(config) if is_new else config.get("props") or {})
         properties.update(_clean_properties(sent.get("props")))

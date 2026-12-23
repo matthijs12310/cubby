@@ -3,7 +3,7 @@
 import time
 
 from servers import software
-from servers.mc_host import bedrock_address
+from servers.mc_host import bedrock_address, joins
 
 from .server_settings import FOR_A_NEW_WORLD, default_properties, kind_of, with_defaults
 
@@ -140,6 +140,7 @@ def needs_restart(run: dict, config: dict, status: dict) -> str:
     minecraft_changed = (
         changed("version", "idle_min")
         or bedrock_changed
+        or _joins(started_with) != _joins(config)
         or _game_settings(started_with) != _game_settings(config)
         or bool(started_with.get("gate_token")) != bool(config.get("gate_token"))
         or (config.get("address") == "minekube" and not status["join"]["minekube"])
@@ -148,6 +149,11 @@ def needs_restart(run: dict, config: dict, status: dict) -> str:
         return ""
     # Older supervisors can only stop and start. With Bedrock that is quicker, see ServerPower.restart().
     return "minecraft" if status.get("bedrock") == "" else "all"
+
+
+def _joins(config: dict) -> dict:
+    """Which other versions can join, without what is off."""
+    return {key: value for key, value in joins(config).items() if value}
 
 
 def _game_settings(config: dict) -> dict:
