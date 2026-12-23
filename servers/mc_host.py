@@ -9,13 +9,17 @@ Dict keys:
   mc_net:<id>  written here: run_id, tunnel addresses and what happened with interruptions
 """
 
+import ast
 import base64
+import functools
+import io
 import json
+import lzma
 import os
 import signal
 import subprocess
 import time
-import zlib
+import tokenize
 from pathlib import Path
 
 from . import software
@@ -29,15 +33,33 @@ def supervisor_code() -> str:
     """The supervisor with its helpers inside: one program, so the server's machine needs none of our other files."""
     helpers = ""
     for name in HELPERS:
-        code = SUPERVISOR.with_name(f"{name}.py").read_text(encoding="utf-8")
+        code = without_comments(SUPERVISOR.with_name(f"{name}.py").read_text(encoding="utf-8"))
         helpers += f"{name} = sys.modules[{name!r}] = types.ModuleType({name!r})\nexec({code!r}, {name}.__dict__)\n"
-    return "import sys, types\n" + helpers + SUPERVISOR.read_text(encoding="utf-8")
+    return "import sys, types\n" + helpers + without_comments(SUPERVISOR.read_text(encoding="utf-8"))
 
 
+def without_comments(code: str) -> str:
+    """The machine does not need our explanations, and they are a big part of the code. Every line keeps its number, so
+    an error in the log still points to the right place."""
+    lines = code.splitlines()
+    for token in tokenize.generate_tokens(io.StringIO(code).readline):
+        if token.type == tokenize.COMMENT:
+            row, column = token.start
+            lines[row - 1] = lines[row - 1][:column].rstrip()
+    for node in ast.walk(ast.parse(code)):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and ast.get_docstring(node, clean=False):
+            text = node.body[0]
+            if lines[text.lineno - 1][:text.col_offset].strip() or text.end_col_offset != len(lines[text.end_lineno - 1].encode()):
+                continue  # something else is on the same line
+            lines[text.lineno - 1:text.end_lineno] = [" " * text.col_offset + "''"] + [""] * (text.end_lineno - text.lineno)
+    return "\n".join(lines) + "\n"
+
+
+@functools.cache
 def supervisor_packed() -> str:
     """The same, as one short argument. A Sandbox takes 64 KB of arguments at most."""
-    code = base64.b64encode(zlib.compress(supervisor_code().encode(), 9)).decode()
-    return f"import base64, zlib\nexec(compile(zlib.decompress(base64.b64decode('{code}')), 'supervisor', 'exec'))"
+    code = base64.b85encode(lzma.compress(supervisor_code().encode(), preset=9)).decode()  # these letters have no quotes
+    return f"import base64, lzma\nexec(compile(lzma.decompress(base64.b85decode('{code}')), 'supervisor', 'exec'))"
 
 
 def uses_bedrock(cfg: dict) -> bool:
