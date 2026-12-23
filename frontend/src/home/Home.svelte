@@ -20,6 +20,7 @@
   import { UPDATE_PAGE, update } from "../lib/update.svelte.js";
   import CardList from "./CardList.svelte";
   import Credit from "./Credit.svelte";
+  import NewIcon from "./NewIcon.svelte";
   import { desktopCard, serverCard } from "./cards.js";
 
   const servers = $derived(listedServers().map(serverCard));
@@ -82,6 +83,7 @@
     <a class="btn compact" href={data.movedTo}>Open it</a>
   </Notice>
 {/if}
+{#if data.needsNewIcon && !data.movedTo}<NewIcon />{/if}
 {#if update.newest}
   <!-- Computers have it in the menu. -->
   <div class="new-version">

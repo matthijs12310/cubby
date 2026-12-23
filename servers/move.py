@@ -237,6 +237,7 @@ def receive(state, volume, data: Path) -> None:
         return
     # The listeners on Railway still call the old dashboard. The dashboard changes that, see dashboard/moving.py.
     has_railway = "railway" in everything["settings"]["other"]
+    state.put("moved_here", time.time())
     _change(state, step="done", secret="", problem="", at=time.time(),
             railway=[server_id for server_id, config in servers.items() if has_railway and config.get("gate_service")])
 

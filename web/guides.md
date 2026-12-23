@@ -224,6 +224,7 @@ For when you want your Cubby on another Modal account.
 
 - Servers go along with their worlds, plugins, backups and settings. The playit.gg, Minekube and Railway addresses stay the same.
 - The friends links are new. The old ones send your friends on, as long as the old Cubby is there.
+- Is Cubby on the home screen of your phone? That icon keeps opening the old one. Open the new Cubby on your phone: **Home** shows how to replace the icon.
 - Desktops and devboxes can't go along. Download your files from them first.
 
 > The old account needs some credit left, or the old Cubby can't send anything. A move costs a few cents. Above 1 TB in a month, Modal also asks $0.04 per GB.

@@ -17,6 +17,7 @@ from .errors import ApiError
 
 CODE_SECONDS = 30 * 60
 SIZE_SECONDS = 5 * 60
+NEW_ICON_DAYS = 30
 CODE_START = "cubby-"
 OUR_ADDRESS = re.compile(r"https://[a-z0-9.-]{1,200}\.modal\.run")
 
@@ -143,6 +144,10 @@ class Moving:
     async def _is_copying(self) -> bool:
         saved = await self.cubby.read("move_in")
         return bool(saved) and saved["step"] == "copying"
+
+    async def needs_new_icon(self) -> bool:
+        """Everything came here not long ago, so the icon on a phone still opens the old Cubby."""
+        return time.time() - float(await self.cubby.read_recent("moved_here", 0) or 0) < NEW_ICON_DAYS * 24 * 3600
 
     # ---- the page
 

@@ -24,6 +24,7 @@ export async function loadServers() {
     data.pricing = answer.pricing ?? null;
     data.latest = answer.latest ?? data.latest;
     data.movedTo = answer.moved_to ?? "";
+    data.needsNewIcon = !!answer.new_icon;
     data.hasPlayit = !!answer.playit;
     show(answer.servers ?? []);
     data.problem = "";

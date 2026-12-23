@@ -15,6 +15,7 @@ What is saved in the Modal Dict:
   mc_latest:<kind>, mc_exp:<kind>, mc_fast:<version>         see versions.py and server_status.py
   railway, railway_login   your login with Railway and the project for join to start, see railway.py
   move_code, move_out, move_in, move_in_at   moving to another account, see servers/move.py
+  moved_here          when everything came to this account
   desktops            the settings of all desktops: {desktop id: settings}
   desktop_*:<id>, win, win_*                                 the desktops, see servers/desktops.py
 

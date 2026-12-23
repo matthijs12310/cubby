@@ -9,6 +9,8 @@ export const data = $state({
   problem: "",
   /** Everything went to another Modal account: the address of that Cubby. */
   movedTo: "",
+  /** Everything came here from another account, so the icon on your phone still opens the old Cubby. */
+  needsNewIcon: false,
   /** playit.gg is connected. */
   hasPlayit: false,
   /** The Minecraft servers, as GET /api/mc/servers gives them. We add two marks: `deleting`, while one is being
