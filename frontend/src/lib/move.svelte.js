@@ -11,6 +11,8 @@ export const move = $state({
   sending: { step: "start" },
   /** This is the new Cubby: {step: "start", "ready", "copying", "done" or "error", what, at, problem} */
   receiving: { step: "start" },
+  /** Bytes of everything here, for the costs. null: not known yet. */
+  size: null,
   /** The code. Only this tab knows it. */
   code: "",
 });
@@ -42,6 +44,12 @@ function show({ sending, receiving }) {
   if (isJustDone) loadServers();
 }
 
+/** Not a problem when it does not work: then the page shows an example. */
+export async function loadSize() {
+  const { size } = await api("GET", "/api/move/size").catch(() => ({}));
+  move.size = size ?? move.size;
+}
+
 let timer;
 let isFollowing = false;
 const isBusy = () => ["code", "copying"].includes(move.sending.step) || move.receiving.step === "copying";
@@ -58,6 +66,7 @@ async function ask() {
 /** Asks again and again, sooner while something happens. Gives a function that stops it. */
 export function followMove() {
   isFollowing = true;
+  loadSize();
   ask();
   return () => {
     isFollowing = false;

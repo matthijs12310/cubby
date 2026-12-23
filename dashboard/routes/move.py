@@ -16,6 +16,10 @@ def make_router(cubby: Cubby) -> APIRouter:
     async def status(request: Request):
         return await cubby.moving.status(request.headers["host"])
 
+    @router.get("/api/move/size")
+    async def size():
+        return {"ok": True, "size": await cubby.moving.size()}
+
     @router.post("/api/move/code")
     async def make_code():
         return {"ok": True, "code": await cubby.moving.make_code()}
