@@ -6,6 +6,7 @@
   import Icon from "../components/Icon.svelte";
   import IconButton from "../components/IconButton.svelte";
   import PowerButton from "../components/PowerButton.svelte";
+  import { askRestart, askStop } from "../lib/ask-power.js";
   import { ask } from "../lib/bubble.svelte.js";
   import { data } from "../lib/data.svelte.js";
   import { bedrockNow, isTerraria, joinNow, steamLink } from "../lib/minecraft.js";
@@ -15,7 +16,6 @@
   import { isRunning, restartServer, startServer, stopServer } from "../lib/servers.svelte.js";
   import { screen } from "../lib/screen.svelte.js";
   import { SERVER_STATUS, statusColor } from "../lib/text.js";
-  import { askRestart } from "./ask-restart.js";
   import { pickIcon } from "./icon.js";
   import { playitProgress } from "./playit-progress.js";
 
@@ -61,6 +61,10 @@
     const button = event.currentTarget;
     if (await ask(button, "Force stop?", "The last minutes are not saved.", "Force stop", "Wait"))
       run(stopServer(server.id, { force: true }));
+  }
+
+  async function stop(button) {
+    if (await askStop(server, button)) run(stopServer(server.id));
   }
 
   async function restart(event) {
@@ -110,12 +114,7 @@
     >
   </div>
   <div class="row actions" data-part="act" bind:this={buttons} inert={!data.areServersReal}>
-    <PowerButton
-      id={server.id}
-      {...power}
-      onstart={() => run(startServer(server.id))}
-      onstop={() => run(stopServer(server.id))}
-    />
+    <PowerButton id={server.id} {...power} onstart={() => run(startServer(server.id))} onstop={stop} />
     {#if power.power === "on"}
       <button type="button" class="btn square" title="Restart" aria-label="Restart" onclick={restart}
         ><Icon name="restart" size={17} /></button

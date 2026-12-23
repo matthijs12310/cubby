@@ -16,7 +16,7 @@ import {
 } from "../lib/servers.svelte.js";
 import { saveSettings, serverMessage } from "../lib/settings.svelte.js";
 import { loadVersions } from "../lib/versions.svelte.js";
-import { askRestart } from "../server/ask-restart.js";
+import { askRestart } from "../lib/ask-power.js";
 import { createServer } from "./create-server.js";
 import { NewDesktop } from "./new-desktop.svelte.js";
 import { freeName, NewServer } from "./new-server.svelte.js";

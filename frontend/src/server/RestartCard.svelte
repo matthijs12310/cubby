@@ -10,7 +10,7 @@
   import WorkButton from "../components/WorkButton.svelte";
   import { openDown } from "../lib/motion.svelte.js";
   import { isRunning, restartServer } from "../lib/servers.svelte.js";
-  import { askRestart } from "./ask-restart.js";
+  import { askRestart } from "../lib/ask-power.js";
   import { restartNames } from "./restart-names.js";
 
   let {

@@ -7,6 +7,7 @@
   import MessageLine from "../components/MessageLine.svelte";
   import PowerButton from "../components/PowerButton.svelte";
   import ServerIcon from "../components/ServerIcon.svelte";
+  import { askStop, askStopDesktop } from "../lib/ask-power.js";
   import { fadeIn, openSideways } from "../lib/motion.svelte.js";
   import { data } from "../lib/data.svelte.js";
   import { isTerraria } from "../lib/minecraft.js";
@@ -32,7 +33,10 @@
   const message = new Message();
   const run = (work) => work.catch((error) => message.error(error.message));
   const start = () => run(desktop ? startDesktop(desktop.id) : startServer(card.key));
-  const stop = () => run(desktop ? stopDesktop(desktop.id) : stopServer(card.key));
+  async function stop(button) {
+    const isSure = await (desktop ? askStopDesktop(desktop, button) : askStop(card.server, button));
+    if (isSure) run(desktop ? stopDesktop(desktop.id) : stopServer(card.key));
+  }
 </script>
 
 <article class={["card", card.color, { deleting: card.deleting }]} inert={card.deleting}>

@@ -5,6 +5,7 @@
   import Icon from "../components/Icon.svelte";
   import MessageLine from "../components/MessageLine.svelte";
   import PowerButton from "../components/PowerButton.svelte";
+  import { askStopDesktop } from "../lib/ask-power.js";
   import { ask } from "../lib/bubble.svelte.js";
   import { data } from "../lib/data.svelte.js";
   import { Message } from "../lib/message.svelte.js";
@@ -48,6 +49,10 @@
   const message = new Message();
   const run = (work) => work().catch((error) => message.error(error.message));
 
+  async function stop(button) {
+    if (await askStopDesktop(desktop, button)) run(() => stopDesktop(id));
+  }
+
   async function forceStop(event) {
     const isSure = await ask(
       event.currentTarget,
@@ -75,12 +80,7 @@
       <span class="row dim status"><i class="dot {color}"></i><FadingText class="one-line" {text} /></span>
     </div>
     <div class="row actions" bind:this={buttons} inert={!data.areDesktopsReal}>
-      <PowerButton
-        id="desktop {id}"
-        {...power}
-        onstart={() => run(() => startDesktop(id))}
-        onstop={() => run(() => stopDesktop(id))}
-      />
+      <PowerButton id="desktop {id}" {...power} onstart={() => run(() => startDesktop(id))} onstop={stop} />
       {#if endNow}
         <button
           type="button"
