@@ -20,7 +20,9 @@ export const playit = $state({
   places: 4,
   /** Connecting: {step: "off", "waiting" or "connected", url, problem} */
   claim: { step: "off" },
-  /** playit.gg kept the agent of a connection that you removed. */
+  /** `others`: [{id, name, online}], the agents that Cubby does not use. They are only known with an API key. */
+  agents: { has_key: false, problem: "", others: [] },
+  /** You removed a connection, but its agent is still on playit.gg. */
   agentLeft: false,
   /** Connection id -> the kinds of addresses that are being made. */
   making: {},
@@ -32,9 +34,9 @@ let changes = 0;
 export async function loadPlayit() {
   const changesBefore = changes;
   try {
-    const { connections, premium, places } = await api("GET", "/api/playit");
+    const { connections, premium, places, agents } = await api("GET", "/api/playit");
     if (changesBefore !== changes) return;
-    Object.assign(playit, { connections, premium, places, problem: "", loaded: true });
+    Object.assign(playit, { connections, premium, places, agents, problem: "", loaded: true });
   } catch (error) {
     if (!playit.loaded) playit.problem = error.message;
   }
@@ -68,6 +70,13 @@ export async function removeConnection(connection) {
   const answer = await change(() => api("DELETE", `/api/playit/${connection.id}`));
   playit.agentLeft = !!answer?.agent_left;
 }
+
+export async function saveApiKey(key) {
+  await change(() => api("PUT", "/api/playit/api-key", { key }));
+  playit.agentLeft = false;
+}
+export const forgetApiKey = () => change(() => api("DELETE", "/api/playit/api-key"));
+export const deleteAgent = ({ id }) => change(() => api("DELETE", `/api/playit/agents/${id}`));
 
 export async function addAddress(connection, type) {
   const { id } = connection;

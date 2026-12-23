@@ -4,6 +4,7 @@
   import Notice from "../components/Notice.svelte";
   import { growIn } from "../lib/motion.svelte.js";
   import { followClaim, loadPlayit, playit } from "../lib/playit.svelte.js";
+  import Agents from "./Agents.svelte";
   import Connect from "./Connect.svelte";
   import Connection from "./Connection.svelte";
 
@@ -39,16 +40,6 @@
     <HelpButton />
   </header>
 
-  {#if playit.agentLeft}
-    <Notice
-      title="The agent is still on playit.gg"
-      text="playit.gg did not let Cubby delete it. Delete it there to free its place."
-    >
-      <a class="btn compact" href="https://playit.gg/account/agents" target="_blank" rel="noopener"
-        >Open playit.gg</a
-      >
-    </Notice>
-  {/if}
   {#if !playit.loaded}
     <div class="middle">
       {#if playit.problem}
@@ -66,6 +57,7 @@
         <div in:growIn><Connect isFirst={!playit.connections.length} /></div>
       {/if}
     </div>
+    {#if playit.connections.length || playit.agents.has_key || playit.agentLeft}<Agents />{/if}
   {/if}
 </div>
 

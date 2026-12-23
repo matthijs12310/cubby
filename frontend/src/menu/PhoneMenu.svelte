@@ -4,6 +4,7 @@
   import { data, findServer } from "../lib/data.svelte.js";
   import { followPicked } from "../lib/motion.svelte.js";
   import { linkTo, open, page } from "../lib/page.svelte.js";
+  import { search } from "../search/search.svelte.js";
   import { currentTab, tabsOf, wantsToJoin } from "../server/tabs.js";
   import { wizard } from "../wizard/wizard.svelte.js";
 
@@ -31,6 +32,7 @@
     return [
       pageButton("home", "Home", "home"),
       { id: "new", name: "New", icon: "plus", press: () => wizard.open() },
+      { id: "search", name: "Search", icon: "search", press: () => search.open() },
       pageButton("playit", "playit", "link"),
       pageButton("files", "Files", "folder"),
     ];

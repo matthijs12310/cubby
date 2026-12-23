@@ -43,6 +43,7 @@ export const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   power: '<path d="M12 3v9M7 6.500a8 8 0 1010 0"/>',
   save: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.500"/><path d="M15.500 15.500L21 21"/>',
   send: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   shield: '<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/>',
   size: '<path d="M4 4h16v7H4zM4 13h16v7H4zM7.500 7.500v.01M7.500 16.500v.01"/>',

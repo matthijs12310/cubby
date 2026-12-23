@@ -50,6 +50,14 @@ class Help {
     this.#set(true);
   }
 
+  /** Opens one guide, from the search. */
+  show(name) {
+    this.guideName = name;
+    if (this.isOpen) return;
+    this.openedBy = null;
+    this.#set(true);
+  }
+
   close() {
     if (this.isOpen) this.#set(false);
   }

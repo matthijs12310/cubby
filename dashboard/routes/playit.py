@@ -33,6 +33,19 @@ def make_router(cubby: Cubby) -> APIRouter:
     async def cancel():
         return await ask(cubby.playit.cancel())
 
+    @router.put("/api/playit/api-key")
+    async def save_api_key(request: Request):
+        """{"key": "..."}"""
+        return await ask(cubby.playit.save_api_key(str((await read_json(request)).get("key") or "").strip()))
+
+    @router.delete("/api/playit/api-key")
+    async def forget_api_key():
+        return await ask(cubby.playit.forget_api_key())
+
+    @router.delete("/api/playit/agents/{agent_id}")
+    async def delete_agent(agent_id: str):
+        return await ask(cubby.playit.delete_agent(agent_id))
+
     @router.delete("/api/playit/{connection_id}")
     async def remove(connection_id: str):
         return await ask(cubby.playit.remove(connection_id))

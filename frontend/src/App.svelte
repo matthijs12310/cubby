@@ -15,6 +15,7 @@
   import Menu from "./menu/Menu.svelte";
   import PhoneMenu from "./menu/PhoneMenu.svelte";
   import PlayitPage from "./playit/PlayitPage.svelte";
+  import Search from "./search/Search.svelte";
   import ServerPage from "./server/ServerPage.svelte";
   import DesktopPage from "./desktop/DesktopPage.svelte";
   import Wizard from "./wizard/Wizard.svelte";
@@ -80,6 +81,7 @@
   <PhoneMenu />
 </div>
 <Wizard />
+<Search />
 <Bubble />
 <Hint />
 

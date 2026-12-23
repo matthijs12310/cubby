@@ -31,10 +31,10 @@ class PlayitError(Exception):
         self.code, self.bad_key = code, bad_key
 
 
-async def _call(path: str, body: dict, key: str = ""):
+async def _call(path: str, body: dict, key: str = "", kind: str = "Agent-Key"):
     import httpx
 
-    headers = {"Authorization": f"Agent-Key {key}"} if key else {}
+    headers = {"Authorization": f"{kind} {key}"} if key else {}
     async with httpx.AsyncClient(timeout=8) as c:
         r = await c.post(API + path, json=body, headers=headers)
     try:
@@ -159,6 +159,15 @@ async def delete_tunnel(key: str, tunnel_id: str) -> None:
     await _call("/tunnels/delete", {"tunnel_id": tunnel_id}, key)
 
 
-async def delete_agent(key: str, agent_id: str) -> None:
-    """The website of playit uses this call, their own program does not. The key stops working after it."""
-    await _call("/agents/delete", {"agent_id": agent_id}, key)
+# ---- with an API key, which you make on playit.gg. The key of an agent may not do these.
+
+async def list_agents(api_key: str) -> list[dict]:
+    """[{"id", "name", "online"}], all agents of the account."""
+    agents = (await _call("/agents/list", {}, api_key, "Api-Key"))["agents"]
+    return [{"id": agent["id"], "name": agent.get("name") or "Agent without a name",
+             "online": (agent.get("status") or {}).get("state") == "connected"} for agent in agents]
+
+
+async def delete_agent(api_key: str, agent_id: str) -> None:
+    strategy = {"type": "delete_tunnels", "details": None}
+    await _call("/agents/delete", {"agent_id": agent_id, "tunnels_strategy": strategy}, api_key, "Api-Key")

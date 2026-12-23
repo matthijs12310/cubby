@@ -10,6 +10,7 @@
   import { linkTo, open, page } from "../lib/page.svelte.js";
   import { logOut } from "../lib/service-worker.js";
   import { statusColor } from "../lib/text.js";
+  import { search } from "../search/search.svelte.js";
   import { wizard } from "../wizard/wizard.svelte.js";
 
   let { version } = $props();
@@ -79,6 +80,9 @@
   <div class="brand">
     <Icon name="cube" size={26} /><strong data-comes-in>Cubby</strong><small data-comes-in>{version}</small>
   </div>
+  <button type="button" class="search" data-comes-in onclick={() => search.open()}>
+    <Icon name="search" size={17} /><span>Search</span><kbd>/</kbd>
+  </button>
   {@render pageButton("home", "home", "Home")}
   <button type="button" class="it" data-comes-in onclick={() => wizard.open()}>
     <Icon name="plus" /><span>New</span>
@@ -142,6 +146,44 @@
   }
   .brand > :global(.icon) {
     color: var(--accent);
+  }
+  .search {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    height: 40px;
+    margin-bottom: 8px;
+    padding: 0 9px 0 11px;
+    color: var(--dim);
+    background: var(--field);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    transition:
+      border-color 0.2s,
+      color 0.2s,
+      transform 0.14s;
+  }
+  .search:hover {
+    color: var(--ink);
+    border-color: var(--dim);
+  }
+  .search:active {
+    transform: scale(0.98);
+  }
+  .search span {
+    flex: 1;
+    text-align: left;
+  }
+  kbd {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    font: inherit;
+    font-size: 13px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
   }
   /* With many services only this part scrolls, so the pages under it are always there. */
   .services {

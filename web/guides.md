@@ -37,6 +37,12 @@
 2. Open a server and press its icon to pick another one, or use your own picture.
 3. Restart the server to see your picture in Minecraft's server list.
 
+## Search
+<!-- home search -->
+1. Press **/** on your keyboard, or **Search** in the menu.
+2. Type a part of a name, like `backups`.
+3. Press **Enter** to go there.
+
 ## How friends join
 <!-- settings link -->
 - **playit.gg** has the best ping and an address that stays the same. It needs a free account.
@@ -82,6 +88,8 @@ You connect playit.gg once, for all your servers. A free account has two connect
 - One server at a time can be on with a connection. For two servers together, give them addresses of different connections.
 - An address cannot go to the other connection.
 - When you delete a server, its address stays here for the next one.
+
+**Delete agents:** with an API key Cubby can do it for you. Make one on playit.gg, with the scopes for agents, and add it on the playit page.
 
 ## A server only for Bedrock
 <!-- home phone -->
