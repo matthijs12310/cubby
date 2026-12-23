@@ -62,7 +62,9 @@ function everything() {
       go: () => open(linkTo.desktop(desktop.id)),
     })),
     page("Home", "home", linkTo.home, "money credit cost servers"),
-    page("playit", "link", linkTo.playit, "address tunnel agent connection"),
+    page("Connections", "link", linkTo.connections, "accounts external outside services"),
+    page("playit", "link", linkTo.playit, "address tunnel agent connection group"),
+    page("Railway", "bolt", linkTo.railway, "address join to start listener connection"),
     page("Files", "folder", linkTo.files, "volume upload download"),
     page("Move", "move", linkTo.move, "transfer account copy migrate another modal"),
     {

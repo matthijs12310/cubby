@@ -1,6 +1,6 @@
 """playit.gg gives servers join addresses that never change. You connect it once, for all servers.
 
-A "connection" is one agent of your playit.gg account: we have its key. A free account has two of them, and four addresses.
+A "connection" is one agent of your playit.gg account: we have its key. The page calls it a "group". A free account has two of them, and four addresses.
 What we learned about them:
   - An address belongs to its connection for good. It can go to any server: that server then uses the key.
   - playit.gg sends all players to the machine that used the key last. So two servers that are on need two connections.
@@ -22,10 +22,10 @@ from .server_settings import forget_playit, kind_of
 CLAIM = "mc_playit_claim"
 CLAIM_SECONDS = 300
 LOCK_SECONDS = 60
-FREE_PLACES, PREMIUM_PLACES = 4, 16
+FREE_PLACES, PREMIUM_PLACES = 4, 16  # https://playit.gg/pricing. A Bedrock address uses a TCP and a UDP port
 TYPES = ("minecraft-java", "terraria", playit.BEDROCK)
 PENDING = {"step": "pending", "problem": ""}
-NOT_ACCEPTED = "playit.gg does not accept this connection any more. Connect again on the playit page."
+NOT_ACCEPTED = "playit.gg does not accept this group any more. Connect it again on the playit page."
 
 
 def id_of(key: str) -> str:
@@ -83,7 +83,7 @@ class PlayitSetup:
     async def _key(self, connection_id: str) -> str:
         key = (await self.connections()).get(connection_id)
         if not key:
-            raise ApiError("This connection is gone. Reload the page.", 404)
+            raise ApiError("This group is gone. Reload the page.", 404)
         return key
 
     async def overview(self) -> dict:
@@ -163,8 +163,8 @@ class PlayitSetup:
         if config.get("address") != "playit" or not config.get("playit_secret"):
             return
         if name := await self.server_that_uses(config["playit_secret"], besides=server_id):
-            raise ApiError(f"{name} is on with the same playit connection. Stop it, or pick an address of another "
-                           "connection on the playit page.", 409)
+            raise ApiError(f"{name} is on with an address of the same playit group. Stop it, or pick an address of the "
+                           "other group on the playit page.", 409)
 
     async def open_ports(self, server_id: str, config: dict) -> None:
         """All addresses of a connection come out at the server that is on. So the ones of other servers go to a closed

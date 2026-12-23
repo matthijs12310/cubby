@@ -3,8 +3,7 @@
   import CopyAddress from "../components/CopyAddress.svelte";
   import Icon from "../components/Icon.svelte";
   import MessageLine from "../components/MessageLine.svelte";
-  import Select from "../components/Select.svelte";
-  import ServerIcon from "../components/ServerIcon.svelte";
+  import ServerSelect from "../components/ServerSelect.svelte";
   import Spinner from "../components/Spinner.svelte";
   import WorkButton from "../components/WorkButton.svelte";
   import { ask } from "../lib/bubble.svelte.js";
@@ -75,10 +74,7 @@
   </div>
   <MessageLine message={problemMessage} />
   {#if shown}
-    <div class={["pick", { nobody: !server }]}>
-      {#if server}<ServerIcon {server} size={20} />{:else}<Icon name="plus" size={18} />{/if}
-      <Select value={address.server} {options} onpick={pick} aria-label="Server with this address" />
-    </div>
+    <ServerSelect value={address.server} {options} onpick={pick} aria-label="Server with this address" />
   {/if}
   <MessageLine message={message.current} />
 </div>
@@ -110,25 +106,6 @@
     gap: 6px;
     color: var(--dim);
     font-size: 13.5px;
-  }
-  .pick {
-    position: relative;
-  }
-  .pick > :global(.icon),
-  .pick > :global(img) {
-    position: absolute;
-    left: 13px;
-    top: 50%;
-    translate: 0 -50%;
-    pointer-events: none;
-  }
-  .pick :global(select) {
-    height: 46px;
-    padding-left: 44px;
-  }
-  .nobody,
-  .nobody :global(select) {
-    color: var(--dim);
   }
   @media (max-width: 760px) {
     .name {

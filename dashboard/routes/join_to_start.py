@@ -8,13 +8,16 @@ from html import escape
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
+from servers import software
+
 from ..cubby import Cubby
 from ..errors import ApiError
-from ..server_settings import PLAYER_NAME
+from ..server_settings import PLAYER_NAME, kind_of
 from .body import read_json
 from .friends_link import find_by_code, start_for_friend, what_friends_see
 from .players import saved_names
 
+ONE_ADDRESS = ("gate_service", "gate_address", "gate_token")  # what goes along when an address goes to another server
 CAN_SEND_PLAYERS_ON = [1, 20, 5]  # since this version a server can send a player to another address
 
 
@@ -88,6 +91,33 @@ async def connect_listener(cubby: Cubby, server_id: str, host: str) -> dict:
     return config
 
 
+def can_have_address(config: dict) -> bool:
+    return kind_of(config) != "bedrock" and kind_of(config) not in software.TERRARIA_KINDS
+
+
+async def switch_address(cubby: Cubby, from_id: str, to_id: str) -> None:
+    """The address of one server starts another one from now on. Does that one have an address too? Then they swap."""
+    async with cubby.railway.lock, cubby.lock:  # a listener that is being made or repaired is saved first
+        servers = await cubby.servers_to_change()
+        if from_id not in servers or to_id not in servers:
+            raise ApiError("Server not found", 404)
+        old, new = servers[from_id], servers[to_id]
+        if not old.get("gate_token") or not old.get("gate_address"):
+            raise ApiError("This address is gone. Reload the page.", 404)
+        if not can_have_address(new):
+            raise ApiError("Only Minecraft Java servers can start by joining.")
+        if from_id == to_id:
+            return
+        address = {name: old.pop(name) for name in ONE_ADDRESS if name in old}
+        other = {name: new.pop(name) for name in ONE_ADDRESS if name in new}
+        new.update(address)
+        if other.get("gate_address"):
+            old.update(other)
+        if "gate_who" not in new and "gate_who" in old:  # an address for some players does not become one for everybody
+            new.update({name: old[name] for name in ("gate_who", "gate_names") if name in old})
+        await cubby.state.put("mc_servers", servers)
+
+
 def make_router(cubby: Cubby) -> APIRouter:
     """The settings: on or off, who may start the server, and the Railway address to show."""
     router = APIRouter()
@@ -112,6 +142,28 @@ def make_router(cubby: Cubby) -> APIRouter:
     @router.get("/api/railway")
     async def is_connected():
         return {"ok": True, **await cubby.railway.login_status()}
+
+    @router.get("/api/railway/addresses")
+    async def addresses():
+        """Everything that the Railway page shows."""
+        login = await cubby.railway.login_status()
+        seen = await cubby.railway.look() if login["connected"] else {}
+        if login["connected"] and not seen:
+            login = await cubby.railway.login_status()  # look() found out that Railway does not know us any more
+        status = seen.get("status")
+        shown = [{
+            "server": server_id, "address": config["gate_address"],
+            # Without a service you made it yourself, with a terminal.
+            "status": status.get(config["gate_service"], "stopped") if status is not None and config.get("gate_service") else "",
+        } for server_id, config in (await cubby.servers()).items() if config.get("gate_token") and config.get("gate_address")]
+        return {"ok": True, "connected": login["connected"], "addresses": shown, "used": seen.get("used", len(shown)),
+                "places": seen.get("places", 3), "is_full": seen.get("is_full", False), "problem": seen.get("problem", "")}
+
+    @router.patch("/api/railway/addresses/{server_id}")
+    async def change_address(server_id: str, request: Request):
+        """{"server": id}: the server that this address starts from now on. `server_id` has it now."""
+        await switch_address(cubby, server_id, str((await read_json(request)).get("server") or ""))
+        return {"ok": True}
 
     @router.delete("/api/railway")
     async def forget_key():

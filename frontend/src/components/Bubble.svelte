@@ -11,7 +11,7 @@
   $effect(() => {
     if (!now || !box) return;
     place = placeAt(now.at, box);
-    const first = box.querySelector("input") ?? box.querySelector("button");
+    const first = box.querySelector("input") ?? box.querySelector("button, a");
     first?.focus({ preventScroll: true });
     if (first?.matches("input")) first.select();
   });

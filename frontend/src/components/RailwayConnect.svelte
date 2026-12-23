@@ -1,5 +1,5 @@
 <!-- One button that puts the listener of "join to start" on your Railway account. The first time you approve it on
-     Railway, in another tab. The steps are in dashboard/railway.py. -->
+     Railway, in another tab. The steps are in dashboard/railway.py. Without a server it only logs in. -->
 <script module>
   import { api } from "../lib/api.js";
 
@@ -19,6 +19,7 @@
 
 <script>
   import { wait } from "../lib/api.js";
+  import { putOnRailway } from "../lib/railway.svelte.js";
   import { Message } from "../lib/message.svelte.js";
   import { openDown } from "../lib/motion.svelte.js";
   import Icon from "./Icon.svelte";
@@ -29,8 +30,8 @@
   let {
     address = "",
     /** Gives the id of the server. In the wizard it may have to be made first. */
-    serverId,
-    /** Gets the changed server. */
+    serverId = null,
+    /** Gets the changed server, when there is one. */
     onconnected,
   } = $props();
 
@@ -59,19 +60,7 @@
     }
   }
 
-  async function makeAddress() {
-    const id = await serverId();
-    for (let tries = 1; ; tries += 1) {
-      try {
-        const { server } = await api("POST", `/api/mc/servers/${id}/railway`);
-        return onconnected(server);
-      } catch (error) {
-        // A phone that sleeps loses the answer, but the work goes on. Asking again gives the same address.
-        if (!(error instanceof TypeError) || tries === 4) throw error;
-        await wait(1500);
-      }
-    }
-  }
+  const makeAddress = async () => onconnected(await putOnRailway(await serverId()));
 
   async function repair(_, busy) {
     message.clear();
@@ -121,6 +110,7 @@
         await openRailway(goesOn);
         if (!(await isApproved(goesOn))) return;
       }
+      if (!serverId) return await onconnected();
       work = "make";
       await makeAddress();
     } catch (error) {

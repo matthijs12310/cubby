@@ -31,6 +31,11 @@ IMAGE = "python:3.13-alpine"
 START = "python -uc \"import base64, os, zlib; exec(zlib.decompress(base64.b64decode(os.environ['LISTENER'])))\""
 MINECRAFT_PORT = 25565
 WAIT_SECONDS = 75
+LOOK_SECONDS = 120  # Railway answers only 100 questions per hour on the Free plan
+PLAN_SECONDS = 30 * 60
+PLACES = {"FREE": 3, "HOBBY": 50, "PRO": 100}  # services in a project: https://docs.railway.com/pricing/plans
+SHOWN_AS = {"SUCCESS": "awake", "SLEEPING": "asleep", "BUILDING": "starting", "DEPLOYING": "starting", "INITIALIZING": "starting",
+            "QUEUED": "starting", "WAITING": "starting"}  # all others: "stopped"
 
 FIND_WORKSPACES = "query { me { workspaces { id name } } }"
 FIND_PROJECT = "query ($id: String!) { project(id: $id) { id deletedAt } }"
@@ -47,6 +52,9 @@ MAKE_ADDRESS = "mutation ($input: TCPProxyCreateInput!) { tcpProxyCreate(input: 
 START_SERVICE = """mutation ($service: String!, $environment: String!) {
   serviceInstanceDeployV2(serviceId: $service, environmentId: $environment) }"""
 FIND_START = "query ($id: String!) { deployment(id: $id) { status } }"
+FIND_ALL = """query ($id: String!) { environment(id: $id) {
+  serviceInstances { edges { node { serviceId deletedAt latestDeployment { status } } } } } }"""
+FIND_PLAN = "query ($id: String!) { project(id: $id) { workspace { plan } } }"
 DELETE_SERVICE = "mutation ($id: String!) { serviceDelete(id: $id) }"
 
 
@@ -71,10 +79,15 @@ class Railway:
         self.cubby = cubby
         self.lock = asyncio.Lock()  # for put_listener: two servers at once would make two projects
         self._login_lock = asyncio.Lock()  # an old refresh token ends the whole login
+        self._look_lock = asyncio.Lock()
+        self._seen: dict = {}  # the last answer of look()
+        self._look_again_at = 0.0
+        self._plan, self._plan_until = "", 0.0
 
     async def log_out(self) -> None:
         """The services stay on Railway. They work without the login."""
         await self._save(access="", refresh="", key="", client="", back="")
+        self._seen, self._plan_until = {}, 0
 
     # ---- log in
 
@@ -160,6 +173,7 @@ class Railway:
             saved = {}  # its project is in another workspace
         await self.cubby.state.put("railway", {
             **saved, **tokens, "key": "", "client": login["client"], "back": login["back"], "workspace": workspace})
+        self.look_again()
 
     async def _key(self) -> str:
         """For the API. It works for an hour, then this gets a new one."""
@@ -174,6 +188,62 @@ class Railway:
             tokens = await _get_tokens(grant_type="refresh_token", refresh_token=account["refresh"], client_id=account["client"])
             await self._save(**{"refresh": account["refresh"], **tokens})
             return tokens["access"]
+
+    # ---- everything on your account
+
+    async def look(self) -> dict:
+        """{used, places, is_full, status: {service: "awake", "asleep", "starting" or "stopped"}, problem}. Without an answer
+        of Railway it is the last one. Empty when Railway does not know us any more."""
+        async with self._look_lock:
+            if time.time() < self._look_again_at:
+                return self._seen
+            self._look_again_at = time.time() + LOOK_SECONDS  # also after a problem: maybe we asked too much
+            key = ""
+            try:
+                key = await self._key()
+                self._seen = {**await self._look(key), "problem": ""}
+            except BadKey:
+                if not key or not await self._knows_us(key):
+                    await self.log_out()
+                    return self._seen  # nothing
+                self._seen = {**self._seen, "problem": "Railway did not say how it is now."}
+            except (ApiError, httpx.HTTPError) as error:
+                print(f"[mc] Railway did not say how it is: {error!r}", flush=True)
+                self._seen = {**self._seen, "problem": "Railway is not answering."}
+            if "starting" in self._seen.get("status", {}).values():
+                self._look_again_at = time.time() + 20
+            return self._seen
+
+    def look_again(self) -> None:
+        """Something changed on Railway."""
+        self._look_again_at = 0
+
+    async def _look(self, key: str) -> dict:
+        account = await self.cubby.state.get("railway", {})
+        if not account.get("project"):
+            return {"used": 0, "places": PLACES["FREE"], "is_full": False, "status": {}}
+        try:
+            edges = (await _ask(key, FIND_ALL, id=account["environment"]))["environment"]["serviceInstances"]["edges"]
+        except NotFound:  # you deleted the project on Railway
+            edges = []
+        services = [edge["node"] for edge in edges if not edge["node"].get("deletedAt")]
+        plan = await self._find_plan(key, account["project"])
+        places = PLACES.get(plan, PLACES["FREE"])
+        return {
+            "used": len(services), "places": max(places, len(services)),
+            "is_full": plan in PLACES and len(services) >= places,  # when we don't know the plan, Railway itself says no
+            "status": {service["serviceId"]: SHOWN_AS.get((service.get("latestDeployment") or {}).get("status"), "stopped")
+                       for service in services}}
+
+    async def _find_plan(self, key: str, project: str) -> str:
+        """FREE, HOBBY or PRO. "" when Railway does not tell it."""
+        if time.time() > self._plan_until:
+            self._plan_until = time.time() + PLAN_SECONDS
+            try:
+                self._plan = (await _ask(key, FIND_PLAN, id=project))["project"]["workspace"]["plan"]
+            except (BadKey, ApiError, httpx.HTTPError, KeyError, TypeError) as error:
+                print(f"[mc] Railway did not tell the plan: {error!r}", flush=True)
+        return self._plan
 
     async def _save(self, **changes) -> dict:
         account = {**await self.cubby.state.get("railway", {}), **changes}
@@ -210,6 +280,8 @@ class Railway:
             raise ApiError("Railway does not know you any more. Connect it again.") from error
         except httpx.HTTPError as error:
             raise ApiError(f"Railway is not answering ({type(error).__name__}). Try again.", 502) from error
+        finally:
+            self.look_again()
         return {"gate_service": service, "gate_address": address}
 
     async def _knows_us(self, key: str) -> bool:
@@ -229,6 +301,7 @@ class Railway:
             await self._delete(await self._key(), config["gate_service"])
         except (ApiError, BadKey, httpx.HTTPError) as error:
             print(f"[mc] the Railway service is not deleted: {error!r}", flush=True)
+        self.look_again()
 
     # ---- the steps
 
@@ -263,7 +336,7 @@ class Railway:
         start = (await _ask(key, START_SERVICE, **place))["serviceInstanceDeployV2"]
         end = time.time() + WAIT_SECONDS
         while time.time() < end:
-            await asyncio.sleep(1.5)
+            await asyncio.sleep(3)
             try:
                 status = (await _ask(key, FIND_START, id=start))["deployment"]["status"]
             except (ApiError, httpx.HTTPError) as error:  # one missed answer is not a problem
@@ -321,6 +394,8 @@ async def _get_tokens(**question) -> dict:
 async def _ask(key: str, question: str, **variables) -> dict:
     async with httpx.AsyncClient(timeout=30) as client:
         answer = await client.post(API, json={"query": question, "variables": variables}, headers={"Authorization": f"Bearer {key}"})
+    if answer.status_code == 429:
+        raise ApiError("Railway got too many questions. Try again in an hour.", 502)
     try:
         body = answer.json()
     except ValueError:

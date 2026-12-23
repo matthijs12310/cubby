@@ -1,4 +1,4 @@
-<!-- The place for a connection that is not there yet: connect playit.gg, or a second time. -->
+<!-- The place for a group that is not there yet: connect playit.gg, or a second time. -->
 <script>
   import Icon from "../components/Icon.svelte";
   import MessageLine from "../components/MessageLine.svelte";
@@ -39,7 +39,7 @@
         {:else}
           <span class="dim plug"><Icon name="plug" size={30} /></span>
           <span class="words">
-            <b>One more connection</b>
+            <b>One more group</b>
             <span class="dim">Then two servers can be on together</span>
           </span>
         {/if}

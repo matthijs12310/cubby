@@ -78,18 +78,41 @@ After a big Minecraft update, Geyser can need some days before Bedrock players c
 
 > It is slower than playit.gg, and strangers can find your server. Keep the whitelist on.
 
+## Connections
+<!-- connections link -->
+Cubby runs on your Modal account. Two more free accounts can do something extra:
+
+- **playit.gg** gives addresses that never change.
+- **Railway** gives an address that starts the server when a friend joins it.
+
+You need none of them: with **Modal** or **Minekube** as **Join address**, friends can join without an account.
+
 ## Addresses of playit.gg
 <!-- playit link -->
-You connect playit.gg once, for all your servers. A free account has two connections and four addresses.
+You connect playit.gg once, for all your servers. A free account has four addresses and two groups.
 
-1. Press **+** in a connection to make an address.
+1. Press **Add an address** in a group.
 2. Pick the server that gets it. You can change that later, and the address stays the same.
 
-- One server at a time can be on with a connection. For two servers together, give them addresses of different connections.
-- An address cannot go to the other connection.
+- One server per group can be on. For two servers together, give them addresses of different groups.
+- An address cannot go to the other group.
 - When you delete a server, its address stays here for the next one.
 
-**Remove a connection:** its addresses go away too, but you delete its agent yourself, on playit.gg. Until then it keeps its place.
+**Remove a group:** its addresses go away too, but you delete its agent yourself, on playit.gg. Until then it keeps its place.
+
+## Addresses on Railway
+<!-- railway bolt -->
+A friend joins the address, and the server starts. The first friend waits about a minute.
+
+1. Press **Add an address** and pick the server.
+2. Send the address to your friends.
+
+- Pick another server at an address, and it starts that one from now on. If that server has an address too, they swap.
+- **Asleep** is normal: the listener costs nothing then, and wakes up when someone joins.
+- **Repair** shows when it does not run on Railway. After the trial of 30 days, first pick the Free plan there.
+- The Free plan has room for 3 addresses.
+
+> Who can start a server is in its **Settings**, under **Friends can start it**.
 
 ## A server only for Bedrock
 <!-- home phone -->
@@ -118,7 +141,7 @@ The server starts when a friend joins it in Minecraft.
 2. Press **Connect Railway**. Log in or make a free account, and press the button to approve it.
 3. Go back to Cubby. It makes the address, and players join that.
 
-- Every server has its own address. The Free plan of Railway has room for 3 servers.
+- Every server has its own address. You see them all under **Connections**, **Railway**. The Free plan has room for 3.
 - Railway begins with a trial of 30 days. After that, pick the Free plan there and press **Repair** in Cubby.
 
 > Friends join that address from now on. The first friend waits about a minute.

@@ -2,6 +2,7 @@
 import { data } from "./data.svelte.js";
 import { isMakingAddress, loadPlayit } from "./playit.svelte.js";
 import { page } from "./page.svelte.js";
+import { loadRailway } from "./railway.svelte.js";
 import { loadServers } from "./servers.svelte.js";
 import { isStopping, loadDesktops } from "./desktops.svelte.js";
 
@@ -26,7 +27,12 @@ let round = 0;
 export async function refresh() {
   const thisRound = ++round;
   clearTimeout(timer);
-  await Promise.all([loadServers(), loadDesktops(), page.name === "playit" && loadPlayit()]);
+  await Promise.all([
+    loadServers(),
+    loadDesktops(),
+    page.name === "playit" && loadPlayit(),
+    page.name === "railway" && loadRailway(),
+  ]);
   if (thisRound === round && isNeeded()) timer = setTimeout(refresh, isBusy() ? BUSY_MS : NORMAL_MS);
 }
 

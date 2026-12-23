@@ -1,4 +1,4 @@
-/** The connections with playit.gg and their addresses. The steps are in dashboard/playit_setup.py. */
+/** The connections with playit.gg and their addresses. On the page a connection is called a group. The steps are in dashboard/playit_setup.py. */
 import { api, wait } from "./api.js";
 import { loadServers } from "./servers.svelte.js";
 
@@ -25,6 +25,8 @@ export const playit = $state({
   /** Connection id -> the kinds of addresses that are being made. */
   making: {},
 });
+
+export const usedPlaces = () => playit.connections.reduce((sum, { addresses }) => sum + addresses.length, 0);
 
 /** Goes up with every change here, so an older answer is not shown. */
 let changes = 0;

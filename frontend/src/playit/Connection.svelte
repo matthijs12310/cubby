@@ -1,4 +1,4 @@
-<!-- One connection with playit.gg, with its addresses. One server at a time can be on with it. -->
+<!-- One group of addresses. It is a connection with playit.gg, and one server at a time can be on with it. -->
 <script>
   import Icon from "../components/Icon.svelte";
   import List from "../components/List.svelte";
@@ -44,7 +44,7 @@
   async function remove(button, busy) {
     const text =
       "Its addresses are deleted too. You need to delete its agent on playit.gg yourself. You get the link after this.";
-    if (!(await ask(button, "Remove this connection?", text, "Remove"))) return false;
+    if (!(await ask(button, "Remove this group?", text, "Remove"))) return false;
     busy();
     await removeConnection(connection);
   }
@@ -52,26 +52,24 @@
 
 <div class="connection">
   <div class="row head">
-    <span class={["number", { on: user }]}>{number}</span>
-    <h2>Connection {number}</h2>
+    <h2>Group {number}</h2>
     <span class="grow"></span>
-    <span
-      class={["row now one-line", { on: user }]}
-      title="One server at a time can be on with this connection"
-    >
-      <i class={["dot", { on: user }]}></i><span class="one-line">{user ? user.name : "Free"}</span>
+    <span class={["row now one-line", { on: user }]} title="One server per group can be on">
+      <i class={["dot", { on: user }]}></i><span class="one-line"
+        >{user ? `${user.name} is on` : "None on"}</span
+      >
     </span>
     <WorkButton
       icon="x"
       class="compact square"
       {message}
       onclick={remove}
-      title="Remove this connection"
-      aria-label="Remove this connection"
+      title="Remove this group"
+      aria-label="Remove this group"
     />
   </div>
   {#if connection.bad_key}
-    <Notice kind="bad" title="playit.gg stopped this connection" text="Connect again to get new addresses.">
+    <Notice kind="bad" title="playit.gg stopped this group" text="Connect again to get new addresses.">
       <WorkButton class="primary compact" {message} onclick={connectAgain}>Connect again</WorkButton>
     </Notice>
   {:else if connection.problem}
@@ -95,9 +93,7 @@
   </List>
 
   {#if !connection.problem}
-    <button type="button" class="add" onclick={add} aria-label="New address" title="New address">
-      <Icon name="plus" size={24} />
-    </button>
+    <button type="button" class="add" onclick={add}><Icon name="plus" />Add an address</button>
   {/if}
 </div>
 
@@ -118,25 +114,6 @@
     font-size: 17px;
     white-space: nowrap;
   }
-  .number {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 30px;
-    height: 30px;
-    font-size: 14px;
-    font-weight: 650;
-    background: var(--field);
-    border: 1px solid var(--line);
-    border-radius: 9px;
-    transition:
-      background-color 0.3s,
-      color 0.3s;
-  }
-  .number.on {
-    color: var(--accent);
-    background: var(--soft);
-  }
   .now {
     gap: 8px;
     color: var(--dim);
@@ -152,10 +129,11 @@
     border-radius: 14px;
   }
   .add {
-    flex: 1;
-    display: grid;
-    place-items: center;
-    min-height: 76px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 60px;
     color: var(--dim);
     border: 1.5px dashed var(--line);
     border-radius: 14px;
@@ -174,13 +152,6 @@
   @media (max-width: 760px) {
     .connection {
       padding: 14px;
-    }
-    .number {
-      display: none; /* the title says it too */
-    }
-    .add {
-      flex: none;
-      min-height: 60px;
     }
   }
 </style>

@@ -7,7 +7,7 @@
   import { listedServers } from "../lib/listed-servers.svelte.js";
   import { growIn, openDown, placesIn, smoothSize } from "../lib/motion.svelte.js";
   import { iconOf, isDevbox } from "../lib/desktops.svelte.js";
-  import { linkTo, open, page } from "../lib/page.svelte.js";
+  import { isAtConnections, linkTo, open, page } from "../lib/page.svelte.js";
   import { logOut } from "../lib/service-worker.js";
   import { statusColor } from "../lib/text.js";
   import { UPDATE_PAGE, update } from "../lib/update.svelte.js";
@@ -47,12 +47,12 @@
   }
 </script>
 
-{#snippet pageButton(name, icon, text)}
+{#snippet pageButton(name, icon, text, isHere = page.name === name)}
   <button
     type="button"
     class="it"
     data-comes-in
-    aria-current={page.name === name ? "page" : undefined}
+    aria-current={isHere ? "page" : undefined}
     onclick={() => page.name !== name && open(linkTo[name]())}
   >
     <Icon name={icon} /><span>{text}</span>
@@ -124,7 +124,7 @@
       <Icon name="save" /><span>Update to {update.newest}</span>
     </a>
   {/if}
-  {@render pageButton("playit", "link", "playit")}
+  {@render pageButton("connections", "link", "Connections", isAtConnections())}
   {@render pageButton("files", "folder", "Files")}
   {@render pageButton("move", "move", "Move")}
   <ThemeButton class="it dim" data-comes-in><Icon name="paint" /><span>Theme</span></ThemeButton>

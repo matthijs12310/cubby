@@ -1,14 +1,25 @@
 <!-- The addresses of playit.gg: which there are, and which server has which one. -->
 <script>
-  import HelpButton from "../components/HelpButton.svelte";
+  import Icon from "../components/Icon.svelte";
   import Notice from "../components/Notice.svelte";
-  import { growIn } from "../lib/motion.svelte.js";
-  import { followClaim, loadPlayit, playit } from "../lib/playit.svelte.js";
+  import Header from "../connections/Header.svelte";
+  import { growIn, openDown } from "../lib/motion.svelte.js";
+  import { followClaim, loadPlayit, playit, usedPlaces } from "../lib/playit.svelte.js";
   import Connect from "./Connect.svelte";
   import Connection from "./Connection.svelte";
 
-  const used = $derived(playit.connections.reduce((sum, { addresses }) => sum + addresses.length, 0));
-  /** A free account has two connections, Premium ten. */
+  const LIMIT = {
+    title: "Why is there a limit?",
+    text: "playit.gg runs the addresses. Their free plan has 4 addresses and 2 groups, and Premium has more. Cubby can't change that.",
+    link: "https://playit.gg/pricing",
+    name: "Plans of playit.gg",
+  };
+  const FACTS = [
+    ["send", "Send a friend the address once"],
+    ["link", "It always stays the same"],
+    ["lock", "One server per group can be on"],
+  ];
+  /** A free account has two groups, Premium ten. */
   const canAddMore = $derived(playit.connections.length < (playit.premium ? 10 : 2));
 
   loadPlayit();
@@ -23,21 +34,12 @@
 </script>
 
 <div class="page">
-  <header class="row">
-    <h1>playit</h1>
-    {#if playit.connections.length}
-      <span class="places" title="Addresses in use">
-        {#if playit.places <= 4}
-          <span class="pips" aria-hidden="true">
-            {#each { length: playit.places } as _, index}<i class={{ on: index < used }}></i>{/each}
-          </span>
-        {/if}
-        {used} of {playit.places}
-      </span>
-    {/if}
-    <span class="grow"></span>
-    <HelpButton />
-  </header>
+  <Header
+    title="playit"
+    used={usedPlaces()}
+    places={playit.connections.length ? playit.places : 0}
+    limit={LIMIT}
+  />
 
   {#if playit.agentLeft}
     <Notice
@@ -58,6 +60,13 @@
       {:else}<cube-load></cube-load>{/if}
     </div>
   {:else}
+    {#if playit.connections.length}
+      <div class="facts" transition:openDown>
+        {#each FACTS as [icon, text]}
+          <div class="row fact"><span class="sign"><Icon name={icon} /></span><span>{text}</span></div>
+        {/each}
+      </div>
+    {/if}
     <div class="connections">
       {#each playit.connections as connection, index (connection.id)}
         <div in:growIn><Connection {connection} number={index + 1} /></div>
@@ -76,30 +85,24 @@
     gap: 18px;
     min-height: 100%;
   }
-  .places {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    height: 34px;
-    padding: 0 12px;
-    font-size: 14px;
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 9px;
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
   }
-  .pips {
-    display: flex;
-    gap: 5px;
+  .fact {
+    gap: 12px;
+    color: var(--dim);
   }
-  .pips i {
-    width: 20px;
-    height: 7px;
-    border-radius: 4px;
-    background: var(--line);
-    transition: background-color 0.3s;
-  }
-  .pips .on {
-    background: var(--accent);
+  .sign {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    color: var(--accent);
+    background: var(--soft);
+    border-radius: 10px;
   }
   .middle {
     flex: 1;
@@ -117,8 +120,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
   @media (max-width: 760px) {
-    .pips i {
-      width: 12px;
+    .facts {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
     }
     /* As high as what is in it, and it can never be wider than the screen */
     .connections {

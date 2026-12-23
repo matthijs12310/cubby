@@ -5,12 +5,14 @@
       /#minecraft/my-server/settings/size  a part of the settings, or one of the logs
       /#minecraft/my-server/files/world    a folder of a server
       /#files/servers                      a folder
+      /#connections                        the accounts outside of Modal
       /#playit                             the addresses of playit.gg
+      /#railway                            the addresses that start a server
       /#move                               to another Modal account
       /#desktop/windows                    a desktop */
 import { switchServer } from "../server/switch-server.js";
 
-const PAGES = ["home", "minecraft", "files", "playit", "move", "desktop"];
+const PAGES = ["home", "minecraft", "files", "connections", "playit", "railway", "move", "desktop"];
 const TABS = ["console", "players", "plugins", "backups", "logs", "files", "settings"];
 
 export const page = $state(readAddress());
@@ -34,11 +36,16 @@ function readAddress() {
   return { ...base, name: PAGES.find((known) => known === name) ?? "home" };
 }
 
+/** Also when you look at one of the accounts. */
+export const isAtConnections = () => ["connections", "playit", "railway"].includes(page.name);
+
 const link = (...parts) => "#" + parts.filter(Boolean).map(encodeURIComponent).join("/");
 
 export const linkTo = {
   home: () => location.pathname,
+  connections: () => link("connections"),
   playit: () => link("playit"),
+  railway: () => link("railway"),
   move: () => link("move"),
   desktop: (id) => link("desktop", id),
   /** `part`: of the settings or the logs. */

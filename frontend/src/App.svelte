@@ -2,6 +2,7 @@
 <script>
   import Bubble from "./components/Bubble.svelte";
   import Hint from "./components/Hint.svelte";
+  import ConnectionsPage from "./connections/ConnectionsPage.svelte";
   import { stopEgg } from "./easter-eggs.js";
   import FilesPage from "./files/FilesPage.svelte";
   import { help } from "./help/help.svelte.js";
@@ -16,6 +17,7 @@
   import Menu from "./menu/Menu.svelte";
   import PhoneMenu from "./menu/PhoneMenu.svelte";
   import PlayitPage from "./playit/PlayitPage.svelte";
+  import RailwayPage from "./railway/RailwayPage.svelte";
   import Search from "./search/Search.svelte";
   import ServerPage from "./server/ServerPage.svelte";
   import DesktopPage from "./desktop/DesktopPage.svelte";
@@ -72,6 +74,10 @@
       <section class="view"><FilesPage /></section>
     {:else if page.name === "playit"}
       <section class="view tall"><PlayitPage /></section>
+    {:else if page.name === "railway"}
+      <section class="view tall"><RailwayPage /></section>
+    {:else if page.name === "connections"}
+      <section class="view"><ConnectionsPage /></section>
     {:else if page.name === "move"}
       <section class="view tall"><MovePage /></section>
     {:else if page.name === "desktop"}
