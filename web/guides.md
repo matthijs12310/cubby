@@ -114,10 +114,9 @@ Microsoft's own server: it feels the most like Bedrock, but Java players cannot 
 <!-- settings play -->
 The server starts when a friend joins it in Minecraft.
 
-1. Make a free account on railway.com.
-2. Open the server, then **Settings**, then **Friends can start it**. Turn on **Join to start**.
-3. Make a token on Railway and paste it in Cubby. You do this one time.
-4. Press **Make the address**. Players join that address.
+1. Open the server, then **Settings**, then **Friends can start it**. Turn on **Join to start**.
+2. Press **Connect Railway**. Log in or make a free account, and press the button to approve it.
+3. Go back to Cubby. It makes the address, and players join that.
 
 > Friends join that address from now on. The first friend waits about a minute.
 

@@ -12,7 +12,7 @@ What is saved in the Modal Dict:
   mc_playit_claim, mc_playit_hello:<id>, mc_playit_lock:<id>   making a connection and its addresses
   mc_backup:<id>, mc_backup_at:<id>                          a backup that is being made
   mc_latest:<kind>, mc_exp:<kind>, mc_fast:<version>         see versions.py and server_status.py
-  railway             your Railway token and the project for join to start, see railway.py
+  railway, railway_login   your login with Railway and the project for join to start, see railway.py
   desktops            the settings of all desktops: {desktop id: settings}
   desktop_*:<id>, win, win_*                                 the desktops, see servers/desktops.py
 

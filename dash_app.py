@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 # refuses the newest one. So: the newest one that this program knows.
 NEW_BUILDER = Path(modal.__file__).parent / "builder" / "2026.10.txt"
 os.environ.setdefault("MODAL_IMAGE_BUILDER_VERSION", "2026.10" if NEW_BUILDER.exists() else "2025.06")
-VERSION = "0.24.1"  # shown under the name in the dashboard; keep pyproject.toml the same
+VERSION = "0.25.0"  # shown under the name in the dashboard; keep pyproject.toml the same
 
 
 def _setting(name: str, default: str) -> str:

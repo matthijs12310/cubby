@@ -1,22 +1,30 @@
 """Puts the listener of "join to start" (railway/main.py) on your own Railway account.
 
-You paste a Railway token once. After that, one button makes for a server: a service that runs the listener, the secret
-link it needs, an address for players, and the setting that lets it sleep. All services are in one project.
-The API: https://docs.railway.com/reference/public-api
+You log in with Railway once (OAuth). Every Cubby has its own web address, so every Cubby makes its own login app there.
+After that, one button makes for a server: a service that runs the listener, the secret link it needs, an address for
+players, and the setting that lets it sleep. All services are in one project.
+The API: https://docs.railway.com/reference/public-api, the login: https://docs.railway.com/integrations/oauth
 """
 
 import asyncio
 import base64
+import hashlib
 import re
+import secrets
 import time
 import zlib
 from pathlib import Path
+from urllib.parse import urlencode
 
 import httpx
 
 from .errors import ApiError
 
-API = "https://backboard.railway.com/graphql/v2"
+RAILWAY = "https://backboard.railway.com"
+API = RAILWAY + "/graphql/v2"
+LOGIN_BACK = "/api/railway/done"  # Railway sends you back to this page
+LOGIN_SECONDS = 15 * 60
+RIGHTS = "openid email profile offline_access workspace:member"  # the workspace can't be read without email and profile
 LISTENER = Path(__file__).resolve().parent.parent / "railway" / "main.py"
 IMAGE = "python:3.13-alpine"
 # The program itself is in a setting of the service. So there is nothing to build, and it is always the one of this Cubby.
@@ -24,7 +32,7 @@ START = "python -uc \"import base64, os, zlib; exec(zlib.decompress(base64.b64de
 MINECRAFT_PORT = 25565
 WAIT_SECONDS = 75
 
-CHECK_KEY = "query { apiToken { workspaces { id name } } }"
+FIND_WORKSPACES = "query { me { workspaces { id name } } }"
 FIND_PROJECT = "query ($id: String!) { project(id: $id) { id deletedAt } }"
 MAKE_PROJECT = """mutation ($input: ProjectCreateInput!) {
   projectCreate(input: $input) { id environments { edges { node { id } } } } }"""
@@ -47,27 +55,101 @@ class BadKey(Exception):
 
 
 class Railway:
-    """What is saved in the Dict as "railway": {key, workspace, project, environment}."""
+    """What is saved in the Dict:
+
+    railway        {workspace, project, environment}, and the login {client, back, access, until, refresh}.
+                   Before 0.25.0 you pasted a token: then it has {key}.
+    railway_login  you are logging in now: {client, back, state, proof, until}
+    """
 
     def __init__(self, cubby):
         self.cubby = cubby
         self._lock = asyncio.Lock()  # two servers at once would make two projects
+        self._login_lock = asyncio.Lock()  # an old refresh token ends the whole login
 
     async def is_connected(self) -> bool:
-        return bool((await self.cubby.read("railway", {})).get("key"))
+        account = await self.cubby.read("railway", {})
+        return bool(account.get("refresh") or account.get("key"))
 
-    async def forget_key(self) -> None:
-        """The services stay on Railway. They work without the key."""
-        await self.cubby.state.put("railway", {**await self.cubby.read("railway", {}), "key": ""})
+    async def log_out(self) -> None:
+        """The services stay on Railway. They work without the login."""
+        await self._save(access="", refresh="", key="", client="", back="")
 
-    async def put_listener(self, server_id: str, config: dict, gate_url: str, new_key: str = "") -> dict:
+    async def is_logging_in(self) -> bool:
+        login = await self.cubby.read("railway_login")
+        return bool(login) and time.time() < login["until"]
+
+    # ---- log in
+
+    async def start_login(self, origin: str) -> str:
+        """Gives the page of Railway where you approve it. `origin` is the web address you use Cubby on."""
+        back = origin + LOGIN_BACK
+        saved = await self.cubby.read("railway", {})
+        client = saved.get("client") if saved.get("back") == back else await _make_client(back)
+        state, proof = secrets.token_urlsafe(24), secrets.token_urlsafe(48)
+        await self.cubby.state.put("railway_login", {
+            "client": client, "back": back, "state": state, "proof": proof, "until": time.time() + LOGIN_SECONDS})
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(proof.encode()).digest()).rstrip(b"=").decode()
+        return f"{RAILWAY}/oauth/auth?" + urlencode({
+            "response_type": "code", "client_id": client, "redirect_uri": back, "scope": RIGHTS, "state": state,
+            "prompt": "consent", "code_challenge": challenge, "code_challenge_method": "S256"})
+
+    async def cancel_login(self) -> None:
+        await self.cubby.state.pop("railway_login")
+
+    async def finish_login(self, state: str, code: str) -> None:
+        """You approved it, and Railway sent you back with a code."""
+        login = await self.cubby.read("railway_login") or {}
+        if not login or time.time() > login["until"] or not secrets.compare_digest(state.encode(), login["state"].encode()):
+            raise ApiError("This login is too old. Try again in Cubby.")
+        await self.cubby.state.pop("railway_login")  # a code works one time
+        try:
+            tokens = await _get_tokens(grant_type="authorization_code", code=code, redirect_uri=login["back"],
+                                       client_id=login["client"], code_verifier=login["proof"])
+            workspaces = (await _ask(tokens["access"], FIND_WORKSPACES))["me"]["workspaces"]
+        except BadKey as error:
+            raise ApiError(f"Railway did not accept the login ({error}). Try again.", 502) from error
+        except httpx.HTTPError as error:
+            raise ApiError(f"Railway is not answering ({type(error).__name__}). Try again.", 502) from error
+        if not tokens.get("refresh"):
+            raise ApiError("Railway gave a login that ends in an hour. Try again.", 502)
+        if not workspaces:
+            raise ApiError("Pick a workspace on the page of Railway. Try again.")
+        workspace = workspaces[0]["id"]
+        saved = await self.cubby.read("railway", {})
+        if saved.get("workspace") != workspace:
+            saved = {}  # its project is in another workspace
+        await self.cubby.state.put("railway", {
+            **saved, **tokens, "key": "", "client": login["client"], "back": login["back"], "workspace": workspace})
+
+    async def _key(self) -> str:
+        """For the API. It works for an hour, then this gets a new one."""
+        async with self._login_lock:
+            account = await self.cubby.read("railway", {})
+            if account.get("key"):
+                return account["key"]
+            if not account.get("refresh"):
+                raise BadKey
+            if time.time() < account["until"]:
+                return account["access"]
+            tokens = await _get_tokens(grant_type="refresh_token", refresh_token=account["refresh"], client_id=account["client"])
+            await self._save(**{"refresh": account["refresh"], **tokens})
+            return tokens["access"]
+
+    async def _save(self, **changes) -> dict:
+        account = {**await self.cubby.state.get("railway", {}), **changes}
+        await self.cubby.state.put("railway", account)
+        return account
+
+    # ---- the listener of a server
+
+    async def put_listener(self, server_id: str, config: dict, gate_url: str) -> dict:
         """Makes the listener of this server, or repairs it. Gives what to save in the config."""
         async with self._lock:
             try:
-                account = await self._account(new_key)
-                key = account["key"]
-                account = await self._project(account)
-                service = await self._service(account, server_id, config.get("gate_service"))
+                key = await self._key()
+                account = await self._project(key)
+                service = await self._service(key, account, server_id, config.get("gate_service"))
                 place = {"service": service, "environment": account["environment"]}
                 try:
                     await _ask(key, SET_VARIABLES, input={
@@ -82,53 +164,41 @@ class Railway:
                         self.cubby.in_background(self._delete(key, service))
                     raise
             except BadKey as error:
-                await self.forget_key()
-                raise ApiError("Railway does not accept this token. Make a new one.") from error
+                await self.log_out()
+                raise ApiError("Railway does not know you any more. Connect it again.") from error
             except httpx.HTTPError as error:
                 raise ApiError(f"Railway is not answering ({type(error).__name__}). Try again.", 502) from error
         return {"gate_service": service, "gate_address": address}
 
     async def remove_listener(self, config: dict) -> None:
         """Only the service that Cubby made."""
-        key = (await self.cubby.read("railway", {})).get("key")
-        if key and config.get("gate_service"):
-            await self._delete(key, config["gate_service"])
+        if not config.get("gate_service"):
+            return
+        try:
+            await self._delete(await self._key(), config["gate_service"])
+        except (ApiError, BadKey, httpx.HTTPError) as error:
+            print(f"[mc] the Railway service is not deleted: {error!r}", flush=True)
 
     # ---- the steps
 
-    async def _account(self, new_key: str) -> dict:
-        saved = await self.cubby.read("railway", {})
-        if not new_key:
-            if not saved.get("key"):
-                raise BadKey
-            return saved
-        workspaces = (await _ask(new_key, CHECK_KEY))["apiToken"]["workspaces"]
-        if not workspaces:
-            raise BadKey
-        workspace = workspaces[0]["id"]
-        account = {**(saved if saved.get("workspace") == workspace else {}), "key": new_key, "workspace": workspace}
-        await self.cubby.state.put("railway", account)
-        return account
-
-    async def _project(self, account: dict) -> dict:
+    async def _project(self, key: str) -> dict:
+        account = await self.cubby.state.get("railway", {})
         if account.get("project"):
             try:
-                found = (await _ask(account["key"], FIND_PROJECT, id=account["project"]))["project"]
+                found = (await _ask(key, FIND_PROJECT, id=account["project"]))["project"]
                 if not found["deletedAt"]:
                     return account
             except ApiError:
                 pass  # you deleted it on Railway
-        made = (await _ask(account["key"], MAKE_PROJECT, input={"name": "cubby", "workspaceId": account["workspace"]}))["projectCreate"]
-        account = {**account, "project": made["id"], "environment": made["environments"]["edges"][0]["node"]["id"]}
-        await self.cubby.state.put("railway", account)
-        return account
+        made = (await _ask(key, MAKE_PROJECT, input={"name": "cubby", "workspaceId": account["workspace"]}))["projectCreate"]
+        return await self._save(project=made["id"], environment=made["environments"]["edges"][0]["node"]["id"])
 
-    async def _service(self, account: dict, server_id: str, old: str | None) -> str:
+    async def _service(self, key: str, account: dict, server_id: str, old: str | None) -> str:
         if old:
-            services = (await _ask(account["key"], FIND_SERVICES, id=account["project"]))["project"]["services"]["edges"]
+            services = (await _ask(key, FIND_SERVICES, id=account["project"]))["project"]["services"]["edges"]
             if any(service["node"]["id"] == old for service in services):
                 return old
-        made = await _ask(account["key"], MAKE_SERVICE, input={
+        made = await _ask(key, MAKE_SERVICE, input={
             "projectId": account["project"], "environmentId": account["environment"], "name": server_id})
         return made["serviceCreate"]["id"]
 
@@ -161,6 +231,35 @@ class Railway:
 
 def _packed_listener() -> str:
     return base64.b64encode(zlib.compress(LISTENER.read_bytes(), 9)).decode()
+
+
+async def _make_client(back: str) -> str:
+    """Railway lets an app make itself known, without an account."""
+    async with httpx.AsyncClient(timeout=30) as client:
+        try:
+            answer = await client.post(RAILWAY + "/oauth/register", json={
+                "client_name": "Cubby", "redirect_uris": [back], "application_type": "web", "scope": RIGHTS,
+                "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
+                "token_endpoint_auth_method": "none"})
+            return answer.json()["client_id"]
+        except httpx.HTTPError as error:
+            raise ApiError(f"Railway is not answering ({type(error).__name__}). Try again.", 502) from error
+        except (ValueError, KeyError):
+            raise ApiError(f"Railway does not let Cubby log in now ({answer.status_code}). Try again later.", 502) from None
+
+
+async def _get_tokens(**question) -> dict:
+    """{access, until, refresh}"""
+    async with httpx.AsyncClient(timeout=30) as client:
+        answer = await client.post(RAILWAY + "/oauth/token", data=question)
+    if answer.status_code >= 500:
+        raise ApiError(f"Railway gave no good answer ({answer.status_code}). Try again.", 502)
+    try:
+        body = answer.json()
+        tokens = {"access": body["access_token"], "until": time.time() + int(body.get("expires_in", 3600)) - 120}
+    except (ValueError, KeyError):
+        raise BadKey(f"{answer.status_code}") from None
+    return {**tokens, "refresh": body["refresh_token"]} if body.get("refresh_token") else tokens
 
 
 async def _ask(key: str, question: str, **variables) -> dict:
