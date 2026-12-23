@@ -9,6 +9,7 @@ from fastapi import APIRouter, Request
 
 from servers import pricing, software
 
+from .. import minekube
 from ..cubby import KEYS_OF_A_SERVER, Cubby
 from ..errors import ApiError
 from ..server_settings import EXTRA_MEMORY_MB, clean_config, kind_of
@@ -118,6 +119,7 @@ def make_router(cubby: Cubby) -> APIRouter:
         what = (await read_json(request)).get("what")
         if what not in ("world", "all"):
             raise ApiError("Bad request")
+        await minekube.remember_key_of(cubby, server_id)
         async with cubby.lock:
             await must_be_off(server_id, await cubby.servers())
             names = await cubby.file_names(f"/servers/{server_id}")
@@ -130,6 +132,7 @@ def make_router(cubby: Cubby) -> APIRouter:
     @router.delete("/api/mc/servers/{server_id}")
     async def delete(server_id: str):
         await cubby.playit.connections()  # keeps the connection and the address of this server for another one
+        await minekube.remember_key_of(cubby, server_id)
         async with cubby.lock:
             servers = await cubby.servers_to_change()
             await must_be_off(server_id, servers)

@@ -1,5 +1,6 @@
 /** The choices for one new server, and in which step of the wizard you are.
     In the settings of a server the same steps are used to change only its join address. */
+import { takeMinekubeName } from "../lib/minekube.js";
 import { api } from "../lib/api.js";
 import { data } from "../lib/data.svelte.js";
 import {
@@ -102,6 +103,8 @@ export class NewServer {
   isForSettings = false;
   addressBefore = "";
   restartNow = false;
+  /** Minekube is being asked for the name. */
+  isChecking = $state(false);
 
   isBusy = $derived(!!this.progress);
   /** For memory and CPU. */
@@ -265,6 +268,22 @@ export class NewServer {
     const problem = minekubeNameProblem(this.minekubeName);
     if (problem) this.showError("minekubeName", problem, true);
     return !problem;
+  }
+
+  /** Asks Minekube. If you can have the name, it is yours from now on. */
+  async takeMinekubeName() {
+    this.isChecking = true;
+    try {
+      const { id } = await this.makeDraft();
+      const { server } = await takeMinekubeName(id, this.minekubeName);
+      this.draft = { ...this.draft, minekube_name: server.minekube_name };
+      return true;
+    } catch (error) {
+      this.showError("minekubeName", error.message, true);
+      return false;
+    } finally {
+      this.isChecking = false;
+    }
   }
 
   // ---- the draft

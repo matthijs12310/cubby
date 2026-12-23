@@ -2,6 +2,7 @@
 <script>
   import MessageLine from "../components/MessageLine.svelte";
   import Icon from "../components/Icon.svelte";
+  import Spinner from "../components/Spinner.svelte";
   import PowerButton from "../components/PowerButton.svelte";
   import { openDown, smoothSize } from "../lib/motion.svelte.js";
   import { priceText } from "../lib/text.js";
@@ -111,10 +112,10 @@
       <button
         type="button"
         class="btn primary"
-        disabled={step === "railway" && !form.isRailwayConnected}
+        disabled={form.isChecking || (step === "railway" && !form.isRailwayConnected)}
         onclick={() => wizard.next()}
       >
-        {form.isForSettings ? "Done" : "Next"}
+        {#if form.isChecking}<Spinner />{/if}{form.isForSettings ? "Done" : "Next"}
       </button>
     {:else if step === "playit" && !data.hasPlayit && !form.draft?.playit_secret_set && form.playit.step !== "waiting"}
       <button type="button" class="btn primary" onclick={() => connectPlayit(form)}

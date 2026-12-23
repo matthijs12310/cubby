@@ -16,7 +16,7 @@ from .server_settings import EXTRA_MEMORY_MB, kind_of
 SUPERVISOR_PORT = 8080
 MINECRAFT_PORT = 25565
 # What a running server takes over when only Minecraft restarts.
-RESTART_SETTINGS = ("props", "address", "minekube_name", "playit_secret", "playit_address", "playit_tunnel", "version", "idle_min", "gate_token", "mods",
+RESTART_SETTINGS = ("props", "address", "minekube_name", "minekube_key", "playit_secret", "playit_address", "playit_tunnel", "version", "idle_min", "gate_token", "mods",
                     "bedrock", "playit_bedrock_address", "joins")
 
 
@@ -140,6 +140,7 @@ class ServerPower:
             "props": json.loads(settings["MC_PROPS"]),
             "address": settings["MC_ADDRESS"],
             "name": settings.get("CONNECT_ENDPOINT", ""),
+            "minekube_key": settings.get("MC_MINEKUBE_KEY", ""),
             "secret": settings.get("PLAYIT_SECRET", ""),
             "bedrock": settings["MC_BEDROCK"],
             "joins": json.loads(settings["MC_JOINS"]),

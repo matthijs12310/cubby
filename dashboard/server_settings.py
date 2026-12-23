@@ -74,8 +74,8 @@ def cost_per_hour(config: dict, region: str | None) -> dict:
 
 
 def public_config(config: dict, region: str | None) -> dict:
-    """The config as the page gets it: without the playit key."""
-    public = {key: value for key, value in config.items() if key != "playit_secret"}
+    """The config as the page gets it: without the keys of playit.gg and Minekube."""
+    public = {key: value for key, value in config.items() if key not in ("playit_secret", "minekube_key")}
     public["playit_secret_set"] = bool(config.get("playit_secret"))
     public["kind"] = kind_of(config)
     public["bedrock"] = uses_bedrock(config)
@@ -165,11 +165,11 @@ def _set_address(config: dict, sent: dict, changes) -> None:
     if changes("address"):
         config["address"] = sent.get("address") if sent.get("address") in ("playit", "minekube") else "modal"
     if sent.get("minekube_name"):
-        config["minekube_name"] = _minekube_name(str(sent["minekube_name"]))
+        config["minekube_name"] = clean_minekube_name(str(sent["minekube_name"]))
     if config["address"] == "minekube" and not _can_use_minekube(config):
         config["address"] = "modal"
     if config["address"] == "minekube" and not config.get("minekube_name"):
-        config["minekube_name"] = _minekube_name(f"{config['name'][:11]}-{secrets.token_hex(2)}")
+        config["minekube_name"] = clean_minekube_name(f"{config['name'][:11]}-{secrets.token_hex(2)}")
     if "playit_secret" in sent:
         key = str(sent.get("playit_secret") or "").strip()[:200]
         if key and key != HIDDEN_KEY and key != config.get("playit_secret"):  # typed in by hand
@@ -183,7 +183,7 @@ def _can_use_minekube(config: dict) -> bool:
     return software.can_use_minekube(kind_of(config), config["version"])
 
 
-def _minekube_name(text: str) -> str:
+def clean_minekube_name(text: str) -> str:
     """Part of the address. Minekube takes 4 to 16 letters, numbers and dashes. Too short names get an ending."""
     name = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:16].strip("-")
     return name if len(name) >= 4 else f"{name or 'mc'}-{secrets.token_hex(3)}"

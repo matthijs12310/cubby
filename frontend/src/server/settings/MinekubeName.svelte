@@ -1,33 +1,73 @@
-<!-- Under "Join address": the name in the Minekube address. -->
+<!-- Under "Join address": the name in the Minekube address. Minekube is asked if you can have it, so it is not saved while
+     you type. -->
 <script>
   import MessageLine from "../../components/MessageLine.svelte";
-  import TextField from "../../components/TextField.svelte";
+  import WorkButton from "../../components/WorkButton.svelte";
   import { Message } from "../../lib/message.svelte.js";
   import { cleanMinekubeName, MINEKUBE_ENDING, minekubeNameProblem } from "../../lib/minecraft.js";
-  import { changeSettings } from "../../lib/settings.svelte.js";
+  import { takeMinekubeName } from "../../lib/minekube.js";
+  import { openSideways } from "../../lib/motion.svelte.js";
+  import { changeServer, loadServers } from "../../lib/servers.svelte.js";
+  import { saveSettings } from "../../lib/settings.svelte.js";
 
   let { server } = $props();
 
   const message = new Message();
+  let typed = $state(null);
+  let isSaving = $state(false);
+  const isOther = $derived(typed !== null && cleanMinekubeName(typed) !== server.minekube_name);
 
-  function rename(typed) {
+  async function save(_, busy) {
     const name = cleanMinekubeName(typed);
     const problem = minekubeNameProblem(name);
-    if (problem) return message.error(problem, { stays: true });
-    message.clear();
-    if (name !== server.minekube_name) changeSettings(server, { minekube_name: name }, { waitMs: 1000 });
+    if (problem) {
+      message.error(problem, { stays: true });
+      return false;
+    }
+    typed = name;
+    isSaving = true;
+    busy();
+    try {
+      await saveSettings();
+      const { server: saved } = await takeMinekubeName(server.id, name);
+      changeServer(server.id, saved);
+      typed = null;
+      loadServers(); // does it need a restart now?
+    } catch (error) {
+      message.error(error.message, { stays: true });
+      return false;
+    } finally {
+      isSaving = false;
+    }
   }
 </script>
 
-<label class="row" onfocusout={() => message.clear()}>
-  <TextField
+<form class="row" autocomplete="off" onsubmit={(event) => event.preventDefault()}>
+  <input
     class={["field grow", { wrong: message.current?.isError }]}
-    value={server.minekube_name}
+    type="text"
     maxlength="16"
     spellcheck="false"
     aria-label="Name in the address"
-    onchange={rename}
+    readonly={isSaving}
+    value={typed ?? server.minekube_name}
+    oninput={(event) => {
+      typed = event.currentTarget.value;
+      message.clear();
+    }}
   />
   <span class="mono dim">{MINEKUBE_ENDING}</span>
-</label>
+  {#if isOther || isSaving}
+    <span transition:openSideways><WorkButton type="submit" {message} onclick={save}>Save</WorkButton></span>
+  {/if}
+</form>
 <MessageLine message={message.current} />
+
+<style>
+  form {
+    flex-wrap: wrap;
+  }
+  .field {
+    min-width: 130px;
+  }
+</style>

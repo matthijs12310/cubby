@@ -85,7 +85,7 @@ After a big Minecraft update, Geyser can need some days before Bedrock players c
 ## Java and Bedrock, no account
 <!-- settings link -->
 1. Open the server, then **Settings**, then **Join address**.
-2. Pick **Minekube** and a name. You can change the name later in the same place.
+2. Pick **Minekube** and a name. You can change the name later in the same place. Cubby checks if it is free, and then it is yours.
 3. Restart the server.
 4. Java and Bedrock players use the same address. On Bedrock the port is `19132`.
 

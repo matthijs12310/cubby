@@ -35,7 +35,7 @@ MAX_SERVERS = 20  # the same as in dashboard/routes/servers.py
 
 # What belongs to one server in the Dict. The rest is about a server that is on, or is made again by itself.
 KEYS_OF_A_SERVER = ("mc_plugins", "mc_pic:icon", "mc_pic:game", "mc_pic:bg")
-OTHER_KEYS = ("mc_playit", "railway", "theme")
+OTHER_KEYS = ("mc_playit", "minekube_keys", "railway", "theme")
 MADE_AGAIN = ("jars", "bin")  # folders with programs
 
 
@@ -354,7 +354,7 @@ def _save_settings(state, settings: dict, servers: dict) -> None:
         if key in known:
             state.put(key, base64.b64decode(value))
     for key, value in settings["other"].items():
-        if key == "mc_playit":
+        if key in ("mc_playit", "minekube_keys"):
             value = {**(state.get(key) or {}), **value}
         if key in known or key in OTHER_KEYS:
             state.put(key, value)

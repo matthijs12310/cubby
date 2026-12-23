@@ -157,6 +157,9 @@ def needs_restart(changed: list[str], status: dict) -> str:
     if not changed:
         return ""
     # Older supervisors can only stop and start. With Bedrock that is quicker, see ServerPower.restart().
+    # And they can't take the key of a new Minekube name.
+    if "address" in changed and not status.get("takes_minekube_key"):
+        return "all"
     if status.get("bedrock") != "" or any(key in NEEDS_ANOTHER_MACHINE for key in changed):
         return "all"
     return "minecraft"

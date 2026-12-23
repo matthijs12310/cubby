@@ -111,6 +111,7 @@ state = {
     "address_problem": None,
     "fast_need": None,  # the dashboard makes the fast start files for this one: {"kind", "version", "key"}
     "minekube": "",  # the Minekube name that is loaded now
+    "takes_minekube_key": True,  # restart() does. Older ones did not
     "bedrock": "",  # the address for Bedrock players that is loaded now
     "extras": [],  # the plugins and mods that Cubby added to this start, see extras.py
     "playit_step": "",  # "start" or "test", while playit is being connected to a running server
@@ -312,6 +313,8 @@ def minekube(command: list[str]) -> tuple[list[str], dict]:
         return command, {}
     name = os.environ.get("CONNECT_ENDPOINT", "")
     set_state(minekube=name)
+    if key := os.environ.get("MC_MINEKUBE_KEY"):  # Cubby got the name with this one
+        minekube_gate.save_key(SRV, key, KIND in software.MINEKUBE_PLUGIN)
     if jar := plugin_that_works(version):
         return command + add_plugin(jar), {}
     gate.on_refused = lambda: minekube_name_problem("belongs to someone else")
@@ -902,6 +905,7 @@ def restart(body: dict) -> bool:
     BEDROCK = str(body.get("bedrock") or "")
     JOINS = body.get("joins") or {}
     os.environ["CONNECT_ENDPOINT"] = str(body.get("name") or "")  # read by the Minekube plugin
+    os.environ["MC_MINEKUBE_KEY"] = str(body.get("minekube_key") or "")
     log(f"[manager] Restarting {GAME} with the new settings.")
 
     def work():

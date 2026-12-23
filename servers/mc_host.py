@@ -104,6 +104,7 @@ def build_env(sid: str, run: dict) -> dict:
         env["PLAYIT_SECRET"] = cfg.get("playit_secret") or ""
     if cfg.get("address") == "minekube":
         env["CONNECT_ENDPOINT"] = cfg["minekube_name"]  # read by the plugin itself
+        env["MC_MINEKUBE_KEY"] = cfg.get("minekube_key") or ""
     return env
 
 

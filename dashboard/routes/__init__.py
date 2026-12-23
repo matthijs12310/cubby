@@ -3,7 +3,7 @@
 What is listed in PUBLIC needs no login: those addresses have a secret code in them, or check the login themselves.
 """
 
-from . import backups, credits, desktops, faces, files, friends_link, join_to_start, logs, move, pictures, players, playit, plugins, power, servers, world_import
+from . import backups, credits, desktops, faces, files, friends_link, join_to_start, logs, minekube, move, pictures, players, playit, plugins, power, servers, world_import
 
-PRIVATE = (servers, power, credits, players, faces, backups, logs, plugins, world_import, playit, pictures, files, desktops, friends_link, join_to_start, move)
+PRIVATE = (servers, power, credits, players, faces, backups, logs, plugins, world_import, playit, minekube, pictures, files, desktops, friends_link, join_to_start, move)
 PUBLIC = (friends_link, join_to_start)

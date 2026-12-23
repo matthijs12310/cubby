@@ -68,6 +68,14 @@ def undo(server: Path) -> None:
     mark.unlink()
 
 
+def save_key(server: Path, key: str, has_plugin: bool) -> None:
+    """The name belongs to this key. Gate and the plugin each read it from their own file."""
+    for path in (server / ".gate" / "connect.json", *([server / "plugins" / "connect" / "token.json"] if has_plugin else [])):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.unlink(missing_ok=True)  # it could be a link that a plugin made
+        path.write_text(json.dumps({"token": key}), encoding="utf-8")
+
+
 def with_mods(command: list[str], jars: list[Path]) -> list[str]:
     """Fabric loads these too, from outside the mods folder. It takes one list, and not the same mod twice."""
     old = next((option for option in command if option.startswith(ADD_MODS)), "")
