@@ -1114,6 +1114,10 @@ button.tile:active {
 .whole-page:has(> .notice:not(.message)) {
   --notice: 78px;
 }
+/* The same for the card that says it needs a restart. It is at the bottom */
+.whole-page:has(> .restart) {
+  --restart: 73px;
+}
 .head {
   display: flex;
   align-items: center;
@@ -1137,7 +1141,7 @@ button.tile:active {
   flex-direction: column;
   gap: 14px;
   overflow: auto;
-  height: calc(100dvh - 170px - var(--notice, 0px));
+  height: calc(100dvh - 170px - var(--notice, 0px) - var(--restart, 0px));
   min-height: 340px;
   transition: height 0.3s var(--ease);
 }

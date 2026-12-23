@@ -1,20 +1,17 @@
 <!-- The page of one Minecraft server. For another server it is made again. -->
 <script>
   import { untrack } from "svelte";
-  import Icon from "../components/Icon.svelte";
   import MessageLine from "../components/MessageLine.svelte";
   import Notice from "../components/Notice.svelte";
-  import WorkButton from "../components/WorkButton.svelte";
   import FileBrowser from "../files/FileBrowser.svelte";
   import { data } from "../lib/data.svelte.js";
   import { Message } from "../lib/message.svelte.js";
-  import { fadeIn, openDown, openOneByOne } from "../lib/motion.svelte.js";
+  import { fadeIn, openOneByOne } from "../lib/motion.svelte.js";
   import { linkTo, page } from "../lib/page.svelte.js";
   import { followPlayers } from "../lib/players.svelte.js";
   import { screen } from "../lib/screen.svelte.js";
-  import { isRunning, restartServer } from "../lib/servers.svelte.js";
+  import { isRunning } from "../lib/servers.svelte.js";
   import { serverMessage } from "../lib/settings.svelte.js";
-  import { askRestart } from "./ask-restart.js";
   import Backups from "./backups/Backups.svelte";
   import Console from "./console/Console.svelte";
   import Logs from "./logs/Logs.svelte";
@@ -22,6 +19,7 @@
   import { noticeOf } from "./notice.js";
   import Players from "./players/Players.svelte";
   import Plugins from "./plugins/Plugins.svelte";
+  import RestartCard from "./RestartCard.svelte";
   import ServerHeader from "./ServerHeader.svelte";
   import Settings from "./settings/Settings.svelte";
   import Tabs from "./Tabs.svelte";
@@ -33,15 +31,6 @@
   const tab = $derived(currentTab(server, page.tab));
   const notice = $derived(noticeOf(server));
   const message = new Message();
-
-  /** Some settings only work after a restart. */
-  const needsRestart = $derived(tab === "settings" && isRunning(server) && !!server.state.stale);
-
-  async function restart(button) {
-    if (!(await askRestart(server, button))) return false;
-    restartServer(id).catch((error) => message.error(error.message));
-    return false; // the button is gone now
-  }
 
   // Who plays. The lists in Players are also there when the server is off.
   let playersProblem = $state("");
@@ -93,12 +82,7 @@
     {:else if tab === "settings"}<Settings {server} />{/if}
   </div>
 
-  {#if needsRestart}
-    <div class="stale" role="status" transition:openDown>
-      <Icon name="undo" /><span class="grow">New settings need a restart</span>
-      <WorkButton class="primary" {message} onclick={restart}>Restart now</WorkButton>
-    </div>
-  {/if}
+  <RestartCard {server} {message} isInSettings={tab === "settings"} />
 </div>
 
 <style>
@@ -136,21 +120,5 @@
   }
   .body {
     display: contents;
-  }
-  .stale {
-    position: sticky;
-    bottom: 0;
-    z-index: 4;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 10px 10px 16px;
-    background: color-mix(in srgb, var(--warn) 10%, var(--side));
-    border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
-    border-radius: 14px;
-    box-shadow: 0 -6px 24px var(--shade);
-  }
-  .stale > :global(.icon) {
-    color: var(--warn);
   }
 </style>

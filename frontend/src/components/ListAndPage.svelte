@@ -78,7 +78,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    max-height: calc(100dvh - 170px - var(--notice, 0px));
+    max-height: calc(100dvh - 170px - var(--notice, 0px) - var(--restart, 0px));
     padding: 8px;
     overflow: hidden auto;
   }

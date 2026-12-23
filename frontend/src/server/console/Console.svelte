@@ -107,7 +107,7 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    height: calc(100dvh - 170px - var(--notice, 0px));
+    height: calc(100dvh - 170px - var(--notice, 0px) - var(--restart, 0px));
     min-height: 340px;
     overflow: hidden;
     background: var(--field);

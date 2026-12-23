@@ -78,7 +78,7 @@
   .saved-log {
     display: flex;
     flex-direction: column;
-    height: calc(100dvh - 170px - var(--notice, 0px));
+    height: calc(100dvh - 170px - var(--notice, 0px) - var(--restart, 0px));
     min-height: 340px;
     overflow: hidden;
     background: var(--field);
@@ -126,7 +126,7 @@
   }
   @media (max-width: 760px) {
     .saved-log {
-      height: calc(100dvh - 240px - var(--notice, 0px));
+      height: calc(100dvh - 240px - var(--notice, 0px) - var(--restart, 0px));
     }
     pre {
       padding: 12px;

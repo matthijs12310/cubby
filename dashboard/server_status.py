@@ -70,7 +70,8 @@ class ServerStatus:
             status["join"]["minekube"] = f"{loaded}.play.minekube.net" if is_right else None
         if status.get("bedrock") and status["bedrock"] == bedrock_address(config):
             status["join"]["bedrock"] = status["bedrock"].split(":")[0]
-        status["stale"] = needs_restart(run, config, status)
+        status["changed"] = changed_settings(run, config, status)
+        status["stale"] = needs_restart(status["changed"], status)
         if status.get("address_problem"):
             status["join"]["minekube"] = None
         status["started_at"] = run.get("started_at")
@@ -124,31 +125,38 @@ def join_addresses(run: dict, config: dict) -> dict:
     return join
 
 
-def needs_restart(run: dict, config: dict, status: dict) -> str:
-    """Were settings changed that the running server does not use yet?
+NEEDS_ANOTHER_MACHINE = ("kind", "ram_mb", "cpu", "cpu_min", "mode", "max_hours")
 
-    "minecraft": restarting only Minecraft is enough. "all": it needs another machine, so a stop and a start.
-    "": nothing changed."""
+
+def changed_settings(run: dict, config: dict, status: dict) -> list[str]:
+    """The settings that were changed, and that the running server does not use yet. The page has their names, see
+    frontend/src/server/restart-names.js."""
     started_with = with_defaults(run.get("cfg") or {})
+    changed = [key for key in (*NEEDS_ANOTHER_MACHINE[1:], "version", "idle_min") if started_with.get(key) != config.get(key)]
+    if kind_of(started_with) != kind_of(config):
+        changed.insert(0, "kind")  # another kind also has other game settings, so those don't count
+    else:
+        before, now = _game_settings(started_with), _game_settings(config)
+        changed += [key for key in {**now, **before} if before.get(key) != now.get(key)]
+    if _joins(started_with) != _joins(config):
+        changed.append("joins")
+    if bool(started_with.get("gate_token")) != bool(config.get("gate_token")):
+        changed.append("join_to_start")
+    if (bedrock_address(started_with) != bedrock_address(config)
+            or (config.get("address") == "minekube" and not status["join"]["minekube"])):
+        changed.append("address")
+    return changed
 
-    def changed(*keys: str) -> bool:
-        return any(started_with.get(key) != config.get(key) for key in keys)
 
-    if kind_of(started_with) != kind_of(config) or changed("ram_mb", "cpu", "cpu_min", "mode", "max_hours"):
-        return "all"
-    bedrock_changed = bedrock_address(started_with) != bedrock_address(config)
-    minecraft_changed = (
-        changed("version", "idle_min")
-        or bedrock_changed
-        or _joins(started_with) != _joins(config)
-        or _game_settings(started_with) != _game_settings(config)
-        or bool(started_with.get("gate_token")) != bool(config.get("gate_token"))
-        or (config.get("address") == "minekube" and not status["join"]["minekube"])
-    )
-    if not minecraft_changed:
+def needs_restart(changed: list[str], status: dict) -> str:
+    """"minecraft": restarting only Minecraft is enough. "all": it needs another machine, so a stop and a start.
+    "": nothing changed."""
+    if not changed:
         return ""
     # Older supervisors can only stop and start. With Bedrock that is quicker, see ServerPower.restart().
-    return "minecraft" if status.get("bedrock") == "" else "all"
+    if status.get("bedrock") != "" or any(key in NEEDS_ANOTHER_MACHINE for key in changed):
+        return "all"
+    return "minecraft"
 
 
 def _joins(config: dict) -> dict:

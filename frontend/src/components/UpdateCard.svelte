@@ -2,6 +2,7 @@
 <script>
   import { closeProblem, openSetupPage, startUpdate, update } from "../lib/update.svelte.js";
   import { fadeAway, riseIn } from "../lib/motion.svelte.js";
+  import FloatingCard from "./FloatingCard.svelte";
   import Icon from "./Icon.svelte";
 
   const SHOW_MS = 6000;
@@ -21,72 +22,35 @@
 {/snippet}
 
 {#if update.problem}
-  <div class="done bad" role="alert" in:riseIn={0} out:fadeAway>
-    <span class="sign"><Icon name="alert" size={20} /></span>
-    <span class="words"><b>The update did not work</b><span class="dim">{update.problem}</span></span>
-    <button type="button" class="btn compact" onclick={openSetupPage}>Setup page</button>
-    <button type="button" class="btn compact" onclick={startUpdate}>Try again</button>
-    {@render closeButton(closeProblem)}
+  <div class="place" in:riseIn={0} out:fadeAway>
+    <FloatingCard kind="bad" icon="alert" title="The update did not work" text={update.problem}>
+      <button type="button" class="btn compact" onclick={openSetupPage}>Setup page</button>
+      <button type="button" class="btn compact" onclick={startUpdate}>Try again</button>
+      {@render closeButton(closeProblem)}
+    </FloatingCard>
   </div>
 {:else if update.justInstalled}
-  <div class="done" role="status" in:riseIn={0} out:fadeAway>
-    <span class="sign"><Icon name="check" size={18} /></span>
-    <span class="words"
-      ><b>Update done</b><span class="dim">You have Cubby {update.justInstalled} now</span></span
-    >
-    {@render closeButton(close)}
+  <div class="place" in:riseIn={0} out:fadeAway>
+    <FloatingCard icon="check" title="Update done" text="You have Cubby {update.justInstalled} now">
+      {@render closeButton(close)}
+    </FloatingCard>
   </div>
 {/if}
 
 <style>
-  .done {
+  .place {
     position: fixed;
     z-index: 40;
-    right: 0;
+    right: 12px;
     bottom: calc(24px + env(safe-area-inset-bottom));
-    left: 0;
-    display: flex;
-    align-items: center;
-    gap: 13px;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    width: max-content;
-    max-width: calc(100vw - 24px);
-    margin: 0 auto;
-    padding: 11px 12px 11px 14px;
-    background: var(--card);
-    border: 1px solid var(--accent);
-    border-radius: 14px;
-    box-shadow: 0 10px 34px rgb(0 0 0 / 0.45);
+    left: 12px;
+    pointer-events: none;
   }
-  .done.bad {
-    border-color: var(--stop);
-  }
-  .bad .sign {
-    color: var(--stop);
-    background: none;
-  }
-  .sign {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    color: var(--accent);
-    background: var(--soft);
-    border-radius: 10px;
-  }
-  .words {
-    flex: 1;
-    display: grid;
-    min-width: 0;
-    padding-right: 10px;
+  .place > :global(*) {
+    pointer-events: auto;
   }
   @media (max-width: 760px) {
-    .bad .words {
-      flex-basis: calc(100% - 60px);
-    }
-    .done {
+    .place {
       bottom: calc(86px + env(safe-area-inset-bottom));
     }
   }
