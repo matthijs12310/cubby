@@ -82,6 +82,13 @@ import sys, modal
 modal.Dict.from_name(sys.argv[1], create_if_missing=True)["version"] = sys.argv[2]
 """
 
+# The Cubby that was on before this deploy. One from before 0.28.2 did not save its container.
+OLD_CONTAINER = """
+import sys, modal
+now = modal.Dict.from_name(sys.argv[1], create_if_missing=True).get("dashboard") or {}
+print(now["id"] if now and now["started"] < float(sys.argv[2]) else "")
+"""
+
 NEWEST = re.search(r'(?m)^version = "(.+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))[1]  # what we deploy
 
 lock = threading.Lock()
@@ -89,7 +96,7 @@ state: dict = {"step": "look"}  # look, login, form, busy, done, error
 login_proc: subprocess.Popen | None = None
 theme = {"id": "", "error": ""}
 theme_lock = threading.Lock()
-LONGEST_WAIT = 240  # seconds, for the new Cubby to wake up. Then we show the link anyway
+LONGEST_WAIT = 45  # seconds, for the new Cubby to wake up. Then we show the link anyway
 MOST_LOGINS = 20  # tries to get a login with a code
 
 
@@ -248,6 +255,7 @@ def deploy(passphrase: str, region: str) -> None:
         (ROOT / "logs" / "deploy.log").write_text(out, encoding="utf-8")
         return set_state(step="error", text="The deploy did not work", log=tail(out), back="look")
     set_state(step="busy", text="Starting Cubby", started=started)
+    stop_old(started)
     wait_until_new(url[0])
     with theme_lock:  # a theme that was picked just now is saved first
         pass
@@ -257,18 +265,26 @@ def deploy(passphrase: str, region: str) -> None:
 
 
 def wait_until_new(url: str) -> None:
-    """After an update Modal lets the old Cubby answer until the new one is awake. That takes up to a few minutes, and
-    then you would open the old one. A game that is on goes on, so we can't just stop the old one."""
+    """The old one can still give some answers while it closes. So we want a few new ones in a row."""
     mark = f'name="cubby-version" content="{NEWEST}"'
     end = time.time() + LONGEST_WAIT
-    while time.time() < end:
+    new_ones = 0
+    while new_ones < 3 and time.time() < end:
         try:
             with urllib.request.urlopen(f"{url}/login", timeout=30) as answer:
-                if mark in answer.read(20_000).decode("utf-8", "replace"):
-                    return
+                new_ones = new_ones + 1 if mark in answer.read(20_000).decode("utf-8", "replace") else 0
         except OSError:
-            pass
-        time.sleep(3)
+            new_ones = 0
+        time.sleep(1)
+
+
+def stop_old(before: float) -> None:
+    """Modal starts the new Cubby only when the old one is gone, and the old one stays on for as long as you use it.
+    So we stop its container. Servers have their own containers: a game that is on goes on."""
+    rc, out = run(["-c", OLD_CONTAINER, DICT, str(before)])
+    old = re.search(r"\bta-\w+", out)
+    if not rc and old:
+        run(["-m", "modal", "container", "stop", "--graceful", "--yes", old[0]])
 
 
 class Page(BaseHTTPRequestHandler):

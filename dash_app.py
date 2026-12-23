@@ -6,6 +6,7 @@ It starts the other functions. Their code is in servers/.
 """
 
 import os
+import time
 from pathlib import Path
 
 import modal
@@ -15,7 +16,7 @@ ROOT = Path(__file__).resolve().parent
 # refuses the newest one. So: the newest one that this program knows.
 NEW_BUILDER = Path(modal.__file__).parent / "builder" / "2026.10.txt"
 os.environ.setdefault("MODAL_IMAGE_BUILDER_VERSION", "2026.10" if NEW_BUILDER.exists() else "2025.06")
-VERSION = "0.28.1"  # shown under the name in the dashboard; keep pyproject.toml the same
+VERSION = "0.28.2"  # shown under the name in the dashboard; keep pyproject.toml the same
 
 
 def _setting(name: str, default: str) -> str:
@@ -231,4 +232,6 @@ def cubby():
         send_files=cubby_send,
         receive_files=cubby_receive,
     )
+    # For the setup: it stops this container after an update, or the old Cubby stays on.
+    state_dict.put("dashboard", {"id": os.environ.get("MODAL_TASK_ID", ""), "started": time.time()})
     return create_app(parts, VERSION, web_folder=Path("/opt/web"), novnc_folder=Path("/opt/novnc"))
