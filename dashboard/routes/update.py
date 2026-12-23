@@ -11,15 +11,23 @@ from fastapi import APIRouter
 from ..cubby import Cubby
 from ..errors import ApiError
 
-NEWEST = "https://raw.githubusercontent.com/matthijs12310/cubby/main/pyproject.toml"
-LOOK_AGAIN_SECONDS = 3600
+COMMITS = "https://github.com/matthijs12310/cubby/info/refs?service=git-upload-pack"
+FILE = "https://raw.githubusercontent.com/matthijs12310/cubby/{}/pyproject.toml"
+LOOK_AGAIN_SECONDS = 300
+SECONDS_BETWEEN_PRESSES = 5
 
 
 def read_newest() -> str:
-    """Like "0.28.0"."""
-    request = urllib.request.Request(NEWEST, headers={"User-Agent": "cubby"})
+    """Like "0.28.0". GitHub gives an old file for 5 minutes after a change. So first we ask git what the newest commit is,
+    and then for the file of that commit."""
+    commit = re.search(r"([0-9a-f]{40}) refs/heads/main\b", _read(COMMITS))[1]
+    return re.search(r'(?m)^version = "(\d+\.\d+\.\d+)"', _read(FILE.format(commit)))[1]
+
+
+def _read(url: str) -> str:
+    request = urllib.request.Request(url, headers={"User-Agent": "cubby"})
     with urllib.request.urlopen(request, timeout=10) as answer:
-        return re.search(r'(?m)^version = "(\d+\.\d+\.\d+)"', answer.read(20_000).decode())[1]
+        return answer.read(200_000).decode("utf-8", "replace")
 
 
 def numbers(version: str) -> list[int]:
@@ -58,17 +66,20 @@ def make_router(cubby: Cubby, version: str) -> APIRouter:
         return now if isinstance(now, dict) and now.get("step") == "error" else None
 
     @router.get("/api/update")
-    async def newest():
+    async def newest(now: bool = False):
         """`newest` is "" when GitHub does not answer. A page that is open since before the update sees it in `version`.
+        `now`: you pressed the version number, so it looks at once, and tells it when GitHub does not answer.
         `work`: the update that is going on, or that went wrong."""
         if not is_saved:
             await save_own()
-        if time.monotonic() - last["at"] > LOOK_AGAIN_SECONDS:
+        if time.monotonic() - last["at"] > (SECONDS_BETWEEN_PRESSES if now else LOOK_AGAIN_SECONDS):
             last["at"] = time.monotonic()
             try:
                 last["newest"] = await asyncio.to_thread(read_newest)
             except Exception as error:
                 print(f"[update] {error!r}", flush=True)
+                if now:
+                    raise ApiError("GitHub does not answer. Try again.", 502) from error
         return {"ok": True, "newest": last["newest"], "version": version, "work": await work_now()}
 
     @router.post("/api/update")

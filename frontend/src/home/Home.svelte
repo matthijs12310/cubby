@@ -5,6 +5,7 @@
   import MessageLine from "../components/MessageLine.svelte";
   import Notice from "../components/Notice.svelte";
   import ThemeButton from "../components/ThemeButton.svelte";
+  import VersionButton from "../components/VersionButton.svelte";
   import { data } from "../lib/data.svelte.js";
   import { isDevbox } from "../lib/desktops.svelte.js";
   import { listedServers } from "../lib/listed-servers.svelte.js";
@@ -22,6 +23,8 @@
   import Credit from "./Credit.svelte";
   import NewIcon from "./NewIcon.svelte";
   import { desktopCard, serverCard } from "./cards.js";
+
+  let { version } = $props();
 
   const servers = $derived(listedServers().map(serverCard));
   const desktops = $derived(data.desktops.filter((desktop) => !isDevbox(desktop)).map(desktopCard));
@@ -62,6 +65,7 @@
 <header>
   <span class="cube"><Icon name="cube" size={24} /></span>
   <strong data-comes-in>Cubby</strong>
+  <span class="version"><VersionButton {version} /></span>
   <h1>Home</h1>
   <div class="money">
     {#if data.loaded}<Credit isOpen={page.name === "home"} {costNow} />{/if}
@@ -134,6 +138,7 @@
   }
   .cube,
   strong,
+  .version,
   .new-version {
     display: none;
   }
@@ -168,9 +173,13 @@
       display: grid;
       color: var(--accent);
     }
-    strong {
+    .version {
       display: block;
       flex: 1;
+      margin-left: -5px;
+    }
+    strong {
+      display: block;
       font-weight: 700;
     }
     header > :global(.only-phone) {

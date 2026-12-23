@@ -4,6 +4,7 @@
   import Icon from "../components/Icon.svelte";
   import ServerIcon from "../components/ServerIcon.svelte";
   import ThemeButton from "../components/ThemeButton.svelte";
+  import VersionButton from "../components/VersionButton.svelte";
   import { data } from "../lib/data.svelte.js";
   import { listedServers } from "../lib/listed-servers.svelte.js";
   import { growIn, openDown, placesIn, smoothSize } from "../lib/motion.svelte.js";
@@ -80,7 +81,10 @@
 
 <nav class="side" aria-label="Main">
   <div class="brand">
-    <Icon name="cube" size={26} /><strong data-comes-in>Cubby</strong><small data-comes-in>{version}</small>
+    <Icon name="cube" size={26} /><strong data-comes-in>Cubby</strong><VersionButton
+      {version}
+      data-comes-in
+    />
   </div>
   <button type="button" class="search" data-comes-in onclick={() => search.open()}>
     <Icon name="search" size={17} /><span>Search</span><kbd>/</kbd>
@@ -224,10 +228,8 @@
   strong {
     font-weight: 700;
   }
-  small {
-    margin-left: auto;
-    color: var(--dim);
-    font-size: 12px;
+  .brand > :global(button) {
+    margin: -4px -4px -4px auto; /* as high as the name */
   }
   .side :global(.it) {
     flex: none;

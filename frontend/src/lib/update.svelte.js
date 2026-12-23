@@ -6,6 +6,8 @@ import { api, wait } from "./api.js";
 
 const UPDATE_PAGE = "https://getcubby.vercel.app";
 const EVERY_MS = 3600 * 1000;
+/** When you come back to this page. Cubby itself does not ask GitHub more often than this. */
+const AGAIN_MS = 300 * 1000;
 /** So long without any answer, and something is wrong. The new one needs some seconds to start. */
 const LONGEST_SILENCE_MS = 120_000;
 const RELOADED = "cubbyReloaded";
@@ -106,24 +108,38 @@ export function tellIfUpdated() {
 }
 
 let timer;
+let lookedAt = 0;
 /** Now, and then every hour. `own` is the version of this page. */
 export async function lookForUpdate(own) {
   ownVersion = own;
   clearTimeout(timer);
   timer = setTimeout(() => lookForUpdate(own), EVERY_MS);
-  const { newest, work } = await api("GET", "/api/update").catch(() => ({}));
+  use(await api("GET", "/api/update").catch(() => ({})));
+}
+
+/** You pressed the version number. Gives true when there is a newer one. */
+export async function lookNow() {
+  use(await api("GET", "/api/update?now=true"));
+  return !!update.newest;
+}
+
+function use({ newest, work }) {
+  if (newest) lookedAt = Date.now();
   if (update.work) return;
-  update.newest = newest && isNewer(newest, own) ? newest : "";
+  if (newest !== undefined) update.newest = newest && isNewer(newest, ownVersion) ? newest : "";
   if (work?.step === "busy") follow(work); // started before a refresh, or on another device
   if (work?.step === "error") update.problem = work.problem;
 }
 
-/** You come back to this page after an update that could not talk to it, like on an iPhone. One time for each version,
-    because an old Cubby can still answer for a moment. */
+/** You come back to this page: is there something new since then? And maybe Cubby was updated somewhere else, then the
+    page opens again. One time for each version, because an old Cubby can still answer for a moment. */
 export function lookWhenYouComeBack(own) {
   document.addEventListener("visibilitychange", async () => {
-    if (document.hidden || !update.newest || update.work) return;
-    const { version } = await api("GET", "/api/update").catch(() => ({}));
+    if (document.hidden || update.work) return;
+    if (!update.newest && Date.now() - lookedAt < AGAIN_MS) return;
+    const answer = await api("GET", "/api/update").catch(() => ({}));
+    use(answer);
+    const { version } = answer;
     const isBusy = document.querySelector("#wizard");
     if (!version || !isNewer(version, own) || isBusy || sessionStorage.getItem(RELOADED) === version) return;
     sessionStorage.setItem(RELOADED, version);

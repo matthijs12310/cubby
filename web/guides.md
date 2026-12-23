@@ -223,7 +223,7 @@ The **Files** tab of a server shows only the files of that server.
 
 ## Update Cubby
 <!-- home save -->
-When there is a newer Cubby, you see **Update** in the menu.
+When there is a newer Cubby, you see **Update** in the menu. Cubby looks for it when you open the page. Press the version number next to the name to look at once.
 
 1. Press it. Cubby updates itself in about half a minute. You do not log in anywhere.
 2. The page opens again as the new version.

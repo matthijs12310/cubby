@@ -66,7 +66,7 @@
   <Menu {version} />
   <main class="main" bind:this={main}>
     <!-- Home stays, so its numbers do not start at zero every time. -->
-    <section class="view" hidden={page.name !== "home"}><Home /></section>
+    <section class="view" hidden={page.name !== "home"}><Home {version} /></section>
     {#if page.name === "minecraft"}
       <section class="view">
         {#if isReady(server)}{#key server.id}<ServerPage {server} />{/key}{/if}
