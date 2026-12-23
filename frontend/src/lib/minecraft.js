@@ -201,6 +201,15 @@ export function joinNow(server) {
   return { address: join.modal || "", isInstead: !!join.modal };
 }
 export const MINEKUBE_ENDING = ".play.minekube.net";
+/** The same as in dashboard/server_settings.py. */
+export const cleanMinekubeName = (text) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+/, "")
+    .slice(0, 16)
+    .replace(/-+$/, "");
+export const minekubeNameProblem = (name) => (name.length < 4 ? "At least 4 letters or numbers" : "");
 
 /** Kind -> the first version that Minekube works on. The same as in servers/software.py. */
 const MINEKUBE_FROM = { paper: "1.17", purpur: "1.17", folia: "1.19.4", fabric: "1.19.4", pumpkin: "26.4" };

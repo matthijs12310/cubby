@@ -72,7 +72,7 @@ For friends on phones and on Windows, with plugins and the best ping. Works on P
 
 1. Open the server, then **Settings**, then **Join address**.
 2. Pick **playit.gg**. The first time you connect it, the account is free.
-3. Turn on **Bedrock players too**. You get a second address.
+3. Turn on **Bedrock players too**, under the address. You get a second address.
 4. Restart the server.
 5. On Bedrock: **Servers**, then **Add server**. Type the Bedrock address at the top of the server page, with port `19132`.
 
@@ -85,7 +85,7 @@ After a big Minecraft update, Geyser can need some days before Bedrock players c
 ## Java and Bedrock, no account
 <!-- settings link -->
 1. Open the server, then **Settings**, then **Join address**.
-2. Pick **Minekube** and a name.
+2. Pick **Minekube** and a name. You can change the name later in the same place.
 3. Restart the server.
 4. Java and Bedrock players use the same address. On Bedrock the port is `19132`.
 

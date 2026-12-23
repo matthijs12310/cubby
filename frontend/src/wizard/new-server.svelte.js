@@ -7,7 +7,9 @@ import {
   costPerHour,
   customSize,
   gameOf,
+  cleanMinekubeName,
   isBedrock,
+  minekubeNameProblem,
   isTerraria,
   kindOf,
   MINEKUBE_ENDING,
@@ -259,15 +261,10 @@ export class NewServer {
 
   /** Checks what is typed in the Minekube step. */
   isMinekubeRight() {
-    this.minekubeName = this.minekubeName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "");
-    if (this.minekubeName.length < 4) {
-      this.showError("minekubeName", "At least 4 letters or numbers", true);
-      return false;
-    }
-    return true;
+    this.minekubeName = cleanMinekubeName(this.minekubeName);
+    const problem = minekubeNameProblem(this.minekubeName);
+    if (problem) this.showError("minekubeName", problem, true);
+    return !problem;
   }
 
   // ---- the draft

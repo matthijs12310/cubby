@@ -1,11 +1,12 @@
 <!-- The address where players join. A press opens the same choices as for a new server. -->
 <script>
   import Group from "./Group.svelte";
-  import CopyButton from "../../components/CopyButton.svelte";
+  import MinekubeName from "./MinekubeName.svelte";
+  import BedrockPlayers from "./BedrockPlayers.svelte";
   import FadingText from "../../components/FadingText.svelte";
   import Fill from "../../components/Fill.svelte";
   import Icon from "../../components/Icon.svelte";
-  import { ADDRESSES, bedrockAddress, isBedrock, MINEKUBE_ENDING } from "../../lib/minecraft.js";
+  import { ADDRESSES, canAddBedrock, isBedrock, MINEKUBE_ENDING } from "../../lib/minecraft.js";
   import { wizard } from "../../wizard/wizard.svelte.js";
   import { playitProgress } from "../playit-progress.js";
 
@@ -22,7 +23,6 @@
       modal: "New address each start",
     }[kind.id],
   );
-  const bedrock = $derived(isBedrock(server) ? "" : bedrockAddress(server));
   const isAddress = $derived(!connecting && kind.id !== "modal");
 </script>
 
@@ -36,11 +36,8 @@
     </span>
     <i class="arrow"></i>
   </button>
-  {#if bedrock}
-    <div class="row for-bedrock" title="For Bedrock players. Port 19132">
-      <Icon name="phone" /><span class="grow"><CopyButton text={bedrock} /></span>
-    </div>
-  {/if}
+  {#if kind.id === "minekube"}<MinekubeName {server} />
+  {:else if canAddBedrock(server)}<BedrockPlayers {server} />{/if}
 </Group>
 
 <style>
@@ -65,10 +62,6 @@
   }
   .address:active {
     transform: scale(0.98);
-  }
-  .for-bedrock {
-    gap: 13px;
-    padding-left: 13px;
   }
   .address > :global(*) {
     position: relative;

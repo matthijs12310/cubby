@@ -12,6 +12,7 @@ const NAMES = {
   joins: "Other versions",
   join_to_start: "Join to start",
   address: "Join address",
+  bedrock: "Bedrock players",
   motd: "Message",
   difficulty: "Difficulty",
   gamemode: "Game mode",

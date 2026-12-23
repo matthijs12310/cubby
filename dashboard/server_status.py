@@ -142,8 +142,9 @@ def changed_settings(run: dict, config: dict, status: dict) -> list[str]:
         changed.append("joins")
     if bool(started_with.get("gate_token")) != bool(config.get("gate_token")):
         changed.append("join_to_start")
-    if (bedrock_address(started_with) != bedrock_address(config)
-            or (config.get("address") == "minekube" and not status["join"]["minekube"])):
+    if bedrock_address(started_with) != bedrock_address(config):
+        changed.append("bedrock")
+    if config.get("address") == "minekube" and not status["join"]["minekube"]:
         changed.append("address")
     return changed
 

@@ -13,7 +13,12 @@ export const SETTINGS_PARTS = [
     icon: "pad",
     words: "difficulty mode players pvp whitelist seed password motd",
   },
-  { id: "address", name: "Join address", icon: "link", words: "playit minekube modal bedrock" },
+  {
+    id: "address",
+    name: "Join address",
+    icon: "link",
+    words: "playit minekube modal bedrock phone console geyser",
+  },
   { id: "friends", name: "Friends can start it", icon: "play", words: "link join to start railway" },
   { id: "delete", name: "Delete", icon: "x", isRed: true, words: "remove reset world" },
 ];
