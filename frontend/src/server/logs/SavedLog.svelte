@@ -126,7 +126,7 @@
   }
   @media (max-width: 760px) {
     .saved-log {
-      height: calc(100dvh - 240px - var(--addresses, 0px) - var(--notice, 0px) - var(--restart, 0px));
+      height: calc(100dvh - 300px - var(--notice, 0px) - var(--restart, 0px));
     }
     pre {
       padding: 12px;

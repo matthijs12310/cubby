@@ -61,7 +61,7 @@
   });
 </script>
 
-<div class="shell">
+<div class={["shell", { docked: server }]}>
   <Menu {version} />
   <main class="main" bind:this={main}>
     <!-- Home stays, so its numbers do not start at zero every time. -->
@@ -122,6 +122,10 @@
     .main {
       height: 100%;
       padding: calc(14px + env(safe-area-inset-top)) 14px calc(84px + env(safe-area-inset-bottom));
+    }
+    /* The buttons of the server are above the menu */
+    .docked .main {
+      padding-bottom: calc(144px + env(safe-area-inset-bottom));
     }
   }
   /* An icon from before 2026-12-23 has the page under the clock, and then iOS says that it is less high than it is. */

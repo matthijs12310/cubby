@@ -74,7 +74,7 @@ For friends on phones and on Windows, with plugins and the best ping. Works on P
 2. Pick **playit.gg**. The first time you connect it, the account is free.
 3. Turn on **Bedrock players too**, under the address. You get a second address.
 4. Restart the server.
-5. On Bedrock: **Servers**, then **Add server**. Type the Bedrock address at the top of the server page, with port `19132`.
+5. On Bedrock: **Servers**, then **Add server**. Type the Bedrock address of the server page, with port `19132`.
 
 > There is nothing to install or set up: Cubby loads Geyser and Floodgate for you. Your friends do not need a Java account.
 

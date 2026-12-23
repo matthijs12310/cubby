@@ -1,22 +1,21 @@
-<!-- The top of the page: icon, name, state, Start or Stop, and the address. -->
+<!-- The top of the page: icon, name, state, Start or Stop, and the address. On a phone the buttons and the address are
+     at the bottom (ServerDock.svelte). -->
 <script>
   import CopyButton from "../components/CopyButton.svelte";
   import FadingText from "../components/FadingText.svelte";
   import HelpButton from "../components/HelpButton.svelte";
   import Icon from "../components/Icon.svelte";
   import IconButton from "../components/IconButton.svelte";
-  import PowerButton from "../components/PowerButton.svelte";
-  import { askRestart, askStop } from "../lib/ask-power.js";
-  import { ask } from "../lib/bubble.svelte.js";
   import { data } from "../lib/data.svelte.js";
   import { bedrockNow, isTerraria, joinNow, steamLink } from "../lib/minecraft.js";
-  import { openDown, openSideways, smoothSize } from "../lib/motion.svelte.js";
+  import { openSideways, smoothSize } from "../lib/motion.svelte.js";
   import { linkTo, open } from "../lib/page.svelte.js";
-  import { isOff, serverPower } from "../lib/power.js";
-  import { isRunning, restartServer, startServer, stopServer } from "../lib/servers.svelte.js";
+  import { isOff } from "../lib/power.js";
+  import { isRunning } from "../lib/servers.svelte.js";
   import { screen } from "../lib/screen.svelte.js";
   import { SERVER_STATUS, statusColor } from "../lib/text.js";
   import { pickIcon } from "./icon.js";
+  import ServerPower from "./ServerPower.svelte";
   import { playitProgress } from "./playit-progress.js";
 
   let {
@@ -29,7 +28,6 @@
 
   const live = $derived(server.state);
   const color = $derived(statusColor(live.status));
-  const power = $derived(serverPower(live));
   const statusText = $derived.by(() => {
     if (data.problem) return "No connection";
     const isMoving = !isRunning(server) && !isOff(live.status);
@@ -43,33 +41,6 @@
   });
   const { address } = $derived(joinNow(server));
   const bedrock = $derived(bedrockNow(server));
-  /** On a phone two addresses are a line of their own, under the name. */
-  const openAddress = (node) =>
-    screen.isPhone && node.matches(".both") ? openDown(node) : openSideways(node);
-
-  const run = (work) => work.catch((error) => message.error(error.message));
-
-  /** The small button next to the cube. While it starts it can still stop as usual. */
-  const endNow = $derived.by(() => {
-    if (["on", "off"].includes(power.power)) return null;
-    const isTooEarlyOrLate = ["stopping", "preparing", "restarting"].includes(live.status);
-    if (isTooEarlyOrLate) return { label: "Force stop", press: forceStop };
-    return { label: "Stop", press: () => run(stopServer(server.id)) };
-  });
-
-  async function forceStop(event) {
-    const button = event.currentTarget;
-    if (await ask(button, "Force stop?", "The last minutes are not saved.", "Force stop", "Wait"))
-      run(stopServer(server.id, { force: true }));
-  }
-
-  async function stop(button) {
-    if (await askStop(server, button)) run(stopServer(server.id));
-  }
-
-  async function restart(event) {
-    if (await askRestart(server, event.currentTarget)) run(restartServer(server.id));
-  }
 
   // The name gets wider with another state, and Start is next to it.
   let who = $state();
@@ -78,27 +49,9 @@
     "width",
     () => statusText,
   );
-  let buttons = $state();
-  smoothSize(
-    () => buttons,
-    "width",
-    () => [power.power, endNow?.label],
-  );
 </script>
 
-<header
-  class={["head", { "has-address": address && !bedrock, asleep: isAsleep }]}
-  style:--letters={server.name.length}
->
-  <button
-    type="button"
-    class="btn square back"
-    title="Home"
-    aria-label="Home"
-    onclick={() => open(linkTo.home())}
-  >
-    <i class="arrow"></i>
-  </button>
+<header class={["head", { asleep: isAsleep }]} style:--letters={server.name.length}>
   <IconButton
     {server}
     class="server-icon {color}"
@@ -107,30 +60,15 @@
     onclick={(event) => pickIcon(server, event.currentTarget, message)}
   />
   <div class="who" data-part="who" bind:this={who}>
-    <h1 class={["one-line", { long: server.name.length > 20 }]} title={server.name}>{server.name}</h1>
+    <h1 class="one-line" title={server.name}>{server.name}</h1>
     <i class="dot phone-dot {color}"></i>
     <span class="row dim status"
       ><i class="dot {color}"></i><FadingText class="one-line" text={statusText} /></span
     >
   </div>
-  <div class="row actions" data-part="act" bind:this={buttons} inert={!data.areServersReal}>
-    <PowerButton id={server.id} {...power} onstart={() => run(startServer(server.id))} onstop={stop} />
-    {#if power.power === "on"}
-      <button type="button" class="btn square" title="Restart" aria-label="Restart" onclick={restart}
-        ><Icon name="restart" size={17} /></button
-      >
-    {/if}
-    {#if endNow}
-      <button
-        type="button"
-        class="btn square danger"
-        title={endNow.label}
-        aria-label={endNow.label}
-        onclick={endNow.press}><Icon name="x" size={16} /></button
-      >
-    {/if}
-  </div>
-  {#if connecting}
+  {#if !screen.isPhone}<ServerPower {server} {message} />{/if}
+  {#if screen.isPhone}<!-- nothing: see ServerDock.svelte -->
+  {:else if connecting}
     <div class="join" data-part="join" transition:openSideways>
       <button type="button" class="btn filling-button draw" disabled>
         <cube-draw key="{server.id}:playit:false" to={connecting.part}></cube-draw><FadingText
@@ -139,7 +77,11 @@
       </button>
     </div>
   {:else if address}
-    <div class={["join", { row: isTerraria(server), both: bedrock }]} data-part="join" transition:openAddress>
+    <div
+      class={["join", { row: isTerraria(server), both: bedrock }]}
+      data-part="join"
+      transition:openSideways
+    >
       {#if isTerraria(server)}
         <!-- Terraria asks for the address and the port in two fields. -->
         {@const [host, port = "7777"] = address.split(":")}
@@ -169,7 +111,6 @@
 </header>
 
 <style>
-  .back,
   .phone-dot {
     display: none;
   }
@@ -187,7 +128,7 @@
     margin: -8px 0; /* the header stays as high as with one address */
     font-size: 13px;
   }
-  .head:has(.both) .actions {
+  .head:has(.both) > :global(.actions) {
     flex: none; /* in a narrow window the name and the addresses get shorter */
   }
   .both :global(.btn) {
@@ -196,10 +137,6 @@
     padding: 0 9px;
     font-size: 12.5px;
     border-radius: 8px;
-  }
-  .join i {
-    transform: scaleX(0);
-    transition-duration: 3s;
   }
 
   /* Off: big, in the middle */
@@ -265,7 +202,7 @@
   .head.asleep .status .dot {
     display: block;
   }
-  .head.asleep .actions :global(.btn) {
+  .head.asleep > :global(.actions .btn) {
     width: auto;
     min-width: 176px;
     height: 58px;
@@ -273,10 +210,6 @@
     padding: 0 28px;
     font-size: 19px;
     border-radius: 15px;
-  }
-  /* It goes away: the name flies here */
-  .head.asleep .join[inert] {
-    display: none;
   }
   .head.asleep .last-log {
     color: var(--dim);
@@ -300,113 +233,40 @@
     }
   }
 
-  @media (max-width: 760px) {
-    .head.asleep > :global(.help-button) {
-      top: 0;
-    }
-    .head.asleep .back {
-      position: absolute;
-      top: 0;
-      left: 0;
-    }
-    .head.asleep .phone-dot {
-      display: none;
-    }
-    .head.asleep .join {
-      align-self: center;
-      height: auto;
-    }
-  }
-
-  /* Phones: the name with the address or the state under it, and Start or Stop as a square */
+  /* Phones: the name, and the state under it */
   @media (max-width: 760px) {
     .head {
       display: grid;
-      grid-template-columns: auto auto minmax(0, 1fr) auto auto;
-      gap: 2px 8px;
+      grid-template-columns: auto minmax(16px, 1fr) auto;
+      gap: 2px 9px;
     }
     .head > :global(.server-icon),
     .status .dot {
       display: none;
     }
-    .back {
-      grid-row: 1 / 3;
-      display: grid;
-      margin-right: 4px;
-    }
-    .back .arrow {
-      margin-left: 4px;
-      transform: rotate(135deg);
-    }
     .who {
       display: contents;
     }
     h1 {
-      grid-area: 1 / 2;
-      font-size: 18px;
-    }
-    .long {
-      font-size: 15.5px;
-      letter-spacing: -0.02em;
+      grid-area: 1 / 1;
+      font-size: 20px;
     }
     .phone-dot {
-      grid-area: 1 / 3;
+      grid-area: 1 / 2;
       display: block;
     }
-    .actions {
-      grid-area: 1 / 4 / 3 / 5;
+    .status {
+      grid-area: 2 / 1 / 3 / 3;
+      font-size: 14px;
     }
     .head > :global(.help-button) {
-      grid-area: 1 / 5 / 3 / 6;
+      grid-area: 1 / 3 / 3 / 4;
     }
-    .status,
-    .join {
-      grid-area: 2 / 2 / 3 / 4;
-      height: 32px;
-      font-size: 13.5px;
-      transition: opacity 0.25s;
+    .head.asleep > :global(.help-button) {
+      top: 0;
     }
-    .join {
-      justify-self: start;
-      max-width: 100%;
-    }
-    .head.has-address .status,
-    .head:not(.has-address) .join:not(.both) {
-      opacity: 0;
-      pointer-events: none;
-    }
-    .join :global(.btn) {
-      position: relative;
-      max-width: 100%;
-      height: 32px;
-      padding: 0 11px;
-      font-weight: 500;
-      border-radius: 9px;
-    }
-    /* Easy to press: a bit more than what you see */
-    .join :global(.btn)::after {
-      content: "";
-      position: absolute;
-      inset: -6px 0;
-    }
-    .head .join.both {
-      grid-area: 3 / 1 / 4 / 6;
-      justify-self: stretch;
-      gap: 6px 10px;
-      height: auto;
-      margin: 8px 0 0;
-    }
-    .both :global(.btn)::after {
-      inset: -3px 0;
-    }
-    .join .steam {
-      display: none; /* phones have no Steam */
-    }
-    .join :global(.mono) {
-      font-size: 12.5px;
-    }
-    .join .filling-button {
-      font-size: 12.5px;
+    .head.asleep .phone-dot {
+      display: none;
     }
   }
 </style>

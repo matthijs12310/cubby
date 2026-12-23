@@ -1107,12 +1107,6 @@ button.tile:active {
 .whole-page:has(> .restart) {
   --restart: 73px;
 }
-/* And for the line with two addresses, on phones */
-@media (max-width: 760px) {
-  .whole-page:has(.join.both) {
-    --addresses: 70px;
-  }
-}
 .head {
   display: flex;
   align-items: center;
@@ -1442,7 +1436,7 @@ button.tile:active {
     flex: 1;
     padding: 0 8px;
   }
-  /* One line: the name with the address or the state under it, and Start or Stop as a square */
+  /* A desktop: one line, with Start or Stop as a square */
   .who {
     flex: 1;
     margin: 0;

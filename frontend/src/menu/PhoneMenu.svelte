@@ -1,10 +1,13 @@
-<!-- The menu at the bottom of a phone. With a server open it has the tabs of that server. -->
+<!-- The menu at the bottom of a phone. With a server open it has the tabs of that server, and its buttons above
+     them. -->
 <script>
   import Icon from "../components/Icon.svelte";
   import { data, findServer } from "../lib/data.svelte.js";
-  import { followPicked } from "../lib/motion.svelte.js";
+  import { followPicked, openDown } from "../lib/motion.svelte.js";
   import { isAtConnections, linkTo, open, page } from "../lib/page.svelte.js";
+  import { screen } from "../lib/screen.svelte.js";
   import { search } from "../search/search.svelte.js";
+  import ServerDock from "../server/ServerDock.svelte";
   import { currentTab, tabsOf, wantsToJoin } from "../server/tabs.js";
   import { wizard } from "../wizard/wizard.svelte.js";
 
@@ -41,22 +44,25 @@
 </script>
 
 <nav class="phone-menu" aria-label="Phone menu">
-  <u {@attach followPicked("[aria-current]", () => [current, buttons.length])}></u>
-  {#key !!server}
-    <div class={{ many: buttons.length > 6 }}>
-      {#each buttons as { id, name, icon, isCurrent, hasNews, press }, index (id)}
-        <button
-          type="button"
-          class={{ news: hasNews }}
-          style:--delay="{index * 30}ms"
-          aria-current={isCurrent ? "page" : undefined}
-          onclick={press}
-        >
-          <Icon name={icon} size={21} /><span>{name}</span>
-        </button>
-      {/each}
-    </div>
-  {/key}
+  {#if server && screen.isPhone}<div transition:openDown><ServerDock {server} /></div>{/if}
+  <div class="places">
+    <u {@attach followPicked("[aria-current]", () => [current, buttons.length])}></u>
+    {#key !!server}
+      <div class={["buttons", { many: buttons.length > 6 }]}>
+        {#each buttons as { id, name, icon, isCurrent, hasNews, press }, index (id)}
+          <button
+            type="button"
+            class={{ news: hasNews }}
+            style:--delay="{index * 30}ms"
+            aria-current={isCurrent ? "page" : undefined}
+            onclick={press}
+          >
+            <Icon name={icon} size={21} /><span>{name}</span>
+          </button>
+        {/each}
+      </div>
+    {/key}
+  </div>
 </nav>
 
 <style>
@@ -73,7 +79,10 @@
       background: var(--side);
       border-top: 1px solid var(--line);
     }
-    div {
+    .places {
+      position: relative;
+    }
+    .buttons {
       display: flex;
       gap: 4px;
     }
@@ -84,7 +93,7 @@
       border-radius: 12px;
       background: var(--soft);
     }
-    button {
+    .buttons button {
       position: relative;
       flex: 1;
       display: grid;
@@ -108,14 +117,14 @@
     .many button {
       font-size: 11px;
     }
-    button:active {
+    .buttons button:active {
       transform: scale(0.93);
     }
-    [aria-current] {
+    .buttons [aria-current] {
       color: var(--accent);
     }
     /* Someone wants to join */
-    button::after {
+    .buttons button::after {
       content: "";
       position: absolute;
       left: calc(50% + 7px);
@@ -127,7 +136,7 @@
       transform: scale(0);
       transition: transform 0.28s var(--ease);
     }
-    .news::after {
+    .buttons .news::after {
       transform: none;
     }
   }
