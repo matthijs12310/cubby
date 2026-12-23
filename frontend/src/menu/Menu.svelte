@@ -5,11 +5,12 @@
   import ThemeButton from "../components/ThemeButton.svelte";
   import { data } from "../lib/data.svelte.js";
   import { listedServers } from "../lib/listed-servers.svelte.js";
-  import { growIn, placesIn, smoothSize } from "../lib/motion.svelte.js";
+  import { growIn, openDown, placesIn, smoothSize } from "../lib/motion.svelte.js";
   import { iconOf, isDevbox } from "../lib/desktops.svelte.js";
   import { linkTo, open, page } from "../lib/page.svelte.js";
   import { logOut } from "../lib/service-worker.js";
   import { statusColor } from "../lib/text.js";
+  import { UPDATE_PAGE, update } from "../lib/update.svelte.js";
   import { search } from "../search/search.svelte.js";
   import { wizard } from "../wizard/wizard.svelte.js";
 
@@ -118,6 +119,11 @@
     {@render desktops("Devboxes", data.desktops.filter(isDevbox))}
   </div>
   <span class="grow"></span>
+  {#if update.newest}
+    <a class="it update" href={UPDATE_PAGE} target="_blank" rel="noopener" transition:openDown>
+      <Icon name="save" /><span>Update to {update.newest}</span>
+    </a>
+  {/if}
   {@render pageButton("playit", "link", "playit")}
   {@render pageButton("files", "folder", "Files")}
   {@render pageButton("move", "move", "Move")}
@@ -240,6 +246,9 @@
     background: var(--soft);
   }
   .it[aria-current] {
+    color: var(--accent);
+  }
+  .it.update {
     color: var(--accent);
   }
   .it.deleting {

@@ -48,7 +48,7 @@ LOOK = """
 import json, sys, modal
 from modal.exception import NotFoundError
 app, secret, state = sys.argv[1:]
-out = {"installed": False, "region": "", "url": "", "theme": ""}
+out = {"installed": False, "region": "", "url": "", "theme": "", "version": ""}
 try:
     modal.Secret.from_name(secret).hydrate()
     out["installed"] = True
@@ -63,7 +63,9 @@ for web, region in {"eu-west": "eu", "us-east": "us", "us-west": "us-west", "ap-
     except NotFoundError:
         pass
 try:
-    out["theme"] = modal.Dict.from_name(state).get("theme") or ""
+    saved = modal.Dict.from_name(state)
+    out["theme"] = saved.get("theme") or ""
+    out["version"] = saved.get("version") or ""
 except NotFoundError:
     pass
 print(json.dumps(out))
@@ -73,6 +75,13 @@ SAVE_THEME = """
 import sys, modal
 modal.Dict.from_name(sys.argv[1], create_if_missing=True)["theme"] = sys.argv[2]
 """
+
+SAVE_VERSION = """
+import sys, modal
+modal.Dict.from_name(sys.argv[1], create_if_missing=True)["version"] = sys.argv[2]
+"""
+
+NEWEST = re.search(r'(?m)^version = "(.+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))[1]  # what we deploy
 
 lock = threading.Lock()
 state: dict = {"step": "look"}  # look, login, form, busy, done, error
@@ -130,7 +139,13 @@ def look() -> None:
         return set_state(step="error", text="Could not read your Modal account", log=tail(out), back="look")
     now = found.pop("theme", "")
     theme.update(id=now if now in THEMES else "", error="")
-    set_state(step="form", workspace=who[1], **found)
+    # A Cubby from before 0.28.0 did not save its version. Then we don't know it, and it can be updated.
+    is_newest = bool(found["installed"] and found["url"] and found["version"] and numbers(found["version"]) >= numbers(NEWEST))
+    set_state(step="form", workspace=who[1], newest=NEWEST, is_newest=is_newest, **found)
+
+
+def numbers(version: str) -> list[int]:
+    return [int(number) for number in re.findall(r"\d+", version)]
 
 
 def login() -> None:
@@ -231,6 +246,7 @@ def deploy(passphrase: str, region: str) -> None:
         return set_state(step="error", text="The deploy did not work", log=tail(out), back="look")
     with theme_lock:  # a theme that was picked just now is saved first
         pass
+    run(["-c", SAVE_VERSION, DICT, NEWEST])
     print(f"  Dashboard: {url[0]}\n")
     set_state(step="done", url=url[0])
 
@@ -276,7 +292,10 @@ class Page(BaseHTTPRequestHandler):
         name = "setup.html" if self.path.split("?")[0] == "/" else self.path.split("?")[0].removeprefix("/static/")
         if name not in FILES:
             return self._json({"ok": False}, 404)
-        self._send(200, (ROOT / "web" / name).read_bytes(), FILES[name])
+        content = (ROOT / "web" / name).read_bytes()
+        if name == "setup.html":
+            content = content.replace(b"{{VERSION}}", NEWEST.encode())
+        self._send(200, content, FILES[name])
 
     def do_POST(self) -> None:
         # A page of another site cannot send this header without our permission.

@@ -8,6 +8,7 @@ import { holdStill, moveAgain } from "./lib/motion.svelte.js";
 import { refresh } from "./lib/refresh.js";
 import { recall, rememberWhenClosed } from "./lib/remember.js";
 import { startServiceWorker } from "./lib/service-worker.js";
+import { lookForUpdate } from "./lib/update.svelte.js";
 import { wizard } from "./wizard/wizard.svelte.js";
 
 const app = document.querySelector("#app");
@@ -16,6 +17,7 @@ const app = document.querySelector("#app");
 const scrollBack = recall();
 help.recall();
 if (scrollBack) holdStill();
+lookForUpdate(app.dataset.version);
 mount(App, { target: app, props: { version: app.dataset.version } });
 flushSync();
 scrollBack?.();

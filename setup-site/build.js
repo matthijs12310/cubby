@@ -10,6 +10,7 @@ for (const name of ["style.css", "themes.css", "cube.js", "cubby.svg"])
   cpSync(new URL(name, web), new URL(`static/${name}`, out));
 
 const page = readFileSync(new URL("setup.html", web), "utf8");
-const hosted = page.replace('<html lang="en">', '<html lang="en" data-hosted>');
-if (hosted === page) throw new Error("web/setup.html has another <html> now");
+const [, version] = readFileSync(new URL("../pyproject.toml", import.meta.url), "utf8").match(/^version = "(.+)"/m);
+const hosted = page.replace("{{VERSION}}", version).replace('<html lang="en">', '<html lang="en" data-hosted>');
+if (!hosted.includes("data-hosted")) throw new Error("web/setup.html has another <html> now");
 writeFileSync(new URL("index.html", out), hosted);

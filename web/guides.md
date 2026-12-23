@@ -180,6 +180,13 @@ Every time the server is on, Cubby saves its log. The newest 30 stay.
 
 The **Files** tab of a server shows only the files of that server.
 
+## Update Cubby
+<!-- home save -->
+When there is a newer Cubby, you see **Update** in the menu.
+
+1. Press it. The setup page opens.
+2. Log in with the same Modal account and press **Update**. Your passphrase, servers and worlds stay. Have you the newest one already? Then the page opens your Cubby.
+
 ## Move to another account
 <!-- move move -->
 For when you want your Cubby on another Modal account.
@@ -193,7 +200,7 @@ For when you want your Cubby on another Modal account.
 - The friends links are new. The old ones send your friends on, as long as the old Cubby is there.
 - Desktops and devboxes can't go along. Download your files from them first.
 
-> The old account needs some credit left, or the old Cubby can't send anything.
+> The old account needs some credit left, or the old Cubby can't send anything. A move costs a few cents. Above 1 TB in a month, Modal also asks $0.04 per GB.
 
 ## Desktops
 <!-- desktop monitor -->

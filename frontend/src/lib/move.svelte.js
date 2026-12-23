@@ -15,6 +15,13 @@ export const move = $state({
   code: "",
 });
 
+/** What a move costs about, in dollars. Both accounts have a small computer on while it copies: together $0.24 an hour.
+    We count with 25 MB per second and one minute extra. */
+export function costOfMove(bytes) {
+  const hours = (bytes / 25e6 + 60) / 3600;
+  return Math.max(0.01, hours * 0.24);
+}
+
 /** Goes up with every change here, so an older answer is not shown. */
 let changes = 0;
 

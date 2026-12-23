@@ -7,7 +7,8 @@
   import WorkButton from "../components/WorkButton.svelte";
   import { ask } from "../lib/bubble.svelte.js";
   import { Message } from "../lib/message.svelte.js";
-  import { makeCode, move, stopSending } from "../lib/move.svelte.js";
+  import { costOfMove, makeCode, move, stopSending } from "../lib/move.svelte.js";
+  import { dollars } from "../lib/text.js";
 
   const STEPS = ["start", "code", "copying", "done"];
   const message = new Message();
@@ -42,6 +43,11 @@
       <Icon name="send" size={34} />
       <b class="big">To another account</b>
       <span class="dim">Your servers go along, with their worlds and addresses</span>
+      <span class="cost"
+        ><Icon name="wallet" size={18} />Costs about {dollars(costOfMove(1e9))}, or {dollars(
+          costOfMove(1e10),
+        )} for 10 GB. Keep that left on this account.</span
+      >
       <WorkButton class="primary" icon="link" {message} onclick={make}>Make a code</WorkButton>
     {:else if step === "code"}
       <b class="big">Paste this in your new Cubby</b>

@@ -11,6 +11,7 @@ from . import pages, routes
 from .cubby import Cubby, ModalParts
 from .errors import ApiError
 from .login import Login
+from .routes import update
 
 SERVER_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
 
@@ -48,6 +49,7 @@ def create_app(parts: ModalParts, version: str, web_folder: Path, novnc_folder: 
 
     for subject in routes.PRIVATE:
         app.include_router(subject.make_router(cubby), dependencies=[Depends(login.must_be_logged_in)])
+    app.include_router(update.make_router(cubby, version), dependencies=[Depends(login.must_be_logged_in)])
     for subject in routes.PUBLIC:
         app.include_router(subject.make_public_router(cubby))
     app.include_router(routes.desktops.make_screen_router(cubby, login.is_logged_in))

@@ -7,9 +7,9 @@
   import WorkButton from "../components/WorkButton.svelte";
   import { ask } from "../lib/bubble.svelte.js";
   import { Message } from "../lib/message.svelte.js";
-  import { look, move, startMove, stopMove } from "../lib/move.svelte.js";
+  import { costOfMove, look, move, startMove, stopMove } from "../lib/move.svelte.js";
   import { linkTo, open } from "../lib/page.svelte.js";
-  import { fileSize } from "../lib/text.js";
+  import { dollars, fileSize } from "../lib/text.js";
 
   const STEPS = ["start", "ready", "copying", "error", "done"];
   const message = new Message();
@@ -71,6 +71,7 @@
           </li>
         {/each}
       </ul>
+      <span class="cost"><Icon name="wallet" size={18} />Costs about {dollars(costOfMove(what.size))}</span>
       {#if what.desktops}<span class="dim small">Desktops and devboxes can't go along</span>{/if}
       <div class="row">
         <WorkButton {message} onclick={cancel}>Cancel</WorkButton>

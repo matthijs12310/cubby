@@ -16,6 +16,15 @@
     <link rel="stylesheet" href="/static/themes.css" />
     <script src="/static/cube.js" defer></script>
     <style>
+      .version {
+        position: absolute;
+        bottom: max(14px, env(safe-area-inset-bottom));
+        left: 0;
+        right: 0;
+        text-align: center;
+        color: var(--dim);
+        font-size: 12px;
+      }
       .solo .box {
         width: min(400px, 100%);
         gap: 18px;
@@ -204,6 +213,7 @@
         <h1>Cubby</h1>
         <div id="body" role="status"></div>
       </div>
+      <small class="version">{{VERSION}}</small>
     </main>
     <script>
       (() => {
@@ -399,6 +409,14 @@
             )
               $("#token input").focus();
             if ($("#code")) $("#code").textContent = s.code || "";
+          } else if (s.step === "form" && s.is_newest && !isChanging) {
+            if (
+              part(
+                `newest:${s.workspace}`,
+                `<div class="account"><i class="dot on"></i><span class="grow">${esc(s.workspace)}</span><button type="button" class="btn txt" data-do="login">Change</button></div><a class="btn primary" id="cubby" href="${esc(s.url)}">Open Cubby</a><p class="dim small">You have the newest one, ${esc(s.version)}. It opens by itself.</p><button type="button" class="btn txt" data-do="change">Change the passphrase or region</button>`,
+              )
+            )
+              opening = setTimeout(() => $("#cubby")?.click(), 3000);
           } else if (s.step === "form") {
             if (s.region && REGIONS.some(([id]) => id === s.region))
               region = key.startsWith("form") ? region : s.region;
@@ -410,6 +428,7 @@
                 `<div class="account"><i class="dot on"></i><span class="grow">${esc(s.workspace)}</span><button type="button" class="btn txt" data-do="login">Change</button></div>
         <form id="go"><div class="column"><div class="passphrase"><input class="field" type="password" name="pw" placeholder="${s.installed ? "Same passphrase" : "Choose a passphrase"}" aria-label="Passphrase" autocomplete="new-password" ${s.installed ? "" : "required"}><button type="button" data-do="eye" aria-label="Show">${EYE}</button></div>
         ${known ? "" : `<div class="regions" role="group" aria-label="Region"><u></u>${REGIONS.map(([id, name]) => `<button type="button" data-region="${id}">${name}</button>`).join("")}</div>`}
+        ${s.version && !s.is_newest ? `<p class="dim small">You have ${esc(s.version)}, the newest is ${esc(s.newest)}</p>` : ""}
         <button class="btn primary">${s.installed ? "Update" : "Deploy"}</button><p class="err" role="alert"></p></div></form>`,
               )
             ) {
@@ -441,6 +460,8 @@
             );
           }
         }
+        let isChanging = false; // the newest Cubby is there, but you want the form
+        let opening; // the timer that opens your Cubby
         let picking = 0;
         async function pickTheme(id) {
           if (id === theme) return;
@@ -528,7 +549,12 @@
             pasting = !pasting;
             return poll();
           }
-          pasting = false;
+          clearTimeout(opening);
+          if (b.dataset.do === "change") {
+            isChanging = true;
+            return poll();
+          }
+          pasting = isChanging = false;
           send(b.dataset.do);
         });
         document.addEventListener("submit", (e) => {

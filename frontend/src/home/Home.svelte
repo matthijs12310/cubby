@@ -17,6 +17,7 @@
   import { logOut } from "../lib/service-worker.js";
   import { serverMessage } from "../lib/settings.svelte.js";
   import { priceText } from "../lib/text.js";
+  import { UPDATE_PAGE, update } from "../lib/update.svelte.js";
   import CardList from "./CardList.svelte";
   import Credit from "./Credit.svelte";
   import { desktopCard, serverCard } from "./cards.js";
@@ -81,6 +82,14 @@
     <a class="btn compact" href={data.movedTo}>Open it</a>
   </Notice>
 {/if}
+{#if update.newest}
+  <!-- Computers have it in the menu. -->
+  <div class="new-version">
+    <Notice kind="info" title="Cubby {update.newest} is here" icon="save">
+      <a class="btn compact" href={UPDATE_PAGE} target="_blank" rel="noopener">Update</a>
+    </Notice>
+  </div>
+{/if}
 
 <div class="kinds">
   {#if data.problem}
@@ -114,6 +123,9 @@
   }
   .cube,
   strong,
+  .new-version {
+    display: none;
+  }
   header > :global(.only-phone) {
     display: none;
   }
@@ -128,6 +140,9 @@
 
   /* Phones have no menu on the left, so the name and those buttons are here. */
   @media (max-width: 760px) {
+    .new-version {
+      display: block;
+    }
     header {
       flex-wrap: wrap;
       gap: 12px 10px;

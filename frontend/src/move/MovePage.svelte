@@ -70,6 +70,16 @@
   .sides :global(.stage > .big) {
     font-size: 20px;
   }
+  .sides :global(.cost) {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 14px;
+    font-size: 14px;
+    text-align: left;
+    background: var(--field);
+    border-radius: 9px;
+  }
   .sides :global(.stage > .btn),
   .sides :global(.stage > .row) {
     margin-top: 10px;

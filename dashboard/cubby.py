@@ -7,6 +7,7 @@ What is saved in the Modal Dict:
   mc_net:<id>         the addresses of that machine (written by servers/mc_host.py)
   mc_plugins:<id>     which plugin file came from which Modrinth project
   mc_pic:<what>:<id>  pictures: "icon", "game" (the icon for Minecraft itself) and "bg" (friends page)
+  version             the version of Cubby that is deployed (routes/update.py and setup.py)
   has_card            a credit card is linked to Modal, so there is more credit (routes/credits.py)
   mc_playit           the connections with playit.gg: {connection id: its key}, see playit_setup.py
   mc_playit_claim, mc_playit_hello:<id>, mc_playit_lock:<id>   making a connection and its addresses
