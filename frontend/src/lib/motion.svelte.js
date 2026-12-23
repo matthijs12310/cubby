@@ -258,6 +258,11 @@ export function followPicked(selector, watch) {
       };
     }
 
+    function hasMoved() {
+      const now = placeNow();
+      return Object.keys(now).some((side) => Math.abs(now[side] - last[side]) >= 0.5);
+    }
+
     function go(isSmooth) {
       if (!group.offsetWidth) return; // not in sight
       const from = getComputedStyle(block);
@@ -283,9 +288,10 @@ export function followPicked(selector, watch) {
     }
 
     go(true);
+    // The first time is right after go(true). Then it only moves when the page was not ready yet, or it stops the sliding.
     let isFirst = true;
     const watcher = new ResizeObserver(() => {
-      if (!isFirst || last === null) go(false);
+      if (!isFirst || last === null || hasMoved()) go(false);
       isFirst = false;
     });
     watcher.observe(group);

@@ -2,6 +2,7 @@
 <script>
   import CopyButton from "../../components/CopyButton.svelte";
   import RailwayConnect from "../../components/RailwayConnect.svelte";
+  import { openDown } from "../../lib/motion.svelte.js";
   import Title from "./Title.svelte";
 
   let { form } = $props();
@@ -14,7 +15,7 @@
   about={address ? "Players join this address" : "It waits for players while the server is off"}
 />
 <div class="column">
-  {#if address}<CopyButton text={address} />{/if}
+  {#if address}<div transition:openDown><CopyButton text={address} /></div>{/if}
   <RailwayConnect
     {address}
     serverId={async () => (await form.makeDraft()).id}
@@ -27,5 +28,9 @@
     display: grid;
     justify-items: center;
     gap: 12px;
+  }
+  /* As wide as the window, so nothing moves sideways between the steps. */
+  .column > :global(.connect) {
+    width: 100%;
   }
 </style>

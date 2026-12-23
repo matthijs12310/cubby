@@ -6,16 +6,14 @@
   /** Are you logged in with Railway? null: not known yet. */
   let isConnected = $state(null);
 
-  /** Ask it before this opens, so it opens in one go. */
+  /** Ask it before this opens, so it opens in one go. No answer says nothing about the login. */
   export const lookForRailway = () =>
     api("GET", "/api/railway").then(
       (answer) => {
         isConnected = answer.connected;
         return answer;
       },
-      () => {
-        isConnected ??= false;
-      },
+      () => null,
     );
 </script>
 
@@ -36,20 +34,43 @@
     onconnected,
   } = $props();
 
+  const STEPS = ["start", "approve", "make", "done"];
   const message = new Message();
-  /** "start", "approve" (you are on Railway) or "make" (Railway is making the address) */
-  let step = $state("start");
+  /** What it does now: "approve" (you are on Railway), "make" (Railway is making the address), or "" */
+  let work = $state("");
+  const step = $derived(work || (address && isConnected ? "done" : "start"));
   let link = $state("");
+  let isOpened = $state(false);
   /** Goes up when you stop it, or when this goes away. */
   let round = 0;
   $effect(() => {
-    lookForRailway();
+    look(round);
     return () => (round += 1);
   });
 
+  async function look(thisRound) {
+    let answer;
+    while (!(answer = await lookForRailway()) && thisRound === round) await wait(2000);
+    // You were already on Railway when this page was loaded again: go on with it.
+    if (answer?.waiting && !answer.connected && !address && !work && thisRound === round) {
+      link = answer.link;
+      isOpened = true;
+      run(() => {});
+    }
+  }
+
   async function makeAddress() {
-    const { server } = await api("POST", `/api/mc/servers/${await serverId()}/railway`);
-    onconnected(server);
+    const id = await serverId();
+    for (let tries = 1; ; tries += 1) {
+      try {
+        const { server } = await api("POST", `/api/mc/servers/${id}/railway`);
+        return onconnected(server);
+      } catch (error) {
+        // A phone that sleeps loses the answer, but the work goes on. Asking again gives the same address.
+        if (!(error instanceof TypeError) || tries === 4) throw error;
+        await wait(1500);
+      }
+    }
   }
 
   async function repair(_, busy) {
@@ -63,84 +84,105 @@
     }
   }
 
-  async function connect() {
-    message.clear();
-    const thisRound = (round += 1);
+  function connect() {
+    if (isConnected) return run();
     // Open the tab during the click, or the browser blocks it as a popup.
-    const tab = isConnected ? null : window.open("", "_blank");
-    try {
-      if (!isConnected) {
-        link = "";
-        step = "approve";
+    const tab = window.open("", "_blank");
+    if (tab) tab.document.documentElement.style.background = "#121312";
+    link = "";
+    isOpened = !!tab;
+    return run(async (goesOn) => {
+      try {
         const { url } = await api("POST", "/api/railway/login", { origin: location.origin });
-        if (thisRound !== round) return tab?.close();
+        if (!goesOn()) {
+          tab?.close();
+          return forgetLogin();
+        }
         link = url;
         if (tab) {
           tab.opener = null;
           tab.location = url;
         }
-        if (!(await isApproved(() => thisRound === round))) return;
+      } catch (error) {
+        tab?.close();
+        throw error;
       }
-      step = "make";
+    });
+  }
+
+  /** `openRailway`: only when you are not logged in there yet. */
+  async function run(openRailway) {
+    message.clear();
+    const thisRound = (round += 1);
+    const goesOn = () => thisRound === round;
+    try {
+      if (openRailway) {
+        work = "approve";
+        await openRailway(goesOn);
+        if (!(await isApproved(goesOn))) return;
+      }
+      work = "make";
       await makeAddress();
     } catch (error) {
-      if (!link) tab?.close();
-      if (thisRound === round) message.error(error.message);
       await lookForRailway();
+      if (goesOn()) message.error(error.message);
     } finally {
-      if (thisRound === round) step = "start";
+      if (goesOn()) work = "";
     }
   }
 
   /** Asks again and again. False when you stopped it. */
   async function isApproved(goesOn) {
     while (goesOn()) {
-      await wait(1500);
+      await wait(1200);
       const answer = await lookForRailway();
       if (!goesOn()) return false;
       if (answer?.connected) return true;
-      if (answer && !answer.waiting) throw new Error("Railway is not connected. Try again.");
+      if (answer && !answer.waiting) throw new Error(answer.problem || "It took too long. Try again.");
     }
     return false;
   }
 
+  const forgetLogin = () => api("DELETE", "/api/railway/login").catch(() => {});
+
   function stop() {
     round += 1;
-    step = "start";
+    work = "";
+    forgetLogin();
   }
 </script>
 
 {#if isConnected !== null}
   <div class="connect" transition:openDown>
-    {#if address && isConnected && step === "start"}
-      <WorkButton class="compact" icon="undo" {message} onclick={repair}>Repair</WorkButton>
-    {:else}
-      <Pane position={["start", "approve", "make"].indexOf(step)} role="status">
-        <div class="stage">
-          {#if step === "start"}
-            <button type="button" class="btn primary" onclick={connect}
-              ><Icon name={isConnected ? "link" : "full"} size={16} />{isConnected
-                ? "Make the address"
-                : "Connect Railway"}</button
-            >
-            {#if !isConnected}<span class="dim small">Free account, one time</span>{/if}
+    <Pane position={STEPS.indexOf(step)} watch={link} role="status">
+      <div class="stage">
+        {#if step === "start"}
+          <button type="button" class="btn primary" onclick={connect}
+            ><Icon name={isConnected ? "link" : "full"} size={16} />{isConnected
+              ? "Make the address"
+              : "Connect Railway"}</button
+          >
+          {#if !isConnected}<span class="dim small">Free account, one time</span>{/if}
+        {:else if step === "done"}
+          <WorkButton class="compact" icon="undo" {message} onclick={repair}>Repair</WorkButton>
+        {:else}
+          <cube-load size="44"></cube-load>
+          <b>{step === "approve" ? "Approve it on Railway" : "Making the address"}</b>
+          {#if step === "make"}
+            <span class="dim small">Up to a minute</span>
           {:else}
-            <cube-load size="44"></cube-load>
-            <b>{step === "approve" ? "Approve it on Railway" : "Making the address"}</b>
-            {#if step === "approve"}
-              <div class="row">
-                {#if link}
-                  <a class="btn compact" href={link} target="_blank" rel="noopener"
-                    ><Icon name="full" size={16} />Open again</a
-                  >
-                {/if}
-                <button type="button" class="btn compact" onclick={stop}>Cancel</button>
-              </div>
-            {/if}
+            <div class="row">
+              {#if link}
+                <a class="btn compact" href={link} target="_blank" rel="noopener"
+                  ><Icon name="full" size={16} />{isOpened ? "Open again" : "Open Railway"}</a
+                >
+              {/if}
+              <button type="button" class="btn compact" onclick={stop}>Cancel</button>
+            </div>
           {/if}
-        </div>
-      </Pane>
-    {/if}
+        {/if}
+      </div>
+    </Pane>
     <MessageLine message={message.current} />
   </div>
 {/if}
@@ -148,7 +190,7 @@
 <style>
   .connect {
     display: grid;
-    justify-items: start;
+    justify-items: center;
     gap: 10px;
   }
   .connect > :global(div) {

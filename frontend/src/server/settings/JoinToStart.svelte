@@ -58,7 +58,7 @@
 
 {#if server.gate_token}
   <div class="column" transition:openDown>
-    {#if server.gate_address}<div><CopyButton text={server.gate_address} /></div>{/if}
+    {#if server.gate_address}<div transition:openDown><CopyButton text={server.gate_address} /></div>{/if}
     <Choices
       class="choices-row"
       label="Who can start the server"

@@ -118,6 +118,9 @@ The server starts when a friend joins it in Minecraft.
 2. Press **Connect Railway**. Log in or make a free account, and press the button to approve it.
 3. Go back to Cubby. It makes the address, and players join that.
 
+- Every server has its own address. The Free plan of Railway has room for 3 servers.
+- Railway begins with a trial of 30 days. After that, pick the Free plan there and press **Repair** in Cubby.
+
 > Friends join that address from now on. The first friend waits about a minute.
 
 ## Console

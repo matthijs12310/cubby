@@ -79,11 +79,12 @@ def _last_page(title: str, text: str, closes: bool = False) -> HTMLResponse:
 
 async def connect_listener(cubby: Cubby, server_id: str, host: str) -> dict:
     """Makes the listener on Railway or repairs it, and turns join to start on. `host`: the address of this dashboard."""
-    config = await cubby.server(server_id)
-    code = config.get("gate_token") or secrets.token_urlsafe(18)
-    made = await cubby.railway.put_listener(server_id, config, f"https://{host}/api/gate/{code}")
-    async with cubby.change_server(server_id) as config:
-        config.update(made, gate_token=code)
+    async with cubby.railway.lock:
+        config = await cubby.server(server_id)
+        code = config.get("gate_token") or secrets.token_urlsafe(18)
+        made = await cubby.railway.put_listener(server_id, config, f"https://{host}/api/gate/{code}")
+        async with cubby.change_server(server_id) as config:
+            config.update(made, gate_token=code)
     return config
 
 
@@ -110,8 +111,7 @@ def make_router(cubby: Cubby) -> APIRouter:
 
     @router.get("/api/railway")
     async def is_connected():
-        connected, waiting = await asyncio.gather(cubby.railway.is_connected(), cubby.railway.is_logging_in())
-        return {"ok": True, "connected": connected, "waiting": waiting}
+        return {"ok": True, **await cubby.railway.login_status()}
 
     @router.delete("/api/railway")
     async def forget_key():
@@ -126,17 +126,10 @@ def make_router(cubby: Cubby) -> APIRouter:
             raise ApiError("Railway only works when you open Cubby with https.")
         return {"ok": True, "url": await cubby.railway.start_login(origin)}
 
-    @router.get("/api/railway/done")
-    async def come_back(state: str = "", code: str = "", error: str = ""):
-        """Railway sends you here. The page of Cubby in the other tab sees it, and goes on."""
-        if error or not code:
-            await cubby.railway.cancel_login()
-            return _last_page("Not connected", "You can close this tab.")
-        try:
-            await cubby.railway.finish_login(state, code)
-        except ApiError as problem:
-            return _last_page("Not connected", problem.message)
-        return _last_page("Connected", "Go back to Cubby.", closes=True)
+    @router.delete("/api/railway/login")
+    async def cancel_login():
+        await cubby.railway.cancel_login()
+        return {"ok": True}
 
     @router.post("/api/mc/servers/{server_id}/railway")
     async def put_on_railway(server_id: str, request: Request):
@@ -147,8 +140,20 @@ def make_router(cubby: Cubby) -> APIRouter:
 
 
 def make_public_router(cubby: Cubby) -> APIRouter:
-    """What the listener asks."""
+    """What the listener asks, and the page where Railway sends you back."""
     router = APIRouter()
+
+    @router.get("/api/railway/done")
+    async def come_back(state: str = "", code: str = "", error: str = ""):
+        """The page of Cubby in the other tab sees it, and goes on. Works without the login of Cubby: a phone with Cubby on
+        its home screen opens Railway in another browser. `state` is the secret of this one login."""
+        try:
+            if error or not code:
+                return _last_page("Not connected", await cubby.railway.refuse_login(state, error))
+            await cubby.railway.finish_login(state, code)
+        except ApiError as problem:
+            return _last_page("Not connected", problem.message)
+        return _last_page("Connected", "Go back to Cubby.", closes=True)
 
     @router.get("/api/gate/{code}")
     async def show(code: str):
