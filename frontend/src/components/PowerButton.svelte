@@ -1,5 +1,6 @@
 <!-- Start, Stop, or the cube that draws itself while it starts. While it stops, the lines go away again. -->
 <script>
+  import { fadeIn } from "../lib/motion.svelte.js";
   import FadingText from "./FadingText.svelte";
   import Icon from "./Icon.svelte";
 
@@ -43,6 +44,7 @@
     class={["btn", isSmall ? "square start" : "primary"]}
     title={isSmall ? "Start" : undefined}
     aria-label="Start"
+    in:fadeIn
     onclick={(event) => onstart(event.currentTarget)}
   >
     <Icon name="play" size={isSmall ? 20 : 16} />{#if !isSmall}Start{/if}
@@ -53,6 +55,7 @@
     class={["btn danger", { square: isSmall }]}
     title={isSmall ? "Stop" : undefined}
     aria-label="Stop"
+    in:fadeIn
     onclick={(event) => onstop(event.currentTarget)}
   >
     <Icon name="stop" size={isSmall ? 20 : 16} />{#if !isSmall}Stop{/if}
@@ -64,6 +67,7 @@
     disabled
     title={label}
     aria-label={label}
+    in:fadeIn
   >
     {#key power}
       <cube-draw key="{id}:{power === 'stopping'}" to={power === "stopping" ? 1 - done : done}></cube-draw>

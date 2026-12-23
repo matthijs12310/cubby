@@ -63,6 +63,13 @@ export const popIn = () => ({
   css: (t) => `transform:scale(${t < 0.7 ? (t / 0.7) * 1.15 : 1.15 - ((t - 0.7) / 0.3) * 0.15})`,
 });
 
+/** Another icon or button at the same place. */
+export const swapIn = () => ({
+  duration: time(220),
+  easing: ease,
+  css: (t) => `opacity:${t};transform:scale(${0.6 + 0.4 * t})`,
+});
+
 /** A bubble goes away. */
 export const bubbleAway = () => ({
   duration: time(160),
@@ -153,11 +160,15 @@ export function smoothSize(getElement, side, watch) {
 /** Opens or closes sideways, together with the space next to it. */
 export function openSideways(node) {
   const width = node.offsetWidth;
+  const style = getComputedStyle(node);
+  const [left, right] = [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)];
   const gap = parseFloat(getComputedStyle(node.parentElement).columnGap) || 0;
   return {
     duration: time(300),
     easing: ease,
-    css: (t) => `width:${width * t}px;margin-left:${-gap * (1 - t)}px;opacity:${t};overflow:hidden`,
+    css: (t) =>
+      `width:${width * t}px;min-width:0;padding-left:${left * t}px;padding-right:${right * t}px;` +
+      `margin-left:${-gap * (1 - t)}px;opacity:${t};overflow:hidden`,
   };
 }
 
@@ -167,9 +178,15 @@ export function openSideways(node) {
 export function placesIn(getList) {
   const places = new WeakMap();
   const placeOf = (node) => ({ x: node.offsetLeft, y: node.offsetTop });
+  /** With the movement it is in now: a second change can come while it still moves. */
+  const placeOnScreen = (node) => {
+    const { m41, m42 } = new DOMMatrix(getComputedStyle(node).transform);
+    const { x, y } = placeOf(node);
+    return { x: x + m41, y: y + m42 };
+  };
   return {
     remember() {
-      for (const node of getList()?.children ?? []) places.set(node, placeOf(node));
+      for (const node of getList()?.children ?? []) places.set(node, placeOnScreen(node));
     },
     move(node) {
       const now = placeOf(node);
@@ -296,20 +313,19 @@ export function slideOutFolder(node, get) {
 
 /** The name of a folder you left. */
 export const fadeAtPlace = (node) => {
-  const { offsetLeft: x, offsetTop: y } = node;
-  return {
-    duration: time(140),
-    easing: linear,
-    css: (t) => `position:absolute;left:${x}px;top:${y}px;opacity:${t}`,
-  };
+  takeOutOfFlow(node); // at once, so smoothSize sees the new size
+  return { duration: time(140), easing: linear, css: (t) => `opacity:${t}` };
 };
 
 /** The name of the folder you opened. */
-export const fadeFromLeft = () => ({
-  duration: time(300),
-  easing: ease,
-  css: (t, u) => `opacity:${t};transform:translateX(${-10 * u}px)`,
-});
+export function fadeFromLeft(node) {
+  node.removeAttribute("style"); // it was going away (fadeAtPlace), but you went back
+  return {
+    duration: time(300),
+    easing: ease,
+    css: (t, u) => `opacity:${t};transform:translateX(${-10 * u}px)`,
+  };
+}
 
 /** Two pages next to each other: both go along together. `side` is where this one comes from or goes to. */
 export const slidePage = (node, side) => ({

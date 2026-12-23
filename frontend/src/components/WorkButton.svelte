@@ -1,5 +1,6 @@
 <!-- A button that takes a moment. Its icon is the busy cube, and then a check mark. -->
 <script>
+  import { openSideways, swapIn } from "../lib/motion.svelte.js";
   import Icon from "./Icon.svelte";
   import Spinner from "./Spinner.svelte";
 
@@ -38,7 +39,15 @@
   onclick={press}
   {...attributes}
 >
-  {#if step === "busy"}<Spinner />
-  {:else if step === "done"}<span class="tick"><Icon name="check" size={16} /></span>
-  {:else if icon}<Icon name={icon} size={16} />{/if}{@render children?.()}
+  {#if step || icon}
+    <span class="button-icon" transition:openSideways>
+      {#key step}
+        <span in:swapIn>
+          {#if step === "busy"}<Spinner />
+          {:else if step === "done"}<span class="tick"><Icon name="check" size={16} /></span>
+          {:else}<Icon name={icon} size={16} />{/if}
+        </span>
+      {/key}
+    </span>
+  {/if}{@render children?.()}
 </button>

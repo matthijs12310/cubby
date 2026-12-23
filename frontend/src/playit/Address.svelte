@@ -15,6 +15,9 @@
   let { connection, address } = $props();
 
   const message = new Message();
+  const problem = $derived(address.problem);
+  // The same one after a refresh, or it shakes every time.
+  const problemMessage = $derived(problem ? { text: problem, isError: true } : null);
   const kind = $derived(ADDRESS_KINDS.find(({ id }) => id === address.type));
   const server = $derived(findServer(address.server));
   const isOn = $derived(!!server && connection.used_by === server.id);
@@ -70,7 +73,7 @@
       aria-label="Delete this address"
     />
   </div>
-  <MessageLine message={address.problem ? { text: address.problem, isError: true } : null} />
+  <MessageLine message={problemMessage} />
   {#if shown}
     <div class={["pick", { nobody: !server }]}>
       {#if server}<ServerIcon {server} size={20} />{:else}<Icon name="plus" size={18} />{/if}

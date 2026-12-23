@@ -12,7 +12,7 @@
   import { kindOf } from "../../lib/minecraft.js";
   import { data } from "../../lib/data.svelte.js";
   import { Message } from "../../lib/message.svelte.js";
-  import { openDown } from "../../lib/motion.svelte.js";
+  import { openDown, smoothSize } from "../../lib/motion.svelte.js";
   import { fileSize, shortDate } from "../../lib/text.js";
   import { zipProblem } from "../../lib/upload-world.js";
   import { deleteServerFile, deleting, loadServerFiles } from "../plugins/plugins.svelte.js";
@@ -35,6 +35,12 @@
   const isImporting = $derived(importing.id === server.id);
 
   const message = new Message();
+  let button = $state();
+  smoothSize(
+    () => button,
+    "width",
+    () => String(progress).length,
+  );
   const importMessage = new Message();
   const showError = (error) => message.error(error.message);
 
@@ -118,6 +124,7 @@
       <button
         type="button"
         class="btn compact"
+        bind:this={button}
         disabled={isMaking}
         onclick={() => makeBackup(server.id).catch(showError)}
       >

@@ -34,9 +34,9 @@
 >
   <h2><Icon name="link" />Remote Desktop</h2>
   {#if address}
-    <div><CopyButton text={address} /></div>
+    <div transition:openDown><CopyButton text={address} /></div>
   {:else}
-    <p class="dim small">Shown when it is on</p>
+    <p class="dim small" transition:openDown>Shown when it is on</p>
   {/if}
   <div class="row">
     <span class="grow dim">{user}</span>

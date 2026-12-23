@@ -64,6 +64,7 @@
   // What changes the height of a step while you are in it.
   const height = $derived([
     form.isDesktop || versionsOf(form.kind),
+    versionsOf(form.kind)?.isComplete,
     form.playit,
     form.draft,
     form.worldFile,

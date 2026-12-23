@@ -9,7 +9,7 @@
   import { iconOf, isDevbox } from "../lib/desktops.svelte.js";
   import { data } from "../lib/data.svelte.js";
   import { Message } from "../lib/message.svelte.js";
-  import { fadeIn, openDown } from "../lib/motion.svelte.js";
+  import { fadeIn, openDown, smoothSize } from "../lib/motion.svelte.js";
   import { refresh } from "../lib/refresh.js";
 
   let { desktop } = $props();
@@ -31,6 +31,14 @@
   });
   const message = new Message();
 
+  // On a phone it is less high when it is off.
+  let element = $state();
+  smoothSize(
+    () => element,
+    "height",
+    () => isOn,
+  );
+
   /** Modal has no room in Europe now. */
   async function startAnywhere(button, busy) {
     busy();
@@ -39,7 +47,7 @@
   }
 </script>
 
-<div class={["screen", { terminal: isDevbox(desktop), empty: !isOn }]}>
+<div class={["screen", { terminal: isDevbox(desktop), empty: !isOn }]} bind:this={element}>
   <!-- An open desktop keeps it on, so it is only there while you look at it. -->
   {#if isOn && data.areDesktopsReal}
     {#if !isLoaded}<div class="off" out:fadeIn><cube-load size="40"></cube-load></div>{/if}
@@ -72,7 +80,7 @@
 <style>
   .screen {
     position: relative;
-    display: flex;
+    display: grid;
     height: calc(100dvh - 114px);
     min-height: 340px;
     overflow: hidden;
@@ -92,7 +100,9 @@
   .loaded {
     opacity: 1;
   }
+  /* What comes and what goes away are at the same place */
   .off {
+    grid-area: 1 / 1;
     display: grid;
     justify-items: center;
     gap: 12px;

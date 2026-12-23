@@ -6,7 +6,8 @@
   import RollingNumber from "../../components/RollingNumber.svelte";
   import { data } from "../../lib/data.svelte.js";
   import { kindOf } from "../../lib/minecraft.js";
-  import { openDown, smoothSize } from "../../lib/motion.svelte.js";
+  import { fadeIn, openDown, placesIn, smoothSize } from "../../lib/motion.svelte.js";
+  import { screen } from "../../lib/screen.svelte.js";
   import { priceText, timeSince } from "../../lib/text.js";
   import { versionOf } from "../../lib/versions.svelte.js";
 
@@ -50,23 +51,35 @@
     ].filter(Boolean),
   );
 
-  let factsCard = $state();
+  // Who comes and goes.
+  let names = $state();
+  const places = placesIn(() => names);
+  $effect.pre(() => {
+    players;
+    places.remember();
+  });
   smoothSize(
-    () => factsCard,
+    () => names,
     "height",
-    () => facts.length,
+    () => players.length,
   );
 </script>
 
 <div class="vitals">
-  <div class={["card grow column players", { off: !isOn }]}>
-    <div class="row"><Icon name="users" /><RollingNumber text="{players.length}/{maxPlayers}" /></div>
-    <div class="names">
-      {#each players as name (name)}
-        <div class="line"><Avatar {name} {server} /><span class="one-line">{name}</span></div>
-      {/each}
+  {#if isOn || !screen.isPhone}
+    <div class="card grow column players" transition:openDown>
+      <div class="row"><Icon name="users" /><RollingNumber text="{players.length}/{maxPlayers}" /></div>
+      {#if players.length}
+        <div class="names" bind:this={names} transition:openDown>
+          {#each players as name (name)}
+            <div class="line" in:fadeIn out:places.leave animate:places.move>
+              <Avatar {name} {server} /><span class="one-line">{name}</span>
+            </div>
+          {/each}
+        </div>
+      {/if}
     </div>
-  </div>
+  {/if}
   {#if isOn}
     <div class="card column machine" transition:openDown>
       {#each figures as { name, icon, part, text } (name)}
@@ -77,9 +90,9 @@
       {/each}
     </div>
   {/if}
-  <div class="card column facts" bind:this={factsCard}>
+  <div class="card column facts">
     {#each facts as { icon, name, value } (icon)}
-      <div class="line">
+      <div class="line" transition:openDown>
         <Icon name={icon} /><span class="dim">{name}</span><span class="value">{value}</span>
       </div>
     {/each}
@@ -102,13 +115,13 @@
   .value {
     margin-left: auto;
   }
+  .names {
+    position: relative;
+  }
   @media (max-width: 760px) {
     .players {
+      flex: none !important; /* or it can not close */
       min-height: 0 !important;
-    }
-    .players.off,
-    .names:empty {
-      display: none;
     }
     .names {
       display: flex;

@@ -1,7 +1,7 @@
 <!-- The cards of one kind of service, and the button to add one. Cards come in, go away and move to their new place. -->
 <script>
   import Icon from "../components/Icon.svelte";
-  import { growIn, placesIn } from "../lib/motion.svelte.js";
+  import { growIn, placesIn, smoothSize } from "../lib/motion.svelte.js";
   import { wizard } from "../wizard/wizard.svelte.js";
   import ServiceCard from "./ServiceCard.svelte";
 
@@ -15,6 +15,11 @@
     items;
     places.remember();
   });
+  smoothSize(
+    () => list,
+    "height",
+    () => items.length,
+  );
 </script>
 
 <div class="cards" bind:this={list}>
@@ -41,6 +46,7 @@
   .cards {
     position: relative;
     display: grid;
+    align-content: start;
     grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
     gap: 12px;
   }

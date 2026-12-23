@@ -124,7 +124,7 @@
                   {#each lines as line}<li>{@html line}</li>{/each}
                 </svelte:element>
               {:else}
-                <p class={kind}>{@html lines[0]}</p>
+                <p class={{ "good-to-know": kind === "tip" }}>{@html lines[0]}</p>
               {/if}
             {/each}
           </div>
@@ -286,14 +286,14 @@
     background: var(--accent);
     border-radius: 50%;
   }
-  .tip {
+  .good-to-know {
     padding: 11px 14px;
     color: var(--dim);
     font-size: 14.5px;
     background: var(--field);
     border-radius: 12px;
   }
-  .tip :global(b) {
+  .good-to-know :global(b) {
     color: var(--ink);
   }
 

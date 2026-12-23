@@ -5,7 +5,7 @@
   import Details from "../../components/Details.svelte";
   import Icon from "../../components/Icon.svelte";
   import MessageLine from "../../components/MessageLine.svelte";
-  import RailwayConnect from "../../components/RailwayConnect.svelte";
+  import RailwayConnect, { lookForRailway } from "../../components/RailwayConnect.svelte";
   import RailwaySteps from "../../components/RailwaySteps.svelte";
   import Setting from "../../components/Setting.svelte";
   import Switch from "../../components/Switch.svelte";
@@ -32,7 +32,10 @@
   /** `change` is like {action: "on"}, {who: "anyone"}, {names: "Steve, Alex"} or {address: "..."}. */
   async function send(change) {
     try {
-      const { server: changed } = await api("POST", `/api/mc/servers/${server.id}/gate`, change);
+      const [{ server: changed }] = await Promise.all([
+        api("POST", `/api/mc/servers/${server.id}/gate`, change),
+        change.action === "on" && lookForRailway(),
+      ]);
       changeServer(server.id, { gate_token: undefined, gate_address: undefined, ...changed });
       if (isRunning(server)) loadServers(); // it may need a restart
     } catch (error) {

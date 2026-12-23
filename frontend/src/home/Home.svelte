@@ -8,6 +8,7 @@
   import { data } from "../lib/data.svelte.js";
   import { isDevbox } from "../lib/desktops.svelte.js";
   import { listedServers } from "../lib/listed-servers.svelte.js";
+  import { openDown } from "../lib/motion.svelte.js";
   import { page } from "../lib/page.svelte.js";
   import { followPlayers } from "../lib/players.svelte.js";
   import { refresh } from "../lib/refresh.js";
@@ -82,7 +83,7 @@
   {:else if data.loaded}
     {#each kinds as kind (kind.id)}
       {#if kind.cards.length || kind.canAdd}
-        <section>
+        <section transition:openDown>
           <h2><Icon name={kind.icon} />{kind.name}</h2>
           <CardList cards={kind.cards} canAdd={kind.canAdd} />
         </section>

@@ -170,18 +170,6 @@
     padding-bottom: 7dvh;
     container-type: inline-size;
   }
-  .head.asleep::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(
-      50% 50% at 50% 46%,
-      color-mix(in srgb, var(--accent) 11%, transparent),
-      transparent
-    );
-    pointer-events: none;
-    animation: glow 0.9s;
-  }
   .head.asleep > :global(*) {
     position: relative;
   }
@@ -242,6 +230,10 @@
     font-size: 19px;
     border-radius: 15px;
   }
+  /* It goes away: the name flies here */
+  .head.asleep .join[inert] {
+    display: none;
+  }
   .head.asleep .last-log {
     color: var(--dim);
   }
@@ -249,11 +241,6 @@
     position: absolute;
     top: var(--help-top, -56px); /* next to the tabs */
     right: 0;
-  }
-  @keyframes glow {
-    from {
-      opacity: 0;
-    }
   }
   @keyframes float {
     from {

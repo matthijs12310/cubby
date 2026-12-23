@@ -49,9 +49,9 @@
 <div class="card column">
   <h2><Icon name="link" />SSH</h2>
   {#if ssh}
-    <div><CopyButton text="ssh -p {ssh.port} cubby@{ssh.host}" what="Command" /></div>
+    <div transition:openDown><CopyButton text="ssh -p {ssh.port} cubby@{ssh.host}" what="Command" /></div>
   {:else}
-    <p class="dim small">Shown when it is on</p>
+    <p class="dim small" transition:openDown>Shown when it is on</p>
   {/if}
   <div class="row">
     <button type="button" class="btn grow" onclick={copyPassword}>

@@ -1,7 +1,7 @@
 <!-- Where you are: Files > servers > Survival. Press a name to go back there. -->
 <script>
   import { findServer } from "../lib/data.svelte.js";
-  import { fadeAtPlace, fadeFromLeft } from "../lib/motion.svelte.js";
+  import { fadeAtPlace, fadeFromLeft, smoothSize } from "../lib/motion.svelte.js";
 
   let { folder, root, linkTo } = $props();
 
@@ -22,6 +22,12 @@
   };
 
   let list = $state();
+  // A long path takes two lines on a phone.
+  smoothSize(
+    () => list,
+    "height",
+    () => steps.length,
+  );
   $effect(() => {
     steps;
     list.lastElementChild.scrollIntoView({ block: "nearest", inline: "end" });

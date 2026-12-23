@@ -197,6 +197,7 @@
   }
   .item {
     position: relative;
+    flex: none; /* a long list scrolls */
     display: flex;
     align-items: center;
     gap: 12px;

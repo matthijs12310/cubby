@@ -4,6 +4,7 @@
   import Icon from "../../components/Icon.svelte";
   import MessageLine from "../../components/MessageLine.svelte";
   import Spinner from "../../components/Spinner.svelte";
+  import { fadeIn, openSideways, swapIn } from "../../lib/motion.svelte.js";
   import { buttonOf, isPlayerBusy } from "../../lib/players.svelte.js";
 
   let {
@@ -28,7 +29,7 @@
   <span class="grow who">
     <span class="one-line" title={name}>{name}</span>
     {#if isOnline}<i class="dot on" title="Online"></i>{/if}
-    {#if isBanned}<small>Banned</small>{/if}
+    {#if isBanned}<small in:fadeIn>Banned</small>{/if}
   </span>
   {#each buttons as { action, label, icon, text, class: className } (buttonOf(action))}
     <button
@@ -37,9 +38,18 @@
       title={label}
       aria-label="{label} {name}"
       disabled={!canChange}
+      transition:openSideways
       onclick={(event) => onpress(action, name, event.currentTarget)}
     >
-      {#if isBusy(action)}<Spinner />{:else if icon}<Icon name={icon} size={16} />{/if}{text}
+      {#if isBusy(action) || icon}
+        <span class="button-icon" transition:openSideways>
+          {#key isBusy(action) || icon}
+            <span in:swapIn
+              >{#if isBusy(action)}<Spinner />{:else}<Icon name={icon} size={16} />{/if}</span
+            >
+          {/key}
+        </span>
+      {/if}{text}
     </button>
   {/each}
 </div>

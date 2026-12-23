@@ -258,6 +258,7 @@
   .people :global(.list) {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+    align-content: start; /* the rows keep their height while the list gets another one */
     column-gap: 34px !important; /* the list sets its own gap */
   }
   @media (max-width: 760px) {

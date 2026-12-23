@@ -29,11 +29,13 @@ export const playit = $state({
 /** Goes up with every change here, so an older answer is not shown. */
 let changes = 0;
 
-export async function loadPlayit() {
+/** `beforeShow` is called just before the new list is there. */
+export async function loadPlayit(beforeShow) {
   const changesBefore = changes;
   try {
     const { connections, premium, places } = await api("GET", "/api/playit");
     if (changesBefore !== changes) return;
+    beforeShow?.();
     Object.assign(playit, { connections, premium, places, problem: "", loaded: true });
   } catch (error) {
     if (!playit.loaded) playit.problem = error.message;
@@ -72,6 +74,14 @@ export async function removeConnection(connection) {
 export async function addAddress(connection, type) {
   const { id } = connection;
   playit.making[id] = [...(playit.making[id] ?? []), type];
+  let isMaking = true;
+  function stopMaking() {
+    if (!isMaking) return;
+    isMaking = false;
+    const left = [...playit.making[id]];
+    left.splice(left.indexOf(type), 1);
+    playit.making[id] = left;
+  }
   try {
     for (;;) {
       const answer = await api("POST", `/api/playit/${id}/addresses`, { type });
@@ -79,11 +89,11 @@ export async function addAddress(connection, type) {
       if (answer.step === "made") break;
       await wait(2500);
     }
-    await change(async () => {});
+    changes += 1;
+    await loadPlayit(stopMaking); // the real address takes its place
+    loadServers();
   } finally {
-    const left = [...playit.making[id]];
-    left.splice(left.indexOf(type), 1);
-    playit.making[id] = left;
+    stopMaking();
   }
 }
 

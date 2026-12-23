@@ -8,7 +8,7 @@
   import FileBrowser from "../files/FileBrowser.svelte";
   import { data } from "../lib/data.svelte.js";
   import { Message } from "../lib/message.svelte.js";
-  import { openDown, openOneByOne } from "../lib/motion.svelte.js";
+  import { fadeIn, openDown, openOneByOne } from "../lib/motion.svelte.js";
   import { linkTo, page } from "../lib/page.svelte.js";
   import { followPlayers } from "../lib/players.svelte.js";
   import { screen } from "../lib/screen.svelte.js";
@@ -68,6 +68,7 @@
 </script>
 
 <div class={["whole-page", { asleep: isAsleep }]} bind:this={body}>
+  {#if isAsleep}<div class="glow" out:fadeIn></div>{/if}
   <ServerHeader {server} {message} {isAsleep} />
   <MessageLine message={message.current} />
   <MessageLine message={serverMessage.current} />
@@ -101,6 +102,25 @@
 </div>
 
 <style>
+  .whole-page {
+    position: relative;
+  }
+  .glow {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      50% 50% at 50% 50%,
+      color-mix(in srgb, var(--accent) 11%, transparent),
+      transparent
+    );
+    pointer-events: none;
+    animation: glow 0.9s;
+  }
+  @keyframes glow {
+    from {
+      opacity: 0;
+    }
+  }
   /* The tabs go to the top, then what you must know, then the name */
   .asleep > :global(*) {
     order: -1;

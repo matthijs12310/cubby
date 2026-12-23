@@ -1,7 +1,21 @@
 <!-- One button that puts the listener of "join to start" on your Railway account. The first time you paste a token.
      The steps are in dashboard/railway.py. -->
-<script>
+<script module>
   import { api } from "../lib/api.js";
+
+  /** Do we have a token of Railway? null: not known yet. */
+  let hasKey = $state(null);
+
+  /** Ask it before this opens, so it opens in one go. */
+  export const lookForRailway = () =>
+    api("GET", "/api/railway").then(
+      ({ connected }) => (hasKey = connected),
+      () => (hasKey = false),
+    );
+</script>
+
+<script>
+  import { openDown } from "../lib/motion.svelte.js";
   import { Message } from "../lib/message.svelte.js";
   import Icon from "./Icon.svelte";
   import MessageLine from "./MessageLine.svelte";
@@ -19,16 +33,8 @@
   const TOKENS = "https://railway.com/account/tokens";
   const message = new Message();
   let key = $state("");
-  /** null: not known yet. */
-  let hasKey = $state(null);
-
-  const look = () =>
-    api("GET", "/api/railway").then(
-      ({ connected }) => (hasKey = connected),
-      () => (hasKey = false),
-    );
   $effect(() => {
-    look();
+    lookForRailway();
   });
 
   async function connect(button, busy) {
@@ -42,14 +48,14 @@
       key = "";
       onconnected(server);
     } catch (error) {
-      await look(); // Railway may not accept the token any more
+      await lookForRailway(); // Railway may not accept the token any more
       throw error;
     }
   }
 </script>
 
 {#if hasKey !== null}
-  <div class="connect">
+  <div class="connect" transition:openDown>
     {#if !hasKey}
       <Path
         steps={[

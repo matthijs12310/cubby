@@ -5,6 +5,40 @@ const PARTS = ["[data-part=icon]", "h1", ".status", "[data-part=act]", "[data-pa
 const EASE = "cubic-bezier(.3, .9, .2, 1)";
 const FLIGHT_MS = 750;
 
+/** What goes away at once in the page: a copy of it stays at its place, and fades. */
+function leaveBehind(page, selector, down = 0) {
+  const element = page.querySelector(selector);
+  if (!visible(element)) return;
+  const { left, top, width, height } = element.getBoundingClientRect();
+  const copy = element.cloneNode(true);
+  for (const part of [copy, ...copy.querySelectorAll("[id], [data-part], [data-tab-body]")])
+    for (const name of ["id", "data-part", "data-tab-body"]) part.removeAttribute(name);
+  Object.assign(copy.style, {
+    position: "fixed",
+    left: `${left}px`,
+    top: `${top}px`,
+    width: `${width}px`,
+    height: `${height}px`,
+    margin: 0,
+    pointerEvents: "none",
+  });
+  const around = element.parentElement.cloneNode(false); // its CSS needs the classes around it
+  around.style.display = "contents";
+  around.inert = true;
+  around.append(copy);
+  page.prepend(around); // behind everything that comes
+  const logs = copy.querySelectorAll("pre");
+  element.querySelectorAll("pre").forEach((log, index) => (logs[index].scrollTop = log.scrollTop));
+  const animation = copy.animate([{}, { opacity: 0, transform: `translateY(${down}px)` }], {
+    duration: down ? 320 : 220,
+    easing: "ease-out",
+    fill: "forwards",
+  });
+  animation.onfinish = animation.oncancel = () => around.remove();
+}
+
+const mayMove = () => !(motion.still || motion.isSwitching || lessMotion.matches);
+
 const visible = (element) => element?.getBoundingClientRect().width > 0;
 
 function placesIn(root) {
@@ -24,14 +58,19 @@ export function flyOnChange(getPage, watch) {
   let before;
   let was = watch();
   $effect.pre(() => {
-    if (watch() !== was) before = placesIn(getPage());
+    if (watch() === was) return;
+    const page = getPage();
+    before = placesIn(page);
+    if (!page || !mayMove()) return;
+    if (was) ["[data-part=act]", ".last-log"].forEach((part) => leaveBehind(page, part));
+    else leaveBehind(page, "[data-tab-body]", 60);
   });
   $effect(() => {
     const isInMiddle = watch();
     if (isInMiddle === was) return;
     was = isInMiddle;
     const old = before;
-    if (motion.still || motion.isSwitching || lessMotion.matches) return;
+    if (!mayMove()) return;
     queueMicrotask(() => fly(getPage(), old, isInMiddle)); // after smoothSize, which has nothing to do now
   });
 }
@@ -40,7 +79,8 @@ function fly(page, old, isInMiddle) {
   if (!page) return;
   for (const part of page.querySelectorAll(PARTS.join() + ",[data-part=who]"))
     for (const animation of part.getAnimations())
-      if (!(animation instanceof CSSAnimation)) animation.cancel();
+      // Svelte needs its own to take a part away.
+      if (!part.inert && !(animation instanceof CSSAnimation)) animation.cancel();
 
   // What comes from below must not make the page longer.
   page.style.overflow = "clip";
@@ -49,7 +89,8 @@ function fly(page, old, isInMiddle) {
 
   let number = 0;
   for (const [part, now] of placesIn(page)) {
-    const from = old.get(part);
+    const isStart = isInMiddle && part === "[data-part=act]"; // it would fly over the name
+    const from = isStart ? null : old.get(part);
     const start = from
       ? {
           transform: `translate(${from.left - now.left}px, ${from.top - now.top}px) scale(${from.size / now.size})`,
@@ -62,7 +103,7 @@ function fly(page, old, isInMiddle) {
       ],
       {
         duration: FLIGHT_MS,
-        delay: (number += 1) * 30,
+        delay: isStart ? 260 : (number += 1) * 30,
         easing: EASE,
         fill: "backwards",
       },
@@ -82,5 +123,5 @@ function fly(page, old, isInMiddle) {
   if (visible(tabs)) comeIn(tabs, -8, 330);
   if (isInMiddle) return comeIn(page.querySelector(".last-log"), 16, 260);
   const body = page.querySelector("[data-tab-body]");
-  [...(body?.children ?? [])].forEach((card, index) => comeIn(card, 160, 120 + index * 60, 650));
+  [...(body?.children ?? [])].forEach((card, index) => comeIn(card, 160, 60 + index * 60, 650));
 }
