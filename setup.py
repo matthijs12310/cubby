@@ -256,7 +256,8 @@ def deploy(passphrase: str, region: str) -> None:
         return set_state(step="error", text="The deploy did not work", log=tail(out), back="look")
     set_state(step="busy", text="Starting Cubby", started=started)
     stop_old(started)
-    wait_until_new(url[0])
+    if not wait_until_new(url[0]):
+        return set_state(step="error", text="The new Cubby does not answer. Try again in a few minutes", log="", back="look")
     with theme_lock:  # a theme that was picked just now is saved first
         pass
     run(["-c", SAVE_VERSION, DICT, NEWEST])
@@ -264,18 +265,22 @@ def deploy(passphrase: str, region: str) -> None:
     set_state(step="done", url=url[0])
 
 
-def wait_until_new(url: str) -> None:
-    """The old one can still give some answers while it closes. So we want a few new ones in a row."""
+def wait_until_new(url: str) -> bool:
+    """The old one can still give some answers while it closes. So we want a few new ones in a row.
+    False when nothing answers at all: one that can't start lets you wait."""
     mark = f'name="cubby-version" content="{NEWEST}"'
     end = time.time() + LONGEST_WAIT
     new_ones = 0
+    is_there = False
     while new_ones < 3 and time.time() < end:
         try:
-            with urllib.request.urlopen(f"{url}/login", timeout=30) as answer:
+            with urllib.request.urlopen(f"{url}/login", timeout=20) as answer:
                 new_ones = new_ones + 1 if mark in answer.read(20_000).decode("utf-8", "replace") else 0
+                is_there = True
         except OSError:
             new_ones = 0
         time.sleep(1)
+    return is_there
 
 
 def stop_old(before: float) -> None:

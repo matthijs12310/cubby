@@ -56,9 +56,14 @@ def jars(kind: str, version: str, joins: dict, geyser: list[str], server: Path, 
     names = needed(kind, version, joins, geyser)
     if names and joins:
         _write_blocked(server / SETTINGS[folder], blocked(version, joins, geyser))
-    yours = {name for jar in (server / folder).glob("*.jar") if (name := own_name(jar))}
+    yours = own_names(server / folder)
     loader = "fabric" if kind == "fabric" else "paper"
     return [_newest(name, loader, version, saved, download, http_json) for name in names if name not in yours]
+
+
+def own_names(folder: Path) -> set[str]:
+    """What you have in the folder of the server yourself."""
+    return {name for jar in folder.glob("*.jar") if (name := own_name(jar))}
 
 
 def own_name(jar: Path) -> str:

@@ -358,7 +358,7 @@ def full_command(base: list[str], again: bool = False) -> tuple[list[str], dict]
     if not IS_BEDROCK:
         try:
             set_state(step="Loading Bedrock support")
-            for jar in bedrock.plugins(SRV / "plugins", JARS, download, http_json):
+            for jar in bedrock.plugins(via.own_names(SRV / "plugins"), JARS, download, http_json):
                 command = command + add_plugin(jar)
             more = {**more, **bedrock.geyser_settings(BEDROCK)}
         except Exception as e:  # Java players can still join

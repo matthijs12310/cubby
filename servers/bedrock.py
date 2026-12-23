@@ -6,7 +6,8 @@ Two ways, and the supervisor (mc_supervisor.py) uses this file for both:
 
 The game asks http://<address>:19132 how to reach the server, and playit.gg brings that here. The rest goes over UDP, at
 the port that playit.gg gave us: the whole address is like "some-name.tun.ply.gg:29889". Players type only the name.
-mc_host.supervisor_code() sends this file along. Standard library only.
+mc_host.supervisor_code() sends this file along, and the dashboard uses it too. So: standard library only, and nothing
+from our other files.
 """
 
 import json
@@ -17,9 +18,6 @@ import time
 import urllib.request
 import zipfile
 from pathlib import Path
-
-import software
-import via
 
 PORT = 19132  # players see this one too: it is what the game fills in by itself
 GEYSER = "https://download.geysermc.org/v2/projects/{}/versions/latest/builds/latest"
@@ -75,9 +73,8 @@ def geyser_settings(address: str) -> dict:
     }
 
 
-def plugins(folder: Path, saved: Path, download, http_json) -> list[Path]:
-    """Geyser and Floodgate, without those you have in `folder` yourself. `saved` is on the Volume."""
-    yours = {name for jar in folder.glob("*.jar") if (name := via.own_name(jar))}
+def plugins(yours: set[str], saved: Path, download, http_json) -> list[Path]:
+    """Geyser and Floodgate, without `yours`: the names of those you have yourself. `saved` is on the Volume."""
     jars = []
     for name in ("geyser", "floodgate"):
         if name in yours or f"{name}-spigot" in yours:
@@ -100,7 +97,7 @@ def needs_via(version: str, http_json) -> list[str]:
     """Geyser speaks one version of Java, and its Fabric download says which. If that is not `version`, ViaVersion must
     translate (via.py), and this gives the versions that Geyser speaks."""
     try:
-        speaks = [one for one in http_json(MODRINTH.format("geyser", "fabric"))[0]["game_versions"] if software.RELEASE.fullmatch(one)]
+        speaks = [one for one in http_json(MODRINTH.format("geyser", "fabric"))[0]["game_versions"] if re.fullmatch(r"[0-9.]+", one)]
     except Exception:
         return [version]  # with ViaVersion it works anyway
     return [] if version in speaks else speaks
