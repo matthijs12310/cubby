@@ -187,6 +187,8 @@ Everybody is in one list. The buttons above it show a part, like only who is onl
 
 > Paper, Purpur and Folia use plugins. Fabric and NeoForge use mods: your friends often need the same mods. Vanilla and Pumpkin have none.
 
+**Added by Cubby** shows the plugins that Cubby needs for your settings, like Geyser for Bedrock players. They go away when you turn that setting off and restart. The small one called Cubby is always there.
+
 Another kind for the same world: **Settings** → **General** → **Kind**. The next start makes a backup first.
 
 ## Backups

@@ -8,7 +8,9 @@
   import { ask } from "../../lib/bubble.svelte.js";
   import { data } from "../../lib/data.svelte.js";
   import { hasSteamMods, kindOf, modPage } from "../../lib/minecraft.js";
+  import { openDown } from "../../lib/motion.svelte.js";
   import { fileSize } from "../../lib/text.js";
+  import { extrasOf } from "./extras.js";
   import {
     adding,
     checkUpdates,
@@ -29,6 +31,7 @@
     const coming = [...adding].filter(isNew).map(([key, { name }]) => ({ key, name, isComing: true }));
     return [...installed, ...coming];
   });
+  const extras = $derived(extrasOf(server, data.serverFiles[server.id]));
   const newVersionOf = (file) => updates[server.id]?.[file.name];
 
   async function upload(event) {
@@ -88,6 +91,17 @@
   </Row>
 {/snippet}
 
+{#snippet extra({ name, about, link, version })}
+  <Row>
+    <Icon name="cube" />
+    <span class="grow">
+      {#if link}<a href={link} target="_blank" rel="noopener">{name}</a>{:else}{name}{/if}
+      {#if about}<small>{about}</small>{/if}
+    </span>
+    <span class="dim small">{version}</span>
+  </Row>
+{/snippet}
+
 <div class="card column">
   <h2 class="wraps">
     <Icon name="plug" /><span class="grow">Installed</span>
@@ -106,6 +120,14 @@
   </h2>
   <MessageLine message={message.for("")} />
   <List items={rows} keyOf={(file) => file.key} item={plugin} empty={files ? "None yet" : ""} />
+  {#if extras.length}
+    <div class="extras" transition:openDown>
+      <h3>
+        Added by Cubby{#if server.state.status === "stopped"}<span class="dim">at the last start</span>{/if}
+      </h3>
+      <List items={extras} item={extra} />
+    </div>
+  {/if}
   <p class="dim row small">
     <Icon name="shield" size={16} />
     <span>
@@ -116,3 +138,20 @@
     </span>
   </p>
 </div>
+
+<style>
+  .extras {
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  h3 {
+    display: flex;
+    gap: 8px;
+    margin: 0 0 4px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  h3 .dim {
+    font-weight: 400;
+  }
+</style>

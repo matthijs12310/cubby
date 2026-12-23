@@ -8,6 +8,8 @@ import modal
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from servers import extras
+
 from ..cubby import Cubby
 from ..errors import ApiError
 from ..server_settings import kind_of
@@ -35,14 +37,21 @@ def make_router(cubby: Cubby) -> APIRouter:
         if kind_of(await cubby.server(server_id)) == "tmodloader":
             return {"ok": True, "backups": sorted(backups, key=lambda backup: backup["mtime"], reverse=True), "plugins": await workshop_mods(server_id)}
         plugins = [_file(entry) for entry in await cubby.list_folder(await plugin_folder(cubby, server_id))
-                   if entry.path.endswith(".jar") and not Path(entry.path).name.startswith("cubby-")]  # those are ours
+                   if entry.path.endswith(".jar") and not Path(entry.path).name.startswith("cubby-")]  # those are in "extras"
         from_finder = await cubby.read(f"mc_plugins:{server_id}", {}) or {}
         for plugin in plugins:
             project = from_finder.get(plugin["name"], {})
             plugin.update({key: project.get(key) for key in ("id", "title", "version", "slug")})
         backups.sort(key=lambda backup: backup["mtime"], reverse=True)
         plugins.sort(key=lambda plugin: (plugin["title"] or plugin["name"]).lower())
-        return {"ok": True, "backups": backups, "plugins": plugins}
+        return {"ok": True, "backups": backups, "plugins": plugins, "extras": await added_by_cubby(server_id)}
+
+    async def added_by_cubby(server_id: str) -> list[dict]:
+        """The plugins that Cubby added at the last start. While the server is on, its state has those of now."""
+        try:
+            return json.loads(await cubby.read_file(f"/servers/{server_id}/{extras.FILE}"))
+        except Exception:
+            return []  # not started yet, or before Cubby 0.31.4
 
     async def workshop_mods(server_id: str) -> list[dict]:
         """The mods from Steam, and the .tmod files that you put there yourself."""

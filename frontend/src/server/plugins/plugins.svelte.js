@@ -4,10 +4,10 @@ import { api, wait } from "../../lib/api.js";
 import { data } from "../../lib/data.svelte.js";
 import { keep } from "../../lib/remember.js";
 
-/** {plugins, backups}: the Backups tab uses the same answer. */
+/** {plugins, backups, extras}: the Backups tab uses the same answer. */
 export async function loadServerFiles(id) {
-  const { plugins, backups } = await api("GET", `/api/mc/servers/${id}/files`);
-  data.serverFiles[id] = { plugins, backups };
+  const { plugins, backups, extras = [] } = await api("GET", `/api/mc/servers/${id}/files`);
+  data.serverFiles[id] = { plugins, backups, extras };
 }
 
 /** Files that are being deleted: "server/plugins/file" or "server/backups/file". */

@@ -36,6 +36,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import bedrock
+import extras
 import minekube_gate
 import pumpkin
 import quiet
@@ -111,6 +112,7 @@ state = {
     "fast_need": None,  # the dashboard makes the fast start files for this one: {"kind", "version", "key"}
     "minekube": "",  # the Minekube name that is loaded now
     "bedrock": "",  # the address for Bedrock players that is loaded now
+    "extras": [],  # the plugins and mods that Cubby added to this start, see extras.py
     "playit_step": "",  # "start" or "test", while playit is being connected to a running server
     "cpu_used": None,  # cores
     "mem_used": None,  # MB that Java really uses (it takes all of its memory at the start)
@@ -511,7 +513,7 @@ lp7s2f9IdjmR69O5LKmtLmkArVz0tTksEwgG57DSBX7X+zfOYLNTsV3gCVRyo0So2ifvNtQjwA1FGxuP
 COfZSjKfyjA/RNSx43HczZ89T2CvZH0D+4lsO/ydM6q4aw49Anz3H8sW9MsC7tKIvzY7m4aRLEBcq+ToolySuwfiLX5cUCIKYlwBw8SouiyRuQYxcExUrEL5
 26bzf+9XlyVzd08L2xVeE821e1/5S6OFnRTevcx1wni+6E3Mwp4K723kenpPVZlbHIVdFGKGXBeHt5ZEEAPHPNIZaHUPjlHeaFB+/R8gRoxp
 """
-OWN = "cubby-"  # the names of our own plugins in the plugins folder. The page does not show them
+OWN = "cubby-"  # the names of our own plugins in the plugins folder. The page shows them apart, see extras.py
 CUBBY_RE = re.compile(r"^(?:\[[^\]]*\] ?)+: \[Cubby\] (Ready|Refused ([A-Za-z0-9_.]{1,20}) ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}))\s*$")
 told = threading.Event()  # that plugin is there, so the log is not needed
 
@@ -1665,6 +1667,12 @@ def other_kind() -> None:
 
 
 def start_game(command: list[str], more: dict) -> subprocess.Popen:
+    added = extras.of(command, SRV, OWN)
+    set_state(extras=added)
+    try:
+        extras.save(added, SRV)
+    except OSError as e:
+        log(f"[manager] {e}")
     user.give(SRV)
     options = user.options()
     options["env"] |= {**terraria.environment(KIND, SRV), **more}
