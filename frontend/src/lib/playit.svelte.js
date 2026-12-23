@@ -20,11 +20,7 @@ export const playit = $state({
   places: 4,
   /** Connecting: {step: "off", "waiting" or "connected", url, problem} */
   claim: { step: "off" },
-  /** `others`: [{id, name, online}], the agents that Cubby does not use. They are only known with an API key. */
-  agents: { has_key: false, problem: "", others: [] },
-  /** You just connected the first time: the setup goes on with the API key. */
-  needsKey: false,
-  /** You removed a connection, but its agent is still on playit.gg. */
+  /** You removed a connection. Its agent is still on playit.gg, and only you can delete it. */
   agentLeft: false,
   /** Connection id -> the kinds of addresses that are being made. */
   making: {},
@@ -36,9 +32,9 @@ let changes = 0;
 export async function loadPlayit() {
   const changesBefore = changes;
   try {
-    const { connections, premium, places, agents } = await api("GET", "/api/playit");
+    const { connections, premium, places } = await api("GET", "/api/playit");
     if (changesBefore !== changes) return;
-    Object.assign(playit, { connections, premium, places, agents, problem: "", loaded: true });
+    Object.assign(playit, { connections, premium, places, problem: "", loaded: true });
   } catch (error) {
     if (!playit.loaded) playit.problem = error.message;
   }
@@ -73,13 +69,6 @@ export async function removeConnection(connection) {
   playit.agentLeft = !!answer?.agent_left;
 }
 
-export async function saveApiKey(key) {
-  await change(() => api("PUT", "/api/playit/api-key", { key }));
-  playit.agentLeft = playit.needsKey = false;
-}
-export const forgetApiKey = () => change(() => api("DELETE", "/api/playit/api-key"));
-export const deleteAgent = ({ id }) => change(() => api("DELETE", `/api/playit/agents/${id}`));
-
 export async function addAddress(connection, type) {
   const { id } = connection;
   playit.making[id] = [...(playit.making[id] ?? []), type];
@@ -104,10 +93,6 @@ export const isMakingAddress = () =>
 
 // ---- connecting
 
-export const API_KEYS_PAGE = "https://playit.gg/account/details/api-keys";
-/** The tab with playit.gg that we opened. */
-let playitTab = null;
-
 /** Call it in a click: it opens playit.gg in a new tab. `old` is a connection that does not work any more: it goes away
     first. */
 export async function connect({ old } = {}) {
@@ -124,9 +109,7 @@ export async function connect({ old } = {}) {
     playit.claim = { step: "off", problem: error.message };
   }
   if (tab && playit.claim.step === "waiting") {
-    // The first time we move this tab on later. A browser only allows that while the tab knows who opened it.
-    if (playit.connections.length || playit.agents.has_key) tab.opener = null;
-    else playitTab = tab;
+    tab.opener = null;
     tab.location = playit.claim.url;
   } else tab?.close();
 }
@@ -140,13 +123,7 @@ export function followClaim() {
     while (!isStopped) {
       const answer = await api("POST", "/api/playit/check").catch(() => null);
       if (isStopped) return;
-      if (answer?.step === "connected") {
-        await loadPlayit();
-        playit.needsKey = playit.connections.length === 1 && !playit.agents.has_key;
-        // You are still on playit.gg: its tab goes on to the page for the key, so you go there only once.
-        if (playit.needsKey && playitTab && !playitTab.closed) playitTab.location = API_KEYS_PAGE;
-        playitTab = null;
-      }
+      if (answer?.step === "connected") await loadPlayit();
       if (answer) playit.claim = answer;
       if (answer && answer.step !== "waiting") return;
       await wait(2500);

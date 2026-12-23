@@ -89,7 +89,7 @@ You connect playit.gg once, for all your servers. A free account has two connect
 - An address cannot go to the other connection.
 - When you delete a server, its address stays here for the next one.
 
-**Delete agents:** with an API key Cubby can do it for you. Make one on playit.gg, with the scopes for agents, and add it on the playit page.
+**Remove a connection:** its addresses go away too, but you delete its agent yourself, on playit.gg. Until then it keeps its place.
 
 ## A server only for Bedrock
 <!-- home phone -->

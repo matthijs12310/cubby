@@ -42,9 +42,8 @@
   }
 
   async function remove(button, busy) {
-    const text = playit.agents.has_key
-      ? "Its addresses and its agent on playit.gg are deleted too."
-      : "Its addresses are deleted too. Its agent stays on playit.gg until you add an API key.";
+    const text =
+      "Its addresses are deleted too. You need to delete its agent on playit.gg yourself. You get the link after this.";
     if (!(await ask(button, "Remove this connection?", text, "Remove"))) return false;
     busy();
     await removeConnection(connection);

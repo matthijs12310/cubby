@@ -9,7 +9,6 @@ What is saved in the Modal Dict:
   mc_pic:<what>:<id>  pictures: "icon", "game" (the icon for Minecraft itself) and "bg" (friends page)
   has_card            a credit card is linked to Modal, so there is more credit (routes/credits.py)
   mc_playit           the connections with playit.gg: {connection id: its key}, see playit_setup.py
-  mc_playit_api_key   the API key of playit.gg that may delete agents
   mc_playit_claim, mc_playit_hello:<id>, mc_playit_lock:<id>   making a connection and its addresses
   mc_backup:<id>, mc_backup_at:<id>                          a backup that is being made
   mc_latest:<kind>, mc_exp:<kind>, mc_fast:<version>         see versions.py and server_status.py

@@ -20,7 +20,6 @@ from .errors import ApiError
 from .server_settings import forget_playit, kind_of
 
 CLAIM = "mc_playit_claim"
-API_KEY = "mc_playit_api_key"
 CLAIM_SECONDS = 300
 LOCK_SECONDS = 60
 FREE_PLACES, PREMIUM_PLACES = 4, 16
@@ -91,8 +90,7 @@ class PlayitSetup:
         """Everything the playit page shows."""
         connections = await self.connections()
         servers = await self.cubby.servers()
-        users, all_agents, *agents = await asyncio.gather(
-            self._users(servers), self._all_agents(), *[self._agent(key) for key in connections.values()])
+        users, *agents = await asyncio.gather(self._users(servers), *[self._agent(key) for key in connections.values()])
         shown = []
         for (id_, key), agent in zip(connections.items(), agents):
             shown.append({
@@ -107,62 +105,7 @@ class PlayitSetup:
                 } for tunnel in agent["tunnels"]],
             })
         premium = any(agent["premium"] for agent in agents)
-        return {"connections": shown, "premium": premium, "places": PREMIUM_PLACES if premium else FREE_PLACES,
-                "agents": self._others(all_agents, agents)}
-
-    # ---- the agents that Cubby does not use, with an API key
-
-    async def _all_agents(self) -> dict:
-        """{"has_key", "problem", "all": [...]}"""
-        key = await self.cubby.read(API_KEY, "")
-        if not key:
-            return {"has_key": False, "problem": "", "all": []}
-        try:
-            return {"has_key": True, "problem": "", "all": await playit.list_agents(key)}
-        except playit.PlayitError as error:
-            return {"has_key": True, "problem": self._api_key_problem(error), "all": []}
-        except Exception:
-            return {"has_key": True, "problem": "playit.gg is not answering.", "all": []}
-
-    @staticmethod
-    def _api_key_problem(error: playit.PlayitError) -> str:
-        if "scope" in error.code.lower() or "permission" in error.code.lower():
-            return "This API key may not see and delete agents. Make one with the scopes for agents."
-        if error.bad_key:
-            return f"playit.gg does not accept this API key ({error.code}). Make another one."
-        return f"playit.gg answered: {error.code}"
-
-    @staticmethod
-    def _others(all_agents: dict, own: list[dict]) -> dict:
-        shown = {"has_key": all_agents["has_key"], "problem": all_agents["problem"], "others": []}
-        # An agent of Cubby must never be in this list. A connection that did not answer does not tell which one it is.
-        if any("id" not in agent and agent["problem"] != NOT_ACCEPTED for agent in own):
-            return {**shown, "problem": shown["problem"] or "A connection is not answering. Try again."}
-        ids = {agent.get("id") for agent in own}
-        return {**shown, "others": [agent for agent in all_agents["all"] if agent["id"] not in ids]}
-
-    async def save_api_key(self, key: str) -> None:
-        if not key or len(key) > 500 or not key.isascii() or not key.isprintable() or " " in key:
-            raise ApiError("This is not an API key.")
-        try:
-            await playit.list_agents(key)
-        except playit.PlayitError as error:
-            raise ApiError(self._api_key_problem(error)) from error
-        await self.cubby.state.put(API_KEY, key)
-
-    async def forget_api_key(self) -> None:
-        await self.cubby.state.pop(API_KEY)
-
-    async def delete_agent(self, agent_id: str) -> None:
-        agents = (await self.overview())["agents"]
-        if agents["problem"]:
-            raise ApiError(agents["problem"], 502)
-        if agent_id not in {agent["id"] for agent in agents["others"]}:
-            raise ApiError("This agent is gone already, or Cubby uses it.", 409)
-        try:
-            await playit.delete_agent(await self.cubby.read(API_KEY, ""), agent_id)
-        except playit.PlayitError as error:
-            raise ApiError(self._api_key_problem(error)) from error
+        return {"connections": shown, "premium": premium, "places": PREMIUM_PLACES if premium else FREE_PLACES}
 
     async def _agent(self, key: str) -> dict:
         try:
@@ -184,21 +127,13 @@ class PlayitSetup:
                 and config.get("address") == "playit" and config.get("playit_secret") == key)
 
     async def remove(self, connection_id: str) -> dict:
-        """Deletes its addresses too, or they keep their places in your account. With an API key also its agent.
-        {"agent_left": True}: the agent is still there."""
+        """Deletes its addresses too, or they keep their places in your account. {"agent_left": True}: its agent also has a
+        place, and only you can delete it: playit.gg does not let a program do that."""
         key = await self._key(connection_id)
         if user := await self.server_that_uses(key):
             raise ApiError(f"Stop {user} first.", 409)
         agent = await self._agent(key)
         await asyncio.gather(*[playit.delete_tunnel(key, tunnel["id"]) for tunnel in agent["tunnels"]], return_exceptions=True)
-        agent_left = agent["problem"] != NOT_ACCEPTED  # without a good key the agent is gone already
-        api_key = await self.cubby.read(API_KEY, "")
-        if agent.get("id") and api_key:
-            try:
-                await playit.delete_agent(api_key, agent["id"])
-                agent_left = False
-            except Exception as error:
-                print(f"[playit] the agent was not deleted: {getattr(error, 'code', error)}", flush=True)
         async with self.cubby.lock:
             servers = await self.cubby.servers_to_change()
             for config in servers.values():
@@ -206,7 +141,7 @@ class PlayitSetup:
                     self._take_away(config)
             await self.cubby.state.put("mc_servers", servers)
             await self._change_connections({}, remove=connection_id)
-        return {"agent_left": agent_left}
+        return {"agent_left": agent["problem"] != NOT_ACCEPTED}  # without a good key the agent is gone already
 
     # ---- which server uses a connection now
 
