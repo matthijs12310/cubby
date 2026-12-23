@@ -18,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -88,6 +89,7 @@ state: dict = {"step": "look"}  # look, login, form, busy, done, error
 login_proc: subprocess.Popen | None = None
 theme = {"id": "", "error": ""}
 theme_lock = threading.Lock()
+LONGEST_WAIT = 240  # seconds, for the new Cubby to wake up. Then we show the link anyway
 MOST_LOGINS = 20  # tries to get a login with a code
 
 
@@ -245,11 +247,28 @@ def deploy(passphrase: str, region: str) -> None:
         (ROOT / "logs").mkdir(exist_ok=True)
         (ROOT / "logs" / "deploy.log").write_text(out, encoding="utf-8")
         return set_state(step="error", text="The deploy did not work", log=tail(out), back="look")
+    set_state(step="busy", text="Starting Cubby", started=started)
+    wait_until_new(url[0])
     with theme_lock:  # a theme that was picked just now is saved first
         pass
     run(["-c", SAVE_VERSION, DICT, NEWEST])
     print(f"  Dashboard: {url[0]}\n")
     set_state(step="done", url=url[0])
+
+
+def wait_until_new(url: str) -> None:
+    """After an update Modal lets the old Cubby answer until the new one is awake. That takes up to a few minutes, and
+    then you would open the old one. A game that is on goes on, so we can't just stop the old one."""
+    mark = f'name="cubby-version" content="{NEWEST}"'
+    end = time.time() + LONGEST_WAIT
+    while time.time() < end:
+        try:
+            with urllib.request.urlopen(f"{url}/login", timeout=30) as answer:
+                if mark in answer.read(20_000).decode("utf-8", "replace"):
+                    return
+        except OSError:
+            pass
+        time.sleep(3)
 
 
 class Page(BaseHTTPRequestHandler):

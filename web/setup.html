@@ -126,35 +126,17 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      .regions {
-        position: relative;
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        background: var(--field);
-        border: 1px solid var(--line);
-        border-radius: 11px;
-        padding: 4px;
-      }
-      .regions button {
-        position: relative;
-        text-align: center;
-        height: 42px;
-        border-radius: 8px;
+      .region {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
         color: var(--dim);
-        transition: color 0.2s;
+        font-size: 14px;
       }
-      .regions button[aria-pressed="true"] {
-        color: var(--accent);
-      }
-      .regions u {
-        position: absolute;
-        left: 4px;
-        top: 4px;
-        bottom: 4px;
-        width: calc(25% - 2px);
-        border-radius: 8px;
-        background: var(--soft);
-        transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+      #body .region select {
+        width: auto;
+        height: 40px;
+        font-size: 14px;
       }
       .passphrase {
         position: relative;
@@ -193,7 +175,6 @@
         font-variant-numeric: tabular-nums;
       }
       @media (prefers-reduced-motion: reduce) {
-        .regions u,
         .code button * {
           transition: none;
         }
@@ -229,7 +210,7 @@
           ["eu", "Europe"],
           ["us", "US"],
           ["ap", "Asia"],
-          ["any", "Any"],
+          ["any", "Anywhere"],
         ];
         const THEMES = [
           ["", "Cubby"],
@@ -239,6 +220,7 @@
           ["light", "Light"],
           ["sky", "Sky"],
         ];
+        /** The region close to you, from the time zone of your computer. */
         const near = () => {
           const z = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
           return /^America/.test(z) ? "us" : /^(Asia|Australia|Pacific|Indian)/.test(z) ? "ap" : "eu";
@@ -430,14 +412,12 @@
                 `form:${s.workspace}`,
                 `<div class="account"><i class="dot on"></i><span class="grow">${esc(s.workspace)}</span><button type="button" class="btn txt" data-do="login">Change</button></div>
         <form id="go"><div class="column"><div class="passphrase"><input class="field" type="password" name="pw" placeholder="${s.installed ? "Same passphrase" : "Choose a passphrase"}" aria-label="Passphrase" autocomplete="new-password" ${s.installed ? "" : "required"}><button type="button" data-do="eye" aria-label="Show">${EYE}</button></div>
-        ${known ? "" : `<div class="regions" role="group" aria-label="Region"><u></u>${REGIONS.map(([id, name]) => `<button type="button" data-region="${id}">${name}</button>`).join("")}</div>`}
+        ${known ? "" : `<label class="region">Runs in<select name="region">${REGIONS.map(([id, name]) => `<option value="${id}"${id === region ? " selected" : ""}>${name}</option>`).join("")}</select></label>`}
         ${s.version && !s.is_newest ? `<p class="dim small">You have ${esc(s.version)}, the newest is ${esc(s.newest)}</p>` : ""}
         <button class="btn primary">${s.installed ? "Update" : "Deploy"}</button><p class="err" role="alert"></p></div></form>`,
               )
-            ) {
-              pick(region);
+            )
               $("#go input").focus();
-            }
           } else if (s.step === "busy") {
             started = s.started;
             top(
@@ -473,14 +453,6 @@
           const r = await askSetup("theme", { theme: id }).catch(() => null);
           if (!r?.ok) $("#themeErr").textContent = "No connection";
           setTimeout(() => picking--, 1000);
-        }
-        function pick(id) {
-          region = id;
-          const all = [...document.querySelectorAll("[data-region]")];
-          all.forEach((b, i) => {
-            b.setAttribute("aria-pressed", b.dataset.region === id);
-            if (b.dataset.region === id) $(".regions u").style.transform = `translateX(${i * 100}%)`;
-          });
         }
         // Modal asks for the code, so the button that opens its page copies it too. It stays here to read.
         let copied;
@@ -537,10 +509,9 @@
         }
         document.addEventListener("click", (e) => {
           if (machine && e.target.closest("#cubby")) return stopMachine(); // done
-          const b = e.target.closest("[data-do],[data-region],[data-theme-pick]");
+          const b = e.target.closest("[data-do],[data-theme-pick]");
           if (!b) return;
           if ("themePick" in b.dataset) return pickTheme(b.dataset.themePick);
-          if (b.dataset.region) return pick(b.dataset.region);
           if (b.dataset.do === "eye") {
             const i = $("#go input");
             i.type = i.type === "password" ? "text" : "password";
@@ -559,6 +530,9 @@
           }
           pasting = isChanging = false;
           send(b.dataset.do);
+        });
+        document.addEventListener("change", (e) => {
+          if (e.target.name === "region") region = e.target.value;
         });
         document.addEventListener("submit", (e) => {
           e.preventDefault();
