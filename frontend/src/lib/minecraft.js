@@ -1,10 +1,25 @@
 /** What there is to choose for a Minecraft or Terraria server: kinds, sizes and join addresses. */
 
 /** `adds`: what the kind can have more of: "plugins", "mods" or "" for nothing.
+    `fits`: how many players each of the SIZES can have, see below.
     `isAlone`: no other kind can use its worlds, and it can't use theirs. */
 export const KINDS = [
-  { id: "paper", name: "Paper", icon: "star", about: "Plugins, good for most servers", adds: "plugins" },
-  { id: "purpur", name: "Purpur", icon: "gear", about: "Paper with more settings", adds: "plugins" },
+  {
+    id: "paper",
+    name: "Paper",
+    icon: "star",
+    about: "Plugins, good for most servers",
+    adds: "plugins",
+    fits: [10, 15, 30, 30],
+  },
+  {
+    id: "purpur",
+    name: "Purpur",
+    icon: "gear",
+    about: "Paper with more settings",
+    adds: "plugins",
+    fits: [10, 15, 30, 30],
+  },
   {
     id: "folia",
     name: "Folia",
@@ -12,10 +27,18 @@ export const KINDS = [
     about: "For very many players, few plugins",
     experimental: "Experimental. Most plugins do not work on it.",
     adds: "plugins",
+    fits: [10, 15, 30, 30],
   },
-  { id: "fabric", name: "Fabric", icon: "plug", about: "Mods", adds: "mods" },
-  { id: "neoforge", name: "NeoForge", icon: "hammer", about: "Mods, also the big ones", adds: "mods" },
-  { id: "vanilla", name: "Vanilla", icon: "cube", about: "Plain Minecraft", adds: "" },
+  { id: "fabric", name: "Fabric", icon: "plug", about: "Mods", adds: "mods", fits: [5, 6, 8, 8] },
+  {
+    id: "neoforge",
+    name: "NeoForge",
+    icon: "hammer",
+    about: "Mods, also the big ones",
+    adds: "mods",
+    fits: [2, 3, 6, 6],
+  },
+  { id: "vanilla", name: "Vanilla", icon: "cube", about: "Plain Minecraft", adds: "", fits: [5, 6, 8, 8] },
   {
     id: "pumpkin",
     name: "Pumpkin",
@@ -23,6 +46,7 @@ export const KINDS = [
     about: "Very fast, but not complete",
     experimental: "Experimental. Pistons and dispensers do not work yet, and there are no Paper plugins.",
     adds: "",
+    fits: [5, 10, 25, 40], // not measured yet
     isAlone: true,
   },
   {
@@ -80,27 +104,33 @@ export function steamLink(server, address) {
 }
 export const gameOf = (server) => (isTerraria(server) ? "Terraria" : "Minecraft");
 
-/** `cpu_min` is always paid while the server is on, and it can use up to `cpu`. */
-export const SIZES = [
-  { id: "small", name: "Small", players: "1-5", ram_mb: 2048, cpu_min: 0.5, cpu: 2 },
-  { id: "normal", name: "Normal", players: "5-10", ram_mb: 3072, cpu_min: 0.5, cpu: 2 },
-  { id: "large", name: "Large", players: "10-25", ram_mb: 6144, cpu_min: 1, cpu: 4 },
-  { id: "huge", name: "Huge", players: "25-40", ram_mb: 12288, cpu_min: 2, cpu: 8 }, // you choose how big
+/** `cpu_min` is always paid while the server is on, and it can use up to `cpu`.
+    How many players fit is in `fits` of the kind. Measured on Modal with Minecraft 1.21.11 and test players in groups of
+    three: two at a base with animals, villagers and hoppers, one running into new land. It fits when a tick takes about
+    half of its 50 ms, so there is room for farms and plugins. One thread runs the world: a bigger machine than Large
+    has more memory (for mods), but does not take more players. */
+const SIZES = [
+  { id: "small", name: "Small", ram_mb: 2048, cpu_min: 0.5, cpu: 2 },
+  { id: "normal", name: "Normal", ram_mb: 3072, cpu_min: 0.5, cpu: 2 },
+  { id: "large", name: "Large", ram_mb: 6144, cpu_min: 1, cpu: 4 },
+  { id: "huge", name: "Huge", ram_mb: 12288, cpu_min: 2, cpu: 8 }, // you choose how big
 ];
 const LIGHT_SIZES = [
-  { id: "small", name: "Small", players: "1-4", ram_mb: 1024, cpu_min: 0.25, cpu: 1 },
-  { id: "normal", name: "Normal", players: "4-8", ram_mb: 2048, cpu_min: 0.5, cpu: 2 },
-  { id: "large", name: "Large", players: "8-20", ram_mb: 4096, cpu_min: 1, cpu: 4 },
+  { id: "small", name: "Small", players: 4, ram_mb: 1024, cpu_min: 0.25, cpu: 1 },
+  { id: "normal", name: "Normal", players: 8, ram_mb: 2048, cpu_min: 0.5, cpu: 2 },
+  { id: "large", name: "Large", players: 20, ram_mb: 4096, cpu_min: 1, cpu: 4 },
 ];
 /** Mods need much more memory: Calamity alone takes 1.5 GB. */
 const MODDED_TERRARIA_SIZES = [
-  { id: "small", name: "Small", players: "1-4", ram_mb: 2048, cpu_min: 0.5, cpu: 2 },
-  { id: "normal", name: "Normal", players: "4-8", ram_mb: 4096, cpu_min: 0.5, cpu: 2 },
-  { id: "large", name: "Large", players: "8-20", ram_mb: 6144, cpu_min: 1, cpu: 4 },
+  { id: "small", name: "Small", players: 4, ram_mb: 2048, cpu_min: 0.5, cpu: 2 },
+  { id: "normal", name: "Normal", players: 8, ram_mb: 4096, cpu_min: 0.5, cpu: 2 },
+  { id: "large", name: "Large", players: 20, ram_mb: 6144, cpu_min: 1, cpu: 4 },
 ];
 export function sizesOf(server) {
   if (isBedrock(server)) return LIGHT_SIZES;
-  if (!isTerraria(server)) return SIZES;
+  if (!isTerraria(server)) {
+    return SIZES.map((size, i) => ({ ...size, players: kindOf(server).fits[i] }));
+  }
   return kindOf(server).needsMemory ? MODDED_TERRARIA_SIZES : LIGHT_SIZES;
 }
 
@@ -122,12 +152,6 @@ export const customSize = (memoryGB, cpu) => ({
   cpu,
   cpu_min: Math.max(1, cpu / 4),
 });
-
-/** How many players fit. Measured on Modal with Paper 1.21.11 and test players, a third of them running into new land,
-    at 20 ticks per second: Small 10, Normal 20, Large 45, Huge 45. Real players do more (farms, plugins), so this is
-    about half of that. One thread runs the world, so from 45 on a bigger machine does not help. */
-export const playersThatFit = (size) =>
-  Math.round(Math.min(45, 20 + size.ram_mb / 1024, 20 + size.cpu * 2) / 5) * 5;
 
 /** The cost per hour of a size, {low, high}. `mode` is "flex" or "steady". `pricing` comes from the server. */
 export function costPerHour(size, mode, pricing) {

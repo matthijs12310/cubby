@@ -12,7 +12,6 @@ import {
   kindOf,
   MINEKUBE_ENDING,
   minekubeProblem,
-  playersThatFit,
   sizesOf,
 } from "../lib/minecraft.js";
 import { Message } from "../lib/message.svelte.js";
@@ -100,7 +99,7 @@ export class NewServer {
       : sizesOf(this).find((size) => size.id === this.size),
   );
   cost = $derived(costPerHour(this.machine, this.mode, data.pricing));
-  players = $derived(playersThatFit(this.machine));
+  players = $derived(sizesOf(this).find((size) => size.id === this.size)?.players);
   minekubeProblem = $derived(minekubeProblem(this.kind, this.version));
   isPlayitConnected = $derived(!!this.draft?.playit_address);
   isRailwayConnected = $derived(!!this.draft?.gate_address);
@@ -263,7 +262,7 @@ export class NewServer {
           }
         : {
             "white-list": isMinekube && this.whitelist,
-            "max-players": { large: 25, huge: this.players }[this.size] || 10,
+            "max-players": Math.max(10, this.players),
           },
       draft: isDraft && (this.address === "playit" ? "playit" : "yes"),
     };

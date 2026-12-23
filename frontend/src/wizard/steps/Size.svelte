@@ -20,7 +20,7 @@
   <Option
     icon={size.id === "huge" ? "gear" : "users"}
     name={size.name}
-    about="{size.players} players"
+    about="Up to {size.players} players{size.id === 'huge' ? ', more memory' : ''}"
     right={price(size)}
     isPicked={form.size === size.id}
     onclick={() => wizard.pick("size", size.id)}

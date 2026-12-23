@@ -54,7 +54,7 @@
   <div class="sizes">
     <Choices class="choices-row" label="Size" options={sizes} picked={picked?.id} onpick={pick}>
       {#snippet option({ name, players, price })}
-        <b>{name}</b><span class="row"><Icon name="users" size={15} />{players}</span><span class="dim"
+        <b>{name}</b><span class="row"><Icon name="users" size={15} />up to {players}</span><span class="dim"
           >{price}</span
         >
       {/snippet}
