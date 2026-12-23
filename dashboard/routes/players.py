@@ -26,6 +26,20 @@ async def saved_names(cubby: Cubby, server_id: str, file: str) -> list[str]:
         return []
 
 
+async def whitelist_of(cubby: Cubby, server_id: str) -> list[str]:
+    """Also the names from the steps of "New server": the server puts them on its whitelist at its first start."""
+    names = await saved_names(cubby, server_id, "whitelist.json")
+    waiting = (await cubby.server(server_id)).get("allow") or []
+    if not waiting:
+        return names
+    try:
+        await cubby.read_file(f"/servers/{server_id}/.mcg_allowed")
+        return names  # done. Someone who is not there now was removed
+    except Exception:
+        known = {name.lower() for name in names}
+        return names + [name for name in waiting if name.lower() not in known]
+
+
 async def bedrock_lists(cubby: Cubby, server_id: str) -> dict:
     async def content(file: str, empty):
         try:
@@ -76,7 +90,7 @@ def make_router(cubby: Cubby) -> APIRouter:
             return {"ok": True, "live": False, "online": [], "whitelist_on": whitelist_on, **await bedrock_lists(cubby, server_id)}
         operators, whitelist, banned = await asyncio.gather(
             saved_names(cubby, server_id, "ops.json"),
-            saved_names(cubby, server_id, "whitelist.json"),
+            whitelist_of(cubby, server_id),
             saved_names(cubby, server_id, "banned-players.json"),
         )
         return {

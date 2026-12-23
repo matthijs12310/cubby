@@ -54,6 +54,11 @@
         ],
   );
 
+  function whitelistText({ whitelist, allowed }) {
+    if (!whitelist) return "Off";
+    return allowed.length > 2 ? `${allowed.length} players` : allowed.join(", ") || "Nobody yet";
+  }
+
   const rows = $derived(
     [
       { step: "kind", icon: kind.icon, label: "Kind", value: kind.name, experimental: kind.experimental },
@@ -87,6 +92,12 @@
         value: form.joinAddress || ADDRESSES.find(({ id }) => id === (form.address || "modal")).name,
         note: addressNote,
         isAddress: !!form.joinAddress,
+      },
+      form.address === "minekube" && {
+        step: "minekube",
+        icon: "lock",
+        label: "Whitelist",
+        value: whitelistText(form),
       },
       {
         step: "starter",

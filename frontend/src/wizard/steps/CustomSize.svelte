@@ -15,11 +15,14 @@
 
 <Title text="How big?" />
 <div class="fits">
-  <Icon name="users" size={26} /><b>up to {form.players}</b><span class="dim">players</span>
+  <Icon name="users" size={26} /><b>up to {form.players}</b><span class="dim">players*</span>
 </div>
 <p class="dim note">More memory is for mods and big worlds, not for more players.</p>
 {@render slider("memoryGB", "disk", "Memory", " GB", { min: 8, max: 32, step: 4 })}
 {@render slider("cpu", "cpu", "CPU", "", { min: 4, max: 16, step: 2 })}
+<p class="dim small">
+  * An estimate. It can be more or less, that depends on what players do and on your plugins.
+</p>
 
 <style>
   .fits {

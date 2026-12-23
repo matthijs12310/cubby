@@ -442,7 +442,7 @@
             (s.steam && s.address
               ? terraria(s)
               : s.address && s.address !== s.bedrock
-                ? addressRow(s.address)
+                ? `<p class="dim small part">Java</p>${addressRow(s.address)}`
                 : "") +
               (s.instead ? `<p class="dim small">This address changes at each start</p>` : "") +
               (s.bedrock

@@ -63,6 +63,18 @@ def make_router(cubby: Cubby) -> APIRouter:
             is_right = picture and len(picture.content) <= MAX_BYTES and picture.content.startswith(b"\x89PNG")
             return picture.content if is_right else b""
 
+    @router.get("/api/mc/account/{name}")
+    async def account(name: str):
+        """Is there a Minecraft account with this name? With its capital letters. `exists` is null when Mojang is busy."""
+        if not re.fullmatch(r"\w{1,16}", name, re.ASCII):
+            raise ApiError("Bad name")
+        try:
+            async with httpx.AsyncClient(timeout=6) as http:
+                player = await _ask(http, PROFILE + name)
+        except httpx.HTTPError:
+            return {"ok": True, "exists": None, "name": name}
+        return {"ok": True, "exists": bool(player), "name": player.json()["name"] if player else name}
+
     @router.get("/api/mc/pic/skin/{name}")
     async def skin(name: str):
         if not NAME.fullmatch(name):

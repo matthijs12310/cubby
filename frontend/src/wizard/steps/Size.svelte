@@ -20,9 +20,12 @@
   <Option
     icon={size.id === "huge" ? "gear" : "users"}
     name={size.name}
-    about="Up to {size.players} players{size.id === 'huge' ? ', more memory' : ''}"
+    about="Up to {size.players} players*{size.id === 'huge' ? ', more memory' : ''}"
     right={price(size)}
     isPicked={form.size === size.id}
     onclick={() => wizard.pick("size", size.id)}
   />
 {/each}
+<p class="dim small">
+  * An estimate. It can be more or less, that depends on what players do and on your plugins.
+</p>

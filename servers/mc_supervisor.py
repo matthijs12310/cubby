@@ -38,6 +38,7 @@ from pathlib import Path
 import bedrock
 import minekube_gate
 import pumpkin
+import quiet
 import software
 import own_user
 import run_log
@@ -454,18 +455,61 @@ def allow_first() -> None:
         done.touch()
 
 
-# A very small plugin of our own (source: Refused.java, made with `javac --release 8`). It asks Paper who the whitelist
+# A very small plugin of our own (source: Refused.java and ChatPopup.java, made with `javac --release 8`). This is the
+# whole .jar. It leaves out a warning about chat, and asks Paper who the whitelist
 # refused. The log does not always say it: a friend who comes in through Minekube has no name there.
-REFUSED_CLASS = """
-eNqlVOtOE0EU/oYCW8qCUEEuohRRLEVYUUS0gHIVsNBabuK/bTuUoctus52S9FH0LfxTgiY+gK9kYjzTLYSL1RibdM/smXP5zjff7PefX74BmMBeAHXw
-aajX0YBGhgHHzRqpYi4npJG3illhG4fmsWms0SNReWdonBa2kLMMvvDwTgB+NGkI6GiGztCSLqZSJSPJ94sFnmFoynK5yd1j7jJ0hodjF8p77mgzWnFD
-Q5uOdgQZ2q9FMLRREa/5ummbWeUavFyrCvVSEFXuQKeGWzq60M3Q/5d4hlaXZ0VBcnfpmNuywDAVvtiEK68RUxE2la/ZP+qx0qvjNvo8CmJOttKhj2BX
-+CxKYRkWeYWdNbzdqB93GRqS3MyUAghhQMM9HYO4z9BdK4ehXtj7juLWq2uZtLcpXQqpwBjCQw1hHcOIMMylnSMjwwvSdUoF6eRKjpE389ytTpZ3nX1h
-cSPh2d0DIblF0+5wV+yXKpwwBEXhfGPJNlOWOmUSwgfV65GOUdWo5UIQz2gwGLquwpsvCivD3QDG4PPjCYO/KpqQck3oeIZJ0pqZz3ObWoz+bsBYjaJR
-BWZKxwu8PFOPWeJudTCGcTqGWlycs3AxhbQ0jRkNszpe4TWh+adsBo0wbJhHtOoIX0dNJz/PwEKqyaKOJSyTDihjleYOXlLM9vbqYlTxs6L4Wb1CSzx1
-yNPyj7SM4a2OmBrBLx1vU8MGQ09NnZPEFpwMIfc7tnfgNI5jLxzwdI5hORz7b1GRUEkym9JM59bN/JbXoidZtKU44juiIMgxZ9uONKVwbLqW/ddvZaXQ
-imlnLBqTsOZd4bhClhhCNYIT1QiK1tbjG6tb8STG6drWgWGdvo0+svRJpGec3trJMrINkROwz1A/hsT59lAlHOiNlKGdooUhEjnFTR/ovSd4p4z+s5x3
-SFILlbNHOXVk50fKePARM2RGPmFSZXzF2N4JHgfHy3hK7uenIJS0Ds6dOxaU400Za9XaDJsKHtgPzGGLli3k2qb/Dscu3gO/AP1Ppko=
+PLUGIN = """
+eNq1Wgl8XMdZ/492V2+1epbltWVbPmXZTlarY235jOQ4kWU5VizZsiXbkZzaedp9kp612rfZw7YKPUIDlEI4W0pCk0IgMbQBkuDIUkzSlCtQyl0otJQjQLnK
+Ua6UJtT8Z95qV3vJclP0++ntezPfzHfMN9/855sZOOZyr4Lzt+XBS4cPvHmWb/Lfx/94ND1uxdqmp6IxY8rsaOhOj45O+y6ZiaRlxzoaGtsbfVOGxbewrGg7
+ZY6lk2bEZ8St1hzRzraduxp9Y3bUMlqT6XjcTqTMSEdDKpE2fQN57D/a8+YHbvBN/q/hv+o11D1hpAbseDq+bWdbOGokk5/5xsuvsnY3qjVUCKwoItPgFqi9
+aFwyQlEjNh46MXrRDKcEfIN2OhE2j1hRU6Am26BNUgos74mFo3bSio33m6kJO6KhioUFnQvovbGYmeiWgpjJ2gYIuDIKuODhswKV0PjrhjdjRR9phCSo9ebr
++5Wvfvnq50gr/zeU0HcgakybiQKlL/rIwkUVdbKrFFhdupVA5QErZqUOCqwK9BXQdDadqWIvXh1V8JEyNWElt+2gKYsIfdCxTEONZLZcoM2yQzEzlZoOhScM
+2iEqSeXviXRq1E7HIkeNWCRqJroiRjwlhXAFms74sAJ+DSt1rEJdyYHxjpspZVGBlYGmvhyBKqQQa7BWQ72OdVhfakx8RjhsJpPbdu6gEttKqFvUpVR/o45N
+2CzgjppjFEL0erFFwG/Gxmx6SXLQDKcTpuzEh63YpmG7jjtwJ62U6+yQbUdNIyagXTKiafPEGMcjMLKQXYZC6dCkI4jmnLjtUtz7A32FBulcUDKYStAjO4tp
+moqLJI9WHW3SSPM8du3Y4QXZVCWt8ZiRokaSql3HLuzOUe2WkuxfkiRl+O7VsQ/7cz3ukT3eEViy3B06OnEg136fbN+++FAmzLEo24e67ViS4SScshOqr4M6
+7sG9ub72yr72Ffe1ROEOoVvDYR09OCKwcVH2AtUx83Ivv41YmEHmzsC5JTHx4iibjkftUSPaG4uYV6Qa9+s4hr6cGvulGncubZBGNBzP89TeWMocNxM+9GNA
+x0mc4qyzYqkz0m3VNO2VVUPSxU9LJ+5dKGWmcaeGsxzUXPkpxwLWJfNE3EwYKQb8nithMy5fZOQY1jGCcwKeywkrRTbnA33lAkgmcNCWKfNKqsTQlG05kLCn
+rKTJmMap3G1HyGd5nxUzj6enRs3EkDEqo32tE9MHjAQXMkYmRpplgykjPNlvxDMkvqzoSQ2jjEQ5EbI1yv5FblS0AClZFl9t8pYRhmAnamuwSi1o2MFwpavF
+pULGLC4ltTJ0q0WnQq4DfD7Ir0ZFwSUn2PwStOB1VL/AL4F38VmpFqF9OM+nR6guhBwep6lYR4JKVn2ypcPdMoPa4DVos1j9LNYEXS9hQ4u/wT2LxlkEOtxX
+cSVH0fIsLrb4Q7PYOYs9r6PdKb3L8wpWDLvkR8ss7h4cdrvYenAGXR3u4PA1bHA/xE6vIkSKDU8h0OK/bxa9j2MzX9T7ztfQP4MTsjoyi8EMX2+Hh+IFm+vd
+rdfxwAtq8X0CT+IMlZA6HsRyPg+w9CAXnXuwGvdiO7oY7A7xqxsGDiPGifxeHGG7Y2zZi4/jfjyNPnyC/n+BrVfA8za2a1jxFo42H9Jwxo2H1HouYNTSdAjz
+TRp7k1yIpWGDzdchig1dgYgaMhNj/PWroVmDcb5NlEIDG9/Y94UP1wPyv64YDeTDALG9AAYUL4quCSO59HiRhweS08mUOSWw+ZbBlm5JgIAaCSI4b+UCuOSg
+X4FandaWbe3E8XQ0KovmUYKLkOAdLElSnTU61qKeQYEBIyXBTTGuqMB6ndBrI4kuW6mJb+lqLEXYrKNBiuCJ2gTSPs7PrRq26fTJO0oCoSxmk7jJi4BAB2Ne
+2xTDWThhjKXa+HXZTky2xRN2yg7b0bZxxrO27qhlxhwA1icZDTCwmYQtRBsaWnS0oo0eUqA+QQuBznG2F9geWNyqjr0UkLjnNgVyApvySyWVF+3EaKU7kQPV
+1m1Pxe0Ym0sD7taxR42h9C4v9t0+/0Hlyzn+VbgLHRo6dYaJ+tJgzj00PNAjrTcPJGokPl24yu/KW9cd69wKmXhxqAy6DGbRRS0ZHTY50xNm5IhlRiMCrbcY
+mnlWitwBEjms58X9As2LGLufwMIYNwdz4LACfTojIdGDJzxhhicLJnTxDMhoT3cdoJOlY5K5GVELeYxDRqDhHrUj0z4M4TSjqc7d5QMCa8poQK+kDYam42bp
+vYAXIyQJz/f+IGGMVEQ28OI8vyJm2CYUMaVZH9IZ8bmUV7FLBwAI3FtCm6UNptMDJZBCRgloEkZUw1jeRHY61MBQ4lel6ZQVDZ1Q4EFSXxTYlKM+bg+mwxNK
+7wW4yUJURgjG37pSY09D23JwZLz3Ym01EiBgSelI45LAeg5vaHLaTlghI3KJNuKghibN6dAxc5phZVI+uxcf0KyTLdKVip1bfZjGuzV8m45vx3sYrQnR4gaR
+4FTY+Q1lfG0eqvUyuFlG1Hq32WdxVhIAHbWjEblPrDYikfkygaHAorz7bp8PzVaN9+H9Gh7R8R34gMDacniSPhS34maUE0ZuJpvKA88MFT3iOxkj4iq8XJhw
+gGw1vhsf1PA9cjn7kEDDrToR2FNyot8CL5P39xFqKme4ICeChu8vmxPw4TH8oHStH1o6jpV6/IiOD+MjnEYcpEMm4xeltZbkQ7cUfwnW9eGj+DENj+tEbD/O
+cSs3Mbl6WrFL9iSFu6vEKn5uiaikEU/qeEqGqGxWwkfQ9hM6fjIDVXqiSVPDT83vENQM70okjGnpbD5iya0y9jyr4yp+hgtMYUjnwrsh0HSubAiXgfITOj6J
+57hLkIHLjlhjltqyONu0n8cvaHhexwt4UWBdCXNkGsgdXpKbnJQVZgzmjm6kGtfwkoYZHdcxS5fNyS9FZ/8c4IKoM2+qETnhX9ZxA7/E4BM3EinKszVQLnBm
+O+2UPF/V8Sm8JoFlKmEaDGzrAwvpnFLpM/zp9BPf/rKOX8GvqmVfytVefg1UHYylY2EZO0MDNLIVZvQn21/H6xp+Q8dv4jPzy00xN9rIiE33G6kwI/aWwOJ9
+SiMM4bM6fhu/w/1j0kx1qZ25pfaP7sCIzHUN4ffknK+Rev+Bjj+Uw+hOMhTJgj+SVX8sTdxb0vmG8Cc6/hRfcFZBB5utylsFM9r7uKv4Mx1fksNYaT6cNqL0
+0r/AX2r4Kx1v4K//vxIVGv6Ww3H78Zc2uK+rv4erYrEuNKWSzMikI7z4R4HQbcI8RqcsiKHNCv3yQPAg+TQuDtEcorI5hLwEwb8vORFSnGloWgKgkrKojMaE
+JaWppRHMhLRrdpXaWD6ZwpYa/ofBoXyUEegKlORZMH8PlO3hIJ3hbQ5oMXjS8A0GxxIOxYAWNaZGI8Y27k1lwrltcUvkM2wa+WYyvQXp1gV50YL0Z17m8luS
+Onzn2cyC5N/iKaVabmBSbGrEnQUxWYvZ5ZViBSO38Ou4SQqxSi4+i1iY9Kt9Yo1Yq4l6XawT6zlpctTO+hrqU2NIJsaYIcUkpKyeWvj12YUsMo0cmZx1P7mt
+z7Yn881YPPp5DSXA/+YqHZaLt20qru02otFBgvzOsrk6sbnk4ZPYwv30ktTXxNa87UApUrJziFUOsBECfwMP1uHL+Du+/71KMP0D/DLNwO9/Ut9f4ffagu89
+Bd9V6ljK+f5nrORzO+7g819Y8kYmhfVU8Dq2BP13zqLpJWwKyiQfX1YH/TvVy66gfy9fPK8gqDJ9uwaH3S9i/+AM7pbJx2vY5O+aQffZoP8+fy8Jr+NY0C8z
+ervk2zWs9p9k9QwG/cOKTJacy5S8y53rdQYXZOUuf9gp9JuqyEm4/Suf7So3uglu6riMtlmN9diMDdzgN+AItuAk7XYOWzGFbfgQ9XySmv5bJqX3VerM3S5c
+SvMT/HXLbJwUptmR5XhryzPwt/rHn4F+A9Zw83VMfuoFZTjJvEblAJsgz3Ya0Iz/4JcX4m00aCzJsXFM/Z+s+6+sodsyZ4d+f8wfn8XDN1AxfB2XZ3Elp5xP
+JXTbsAKhBb0J/Dfe5FP2MghN0QSb5/BeBuRH5/BdFYQ/G+a//d97A48NB8V1/MAcftiNs4XS70ItdlOHPUp6F0QTq5ex0hHzI2QgrXKh2X9iFv5ZLO9veR0t
+xWMi+NE47Gr2nySZf5gPlv5of7P/HF+Pt87gY4UD2+q0aJF0z2elWq1OUk9S91MUYhD7CIwO4nTOtvs0DmnOGvKEsSZjjbvYh3TeVcFPY/xx1ARfw7iYwcev
+wh3McXAcfET1SOv575Ud+iS6zej8iDrIBTpv4GmOyU/3BWfwTH/Lqwdde9117o0E+S117vYOT71nBj87i597AnpzvWcOv1iBs4+6xdWbX2ou1Oc8Zb9Ax3yI
+9r5AOQ3FfS1cNzn/PPQWDdc0fE1Qss1fYwvHY75OsTxKXinWjkyCfy3F+dgs5ubwikDzy/g0MIdfq8BzWb9xNDTZehXqMkrtzmSsV8nW0r37W9wz+K0Wfv7u
+89mWjk9YDBEX+T6ZZ+cN2Oj0JeoplTznfiQjyfHWOfy+AEe3wz3/2tjhce2trKusd7/6NPrq3XWVrXWVc/hcBV7DEKfWYL2noOjzlOqLj0NruYq6YH6N9KZH
+K2nZFyXHegp+tzT+n+fM3KiO3ON8PkyLJhgRknTqFONAGlG+J3BZmfw83DcZFjSOuQZTPWn4tzT8L012k95WsqZCPm/S00rWuuSTRV+n4bMGq/XJVTczdFsy
+Q1dFFT9PFb5YNFa1XiFERYZ8Y+bWgEcG0ucLSNeQ1DU/FHQplxoyLdjcMot1RcQLBPIKd0kOq0tx8GQdZ1NG9spgM4dhcQaV2amYY8CQUYqBJrzFDK6jenEG
+VcJXQgOtFIPq7MTJ00A8V8TAJdT5mlgmavirQ4g6li0XtWKlkHcz1tHCj7F+I/xik3N8IxpEo9iG+vxjnOfbH/jgm4wc8n9l9hgnczWm4C7HWMEhzhY7MR4a
+TU9OWqmQc/cmpNDB/XwMqO+CIwIffb1Kg09HNXRuNPKYOXnPQTNxSe6/6riNXNC9U8xtcg2Wa85BjJ9wpojCyUk7zPuNmDEui7bm95URNY+IPTPuaFity8sb
+AptvQU88mzDH5W4x0SPzfUl1+LOgkSlLQ9l8Xln+nY5V1ukEARscE/TZ44rDhrysQ5SlRJwhp7bTi00CnlOmIVPVDdjCuazLex/zGacSbbg7s2Jjdrk8rbTt
+HTrulMc49VayR2X+WeWk/gcS9pilAB4HcmThWU3J0zy1D9QQyjuXHppI2JflntKHnWjXsEunU5FbV9ieCkVM7gXs6WTKnpzO7NczRow7rEMZEc5OEOZGadgz
+ZsIam1bmJ2ywktmKnphkEpFc1D0Psli2oNqMaLgrL6Xv2OBQ2pLZXR/2w+WVlzu8Gc9skEXzhyuVRjxuxpZw0pHXaacU5pCObhyed1EJyjMqCezkWJezQlb/
+hU3osEdwn4ajOnrlqUnrbbW+ZcLGK29yiAbJ5LhOnDlAZ2OLXurtz3PL06d7D3dK+5yS9hksMEuJzWahWfbjtI4zUgVvyp4/j3iALlh2Mi2S8/DaMWfwi7MY
+mh3rdg6IjgT63rHDqWRH/al0LGVNmWcslVPrisXslEqmJOVZdJH8quF8Jlmm7ROWnbBS3IA2lCEeyFCQWus/cbx36MSpgl21Ph+ppYHpYl4FJ886sDgDxIbz
+lp7s2f9IdjmR69O5LKmtLmkArVz0tTksEwgG57DSBX7X+zfOYLNTsV3gCVRyo0So2ifvNtQjwA1FGxuPqBVI4tFlhOo1rKll3UrWrkALA+2DChi7Aoc0kqtr
+COfZSjKfyjA/RNSx43HczZ89T2CvZH0D+4lsO/ydM6q4aw49Anz3H8sW9MsC7tKIvzY7m4aRLEBcq+ToolySuwfiLX5cUCIKYlwBw8SouiyRuQYxcExUrEL5
+26bzf+9XlyVzd08L2xVeE821e1/5S6OFnRTevcx1wni+6E3Mwp4K723kenpPVZlbHIVdFGKGXBeHt5ZEEAPHPNIZaHUPjlHeaFB+/R8gRoxp
 """
 OWN = "cubby-"  # the names of our own plugins in the plugins folder. The page does not show them
 CUBBY_RE = re.compile(r"^(?:\[[^\]]*\] ?)+: \[Cubby\] (Ready|Refused ([A-Za-z0-9_.]{1,20}) ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}))\s*$")
@@ -487,12 +531,10 @@ def refused_plugin() -> list[str]:
     for old in (SRV / "plugins").glob(f"{OWN}*.jar"):  # from the last start
         old.unlink()
     try:
-        jar = JARS / "cubby-refused-1.jar"
+        jar = JARS / "cubby-refused-2.jar"
         if not jar.exists():
             tmp = jar.with_suffix(".part")
-            with zipfile.ZipFile(tmp, "w") as z:
-                z.writestr("plugin.yml", 'name: Cubby\nversion: "1"\nmain: cubby.Refused\napi-version: "1.13"\nfolia-supported: true\n')
-                z.writestr("cubby/Refused.class", zlib.decompress(base64.b64decode(REFUSED_CLASS)))
+            tmp.write_bytes(zlib.decompress(base64.b64decode(PLUGIN)))
             tmp.replace(jar)
         return add_plugin(jar)
     except Exception as e:  # the server starts without it too
@@ -697,6 +739,7 @@ def hold_bedrock_world() -> dict[str, int]:
 def reader() -> None:
     global whitelist_is_on
     assert proc and proc.stdout
+    not_needed = quiet.Quiet()
     for raw in iter(proc.stdout.readline, b""):
         line = raw.decode("utf-8", errors="replace")
         if IS_PUMPKIN:
@@ -707,7 +750,7 @@ def reader() -> None:
             own_list.clear()  # Cubby asked for this, nobody has to see it
         elif CUBBY_RE.search(line.rstrip()):
             pass  # only for Cubby
-        else:
+        elif not not_needed.hides(ANSI_RE.sub("", line)):
             log(line)
         log_progress(line)
         whitelist_watch(line.rstrip())
@@ -1007,6 +1050,9 @@ def player_lists() -> dict:
             out[key] = [str(e.get("name")) for e in json.loads((LISTS / name).read_text(encoding="utf-8")) if e.get("name")]
         except Exception:
             out[key] = []
+    if ALLOW and not (SRV / ".mcg_allowed").exists():  # they get on it when the first start is done
+        known = {name.lower() for name in out["whitelist"]}
+        out["whitelist"] += [name for name in ALLOW if name.lower() not in known]
     try:
         out["whitelist_on"] = whitelist_is_on if IS_PUMPKIN else "white-list=true" in (SRV / "server.properties").read_text(encoding="utf-8").splitlines()
     except Exception:
@@ -1285,12 +1331,15 @@ def _start_playit() -> None:
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         playit_proc = p
         hide = PLAYIT_SECRET
+        not_needed = quiet.Quiet()
 
         def pump():
             for raw in iter(p.stdout.readline, b""):
                 txt = raw.decode("utf-8", errors="replace").strip()
                 if txt:
-                    log(f"[playit] {ANSI_RE.sub('', txt).replace(hide, '***')[:300]}")
+                    text = f"[playit] {ANSI_RE.sub('', txt).replace(hide, '***')[:300]}"
+                    if not not_needed.hides(text):
+                        log(text)
 
         threading.Thread(target=pump, daemon=True).start()
         log("[manager] playit.gg agent started.")

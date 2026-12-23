@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 import uuid
 
+VERSION = 2  # one more when this file changes: Cubby then puts the new one on Railway by itself
 GATE_URL = os.environ.get("GATE_URL", "").strip()
 PORT = int(os.environ.get("MC_PORT", 25565))
 HOLD_S = 150  # how long a player waits on "Logging in..."
@@ -35,6 +36,7 @@ SEND_ON = {
 }
 
 state = {"at": 0.0, "data": None}
+real = {"at": 0.0, "for": None, "list": None}  # what the real server said for the server list
 open_connections = 0
 
 
@@ -81,7 +83,7 @@ async def read_packet(r: asyncio.StreamReader, limit: int = 4096) -> bytes:
 
 # ---- dashboard
 def _call(player: str | None) -> dict:
-    req = urllib.request.Request(GATE_URL, headers={"Content-Type": "application/json", "User-Agent": "cubby-gate"},
+    req = urllib.request.Request(GATE_URL, headers={"Content-Type": "application/json", "User-Agent": f"cubby-gate/{VERSION}"},
                                  data=json.dumps({"player": player}).encode() if player else None)
     try:
         with urllib.request.urlopen(req, timeout=25) as r:
@@ -124,6 +126,29 @@ async def send_on(proto: int, name: str, address: str, r, w) -> bool:
     return True
 
 
+async def ask_server(proto: int, address: str) -> dict | None:
+    """What the real server shows in the server list: its text, players and version. None when it does not answer."""
+    if real["for"] == (proto, address) and time.time() - real["at"] < 10:
+        return real["list"]
+    host, _, port = address.partition(":")
+    found, w = None, None
+    try:
+        async with asyncio.timeout(3):
+            r, w = await asyncio.open_connection(host, int(port or 25565))
+            hello = varint(proto) + string(host) + int(port or 25565).to_bytes(2, "big") + b"\1"
+            w.write(packet(0, hello) + packet(0, b""))
+            size, text = take(take(await read_packet(r, 200_000))[1])
+            answer = json.loads(text[:size])
+            found = answer if isinstance(answer, dict) and "description" in answer else None
+    except (OSError, ValueError, IndexError, TimeoutError, asyncio.IncompleteReadError):
+        pass
+    finally:
+        if w:
+            w.close()
+    real.update({"at": time.time(), "for": (proto, address), "list": found})
+    return found
+
+
 async def server_list(proto: int, r, w) -> None:
     try:
         d = await asyncio.wait_for(dashboard(max_age=10), 4)
@@ -131,13 +156,20 @@ async def server_list(proto: int, r, w) -> None:
         d = {}
     # Minecraft refuses a longer answer.
     icon = {"favicon": f"data:image/png;base64,{d['icon']}"} if 0 < len(d.get("icon") or "") < 30_000 else {}
-    text = {"wait": "Starting...", "on": "Online"}.get(d.get("status"), "Asleep - join to start")
+    is_on = d.get("status") == "on"
+    # The server itself is on: show what it says, as if it was at this address.
+    answer = await ask_server(proto, d["address"]) if is_on and d.get("address") else None
+    if not answer:
+        name = d.get("name") or "Minecraft server"
+        text = "Starting..." if d.get("status") == "wait" else "Asleep - join to start"
+        answer = {
+            **icon,
+            "version": {"name": "Cubby", "protocol": proto},
+            "players": {"max": d.get("max_players") or 0, "online": d.get("online") or 0},
+            "description": {"text": (d.get("motd") or name) if is_on else f"{name}\n{text}"},
+        }
     await read_packet(r)
-    w.write(packet(0, string(json.dumps({
-        **icon,
-        "version": {"name": "Cubby", "protocol": proto},
-        "players": {"max": d.get("max_players") or 0, "online": d.get("online") or 0},
-        "description": {"text": f"{d.get('name') or 'Minecraft server'}\n{text}"}}))))
+    w.write(packet(0, string(json.dumps(answer))))
     await w.drain()
     ping = await read_packet(r)
     w.write(packet(1, ping[1:]))

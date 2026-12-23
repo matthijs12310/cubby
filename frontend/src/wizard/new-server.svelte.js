@@ -77,8 +77,10 @@ export class NewServer {
   bedrock = $state(false);
   minekubeName = $state("");
   whitelist = $state(true);
-  /** The names of the players who can join, as you typed them. */
-  allowed = $state("");
+  /** The names of the players who can join. */
+  allowed = $state.raw([]);
+  /** A name that is not in that list yet. */
+  typedPlayer = $state("");
   starter = $state("link");
 
   // ---- the account at playit.gg
@@ -189,7 +191,7 @@ export class NewServer {
     this.address = needsPlayit || this.isBedrock ? "playit" : draft.address;
     this.minekubeName = draft.minekube_name || "";
     this.whitelist = draft.address !== "minekube" || !!draft.props["white-list"];
-    this.allowed = (draft.allow || []).join(", ");
+    this.allowed = draft.allow || [];
     this.starter = draft.gate_token ? "railway" : "link";
     // Go on at the first thing that is not finished.
     if (needsPlayit && !draft.playit_address) this.step = "playit";
@@ -224,10 +226,35 @@ export class NewServer {
     this.#message.clear();
   }
 
-  /** The typed names as a list. Only Minekube needs them. */
+  /** Only Minekube needs them. */
   get allowedPlayers() {
-    if (this.address !== "minekube" || !this.whitelist) return [];
-    return this.allowed.split(/[\s,;]+/).filter(Boolean);
+    return this.address === "minekube" && this.whitelist ? this.allowed : [];
+  }
+
+  /** Puts the typed names on the list. False when one is not right: then it stays in the field. */
+  async addTypedPlayers() {
+    const names = this.typedPlayer.split(/[\s,;]+/).filter(Boolean);
+    for (const typed of names) {
+      if (!/^\w{1,16}$/.test(typed)) {
+        this.showError("allowed", `This is not a player name: ${typed.slice(0, 20)}`, true);
+        return false;
+      }
+      const { exists, name } = await api("GET", `/api/mc/account/${typed}`);
+      if (exists === false) {
+        this.showError("allowed", `There is no Minecraft account called ${typed}`, true);
+        return false;
+      }
+      if (!this.allowed.some((known) => known.toLowerCase() === name.toLowerCase()))
+        this.allowed = [...this.allowed, name];
+    }
+    this.typedPlayer = "";
+    this.save();
+    return true;
+  }
+
+  removePlayer(name) {
+    this.allowed = this.allowed.filter((one) => one !== name);
+    this.save();
   }
 
   /** Checks what is typed in the Minekube step. */
@@ -238,11 +265,6 @@ export class NewServer {
       .replace(/^-+|-+$/g, "");
     if (this.minekubeName.length < 4) {
       this.showError("minekubeName", "At least 4 letters or numbers", true);
-      return false;
-    }
-    const wrong = this.allowedPlayers.find((name) => !/^\w{1,16}$/.test(name));
-    if (wrong) {
-      this.showError("allowed", `This is not a player name: ${wrong.slice(0, 20)}`, true);
       return false;
     }
     return true;

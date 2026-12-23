@@ -23,6 +23,7 @@ import { freeName, NewServer } from "./new-server.svelte.js";
 
 /** You see your choice for a moment before the next step comes in. */
 const SHOW_CHOICE_MS = 200;
+const SHOW_PLAYER_MS = 900;
 
 class Wizard {
   form = $state.raw(new NewServer());
@@ -35,6 +36,7 @@ class Wizard {
   /** The choices for a new server, while the window is used for settings. */
   #keptForm = null;
   #nextStepTimer;
+  #isAdding = false;
 
   // ---- open and close
 
@@ -129,7 +131,11 @@ class Wizard {
   next() {
     const { form } = this;
     clearTimeout(this.#nextStepTimer);
-    if (form.step === "minekube" && !form.isMinekubeRight()) return;
+    if (form.step === "minekube") {
+      if (!form.isMinekubeRight()) return;
+      if (form.whitelist && !form.isForSettings && form.typedPlayer.trim())
+        return this.#addPlayersFirst(form);
+    }
     if (form.isForSettings) return this.#nextInSettings();
     if (!form.before) return form.goTo(form.steps[form.steps.indexOf(form.step) + 1], 1);
 
@@ -143,6 +149,21 @@ class Wizard {
     }[form.step];
     if (needed) return form.goTo(needed, 1);
     this.#backToSummary(1);
+  }
+
+  /** A name is typed, but not added yet. You see it come on the list, and then the next step comes. */
+  async #addPlayersFirst(form) {
+    if (this.#isAdding) return;
+    this.#isAdding = true;
+    try {
+      if (!(await form.addTypedPlayers())) return;
+      await new Promise((resolve) => setTimeout(resolve, SHOW_PLAYER_MS));
+      if (this.isShowing(form) && form.step === "minekube") this.next();
+    } catch (error) {
+      form.showError("allowed", error.message);
+    } finally {
+      this.#isAdding = false;
+    }
   }
 
   back() {

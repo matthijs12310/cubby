@@ -26,6 +26,7 @@ LOGIN_BACK = "/api/railway/done"  # Railway sends you back to this page
 LOGIN_SECONDS = 15 * 60
 RIGHTS = "openid email profile offline_access workspace:member"  # the workspace can't be read without email and profile
 LISTENER = Path(__file__).resolve().parent.parent / "railway" / "main.py"
+LISTENER_VERSION = int(re.search(r"(?m)^VERSION = (\d+)", LISTENER.read_text(encoding="utf-8"))[1])
 IMAGE = "python:3.13-alpine"
 # The program itself is in a setting of the service. So there is nothing to build, and it is always the one of this Cubby.
 START = "python -uc \"import base64, os, zlib; exec(zlib.decompress(base64.b64decode(os.environ['LISTENER'])))\""

@@ -23,7 +23,7 @@
     if (step === "busy") return;
     try {
       const isDone = await onclick(event.currentTarget, () => (step = "busy"));
-      if (isDone === false) return;
+      if (isDone === false) return void (step = "");
       step = "done";
       setTimeout(() => step === "done" && (step = ""), 1600);
     } catch (error) {

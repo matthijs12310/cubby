@@ -12,10 +12,11 @@ from servers import software
 
 from ..cubby import Cubby
 from ..errors import ApiError
+from ..railway import LISTENER_VERSION
 from ..server_settings import PLAYER_NAME, kind_of
 from .body import read_json
 from .friends_link import find_by_code, start_for_friend, what_friends_see
-from .players import saved_names
+from .players import saved_names, whitelist_of
 
 ONE_ADDRESS = ("gate_service", "gate_address", "gate_token")  # what goes along when an address goes to another server
 CAN_SEND_PLAYERS_ON = [1, 20, 5]  # since this version a server can send a player to another address
@@ -34,6 +35,7 @@ async def what_listener_sees(cubby: Cubby, server_id: str, config: dict) -> dict
         "transfer": started_with_it and version >= CAN_SEND_PLAYERS_ON,
         "online": len(view["players"]),
         "max_players": (config.get("props") or {}).get("max-players"),
+        "motd": (config.get("props") or {}).get("motd") or "",
     }
 
 
@@ -45,7 +47,7 @@ async def _may_start(cubby: Cubby, server_id: str, config: dict, player: str) ->
     names = config.get("gate_names") or []
     if who == "whitelist":  # operators can always join a server with a whitelist
         whitelist, operators = await asyncio.gather(
-            saved_names(cubby, server_id, "whitelist.json"), saved_names(cubby, server_id, "ops.json"))
+            whitelist_of(cubby, server_id), saved_names(cubby, server_id, "ops.json"))
         names = whitelist + operators
     return player.lower() in {name.lower() for name in names}
 
@@ -89,6 +91,12 @@ async def connect_listener(cubby: Cubby, server_id: str, host: str) -> dict:
         async with cubby.change_server(server_id) as config:
             config.update(made, gate_token=code)
     return config
+
+
+def is_listener_old(sent_name: str) -> bool:
+    """The listener tells its version with every question, like "cubby-gate/2"."""
+    number = re.fullmatch(r"cubby-gate(?:/(\d{1,4}))?", sent_name)
+    return bool(number) and int(number[1] or 1) < LISTENER_VERSION
 
 
 def can_have_address(config: dict) -> bool:
@@ -194,6 +202,14 @@ def make_router(cubby: Cubby) -> APIRouter:
 def make_public_router(cubby: Cubby) -> APIRouter:
     """What the listener asks, and the page where Railway sends you back."""
     router = APIRouter()
+    renewed = set()  # one try for each server is enough, until Cubby starts again
+
+    async def renew_listener(server_id: str, host: str) -> None:
+        try:
+            await connect_listener(cubby, server_id, host)
+            print(f"[mc] {server_id}: Railway has the new listener", flush=True)
+        except ApiError as problem:
+            print(f"[mc] {server_id}: Railway keeps the old listener: {problem.message}", flush=True)
 
     @router.get("/api/railway/done")
     async def come_back(state: str = "", code: str = "", error: str = ""):
@@ -208,9 +224,15 @@ def make_public_router(cubby: Cubby) -> APIRouter:
         return _last_page("Connected", "Go back to Cubby.", closes=True)
 
     @router.get("/api/gate/{code}")
-    async def show(code: str):
+    async def show(code: str, request: Request):
         server_id, config = await find_by_code(cubby, "gate_token", code)
-        return {**await what_listener_sees(cubby, server_id, config), "icon": await cubby.pictures.for_minecraft(server_id, config)}
+        view = await what_listener_sees(cubby, server_id, config)
+        # Only while the server is on: then nobody is waiting at the listener for a start.
+        if view["status"] == "on" and config.get("gate_service") and server_id not in renewed:
+            if is_listener_old(request.headers.get("user-agent", "")):
+                renewed.add(server_id)
+                cubby.in_background(renew_listener(server_id, request.headers["host"]))
+        return {**view, "icon": await cubby.pictures.for_minecraft(server_id, config)}
 
     @router.post("/api/gate/{code}")
     async def start(code: str, request: Request):

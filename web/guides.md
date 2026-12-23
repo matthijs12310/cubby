@@ -91,6 +91,8 @@ After a big Minecraft update, Geyser can need some days before Bedrock players c
 
 > It is slower than playit.gg, and strangers can find your server. Keep the whitelist on.
 
+Players you add while you make the server are on the whitelist from its first start.
+
 ## Connections
 <!-- connections link -->
 Cubby runs on your Modal account. Two more free accounts can do something extra:
