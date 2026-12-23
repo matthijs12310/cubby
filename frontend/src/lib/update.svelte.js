@@ -27,6 +27,9 @@ export const update = $state({
 
 const numbers = (version) => version.split(".").map(Number);
 
+/** Is this page the newest one? False when GitHub did not answer: then we don't know. */
+const isNewest = (newest) => !!newest && !isNewer(newest, ownVersion);
+
 export function isNewer(version, own) {
   const [a, b] = [numbers(version), numbers(own)];
   const place = a.findIndex((number, i) => number !== b[i]);
@@ -76,8 +79,7 @@ async function follow(work) {
     if (now.work?.step === "error") return stopWith(now.work.problem);
     if (now.work) update.work = now.work;
     else if (isNewer(now.version, ownVersion)) return openNew();
-    else if (!now.newest || !isNewer(now.newest, ownVersion))
-      return stopWith("There was nothing new to install.");
+    else if (isNewest(now.newest)) return stopWith("There was nothing new to install.");
   }
 }
 
@@ -127,7 +129,9 @@ function use({ newest, work }) {
   if (newest) lookedAt = Date.now();
   if (update.work) return;
   if (newest !== undefined) update.newest = newest && isNewer(newest, ownVersion) ? newest : "";
-  if (work?.step === "busy") follow(work); // started before a refresh, or on another device
+  // Started before a refresh, or on another device. The new page can already be there during the last step: then this one
+  // has nothing to wait for.
+  if (work?.step === "busy" && !isNewest(newest)) follow(work);
   if (work?.step === "error") update.problem = work.problem;
 }
 
