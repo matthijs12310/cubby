@@ -18,7 +18,7 @@
   import { logOut } from "../lib/service-worker.js";
   import { serverMessage } from "../lib/settings.svelte.js";
   import { priceText } from "../lib/text.js";
-  import { startUpdate, update } from "../lib/update.svelte.js";
+  import HomeUpdate from "./HomeUpdate.svelte";
   import CardList from "./CardList.svelte";
   import Credit from "./Credit.svelte";
   import NewIcon from "./NewIcon.svelte";
@@ -88,23 +88,7 @@
   </Notice>
 {/if}
 {#if data.needsNewIcon && !data.movedTo}<NewIcon />{/if}
-{#if update.newest || update.work}
-  <!-- Computers have it in the menu. -->
-  <div class="new-version">
-    <Notice
-      kind="info"
-      title={update.work ? "Updating Cubby" : `Cubby ${update.newest} is here`}
-      text={update.work?.text}
-      icon="save"
-    >
-      {#if update.work}
-        <cube-draw key="update" to={update.work.part}></cube-draw>
-      {:else}
-        <button type="button" class="btn compact" onclick={startUpdate}>Update</button>
-      {/if}
-    </Notice>
-  </div>
-{/if}
+<HomeUpdate />
 
 <div class="kinds">
   {#if data.problem}
@@ -138,8 +122,7 @@
   }
   .cube,
   strong,
-  .version,
-  .new-version {
+  .version {
     display: none;
   }
   header > :global(.only-phone) {
@@ -156,9 +139,6 @@
 
   /* Phones have no menu on the left, so the name and those buttons are here. */
   @media (max-width: 760px) {
-    .new-version {
-      display: block;
-    }
     header {
       flex-wrap: wrap;
       gap: 12px 10px;

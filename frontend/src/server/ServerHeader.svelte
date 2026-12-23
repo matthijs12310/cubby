@@ -9,7 +9,7 @@
   import { ask } from "../lib/bubble.svelte.js";
   import { data } from "../lib/data.svelte.js";
   import { bedrockNow, isTerraria, joinNow, steamLink } from "../lib/minecraft.js";
-  import { fillTo, openDown, openSideways, smoothSize } from "../lib/motion.svelte.js";
+  import { openDown, openSideways, smoothSize } from "../lib/motion.svelte.js";
   import { linkTo, open } from "../lib/page.svelte.js";
   import { isOff, serverPower } from "../lib/power.js";
   import { isRunning, startServer, stopServer } from "../lib/servers.svelte.js";
@@ -36,6 +36,10 @@
   });
 
   const connecting = $derived(playitProgress(server));
+  // The next time the cube starts empty.
+  $effect(() => {
+    if (!connecting) window.cubeForget(`${server.id}:playit`);
+  });
   const { address } = $derived(joinNow(server));
   const bedrock = $derived(bedrockNow(server));
   /** On a phone two addresses are a line of their own, under the name. */
@@ -119,8 +123,10 @@
   </div>
   {#if connecting}
     <div class="join" data-part="join" transition:openSideways>
-      <button type="button" class="btn filling-button" disabled>
-        <i {@attach fillTo(connecting.part)}></i><FadingText text={connecting.text} />
+      <button type="button" class="btn filling-button draw" disabled>
+        <cube-draw key="{server.id}:playit:false" to={connecting.part}></cube-draw><FadingText
+          text={connecting.text}
+        />
       </button>
     </div>
   {:else if address}

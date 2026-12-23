@@ -142,7 +142,9 @@ def changed_settings(run: dict, config: dict, status: dict) -> list[str]:
         changed.append("joins")
     if bool(started_with.get("gate_token")) != bool(config.get("gate_token")):
         changed.append("join_to_start")
-    if bedrock_address(started_with) != bedrock_address(config):
+    # What it really loaded. playit.gg can be connected to a running server, but Geyser only comes in at a start.
+    has_loaded = status.get("status") == "running" and "bedrock" in status  # older supervisors don't tell
+    if (status["bedrock"] if has_loaded else bedrock_address(started_with)) != bedrock_address(config):
         changed.append("bedrock")
     if config.get("address") == "minekube" and not status["join"]["minekube"]:
         changed.append("address")

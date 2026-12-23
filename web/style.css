@@ -313,17 +313,6 @@ h2 .icon,
 
 /* ---- A button while something starts or stops: the cube is drawn */
 
-.filling-button i {
-  position: absolute;
-  inset: 0;
-  background: var(--soft);
-  transform-origin: left;
-  transition: transform 0.9s var(--ease);
-  animation: breathe 1.8s ease-in-out infinite;
-}
-.filling-button.off i {
-  background: color-mix(in srgb, var(--stop) 24%, transparent);
-}
 .filling-button span {
   position: relative;
 }

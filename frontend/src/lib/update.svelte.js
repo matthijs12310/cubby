@@ -10,6 +10,8 @@ const EVERY_MS = 3600 * 1000;
 const AGAIN_MS = 300 * 1000;
 /** So long without any answer, and something is wrong. The new one needs some seconds to start. */
 const LONGEST_SILENCE_MS = 120_000;
+/** So long it says that the update worked. */
+const DONE_MS = 8000;
 const RELOADED = "cubbyReloaded";
 /** The version you had when you pressed Update. */
 const UPDATING = "cubbyUpdatingFrom";
@@ -107,6 +109,7 @@ export function tellIfUpdated() {
   if (!before || !isNewer(ownVersion, before)) return;
   localStorage.removeItem(UPDATING);
   update.justInstalled = ownVersion;
+  setTimeout(() => (update.justInstalled = ""), DONE_MS);
 }
 
 let timer;

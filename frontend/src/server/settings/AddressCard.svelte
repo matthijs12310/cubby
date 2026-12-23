@@ -4,7 +4,6 @@
   import MinekubeName from "./MinekubeName.svelte";
   import BedrockPlayers from "./BedrockPlayers.svelte";
   import FadingText from "../../components/FadingText.svelte";
-  import Fill from "../../components/Fill.svelte";
   import Icon from "../../components/Icon.svelte";
   import { ADDRESSES, canAddBedrock, isBedrock, MINEKUBE_ENDING } from "../../lib/minecraft.js";
   import { wizard } from "../../wizard/wizard.svelte.js";
@@ -28,8 +27,8 @@
 
 <Group icon="link" title="Join address">
   <button type="button" class="address" onclick={() => wizard.openForAddress(server)}>
-    {#if connecting}<Fill part={connecting.part} />{/if}
-    <Icon name={kind.icon} size={20} />
+    {#if connecting}<cube-draw key="{server.id}:playit:false" to={connecting.part}></cube-draw>
+    {:else}<Icon name={kind.icon} size={20} />{/if}
     <span>
       <b>{kind.name}</b>
       <small class={{ mono: isAddress }}><FadingText text={connecting ? connecting.text : address} /></small>
@@ -42,14 +41,12 @@
 
 <style>
   .address {
-    position: relative;
     display: flex;
     align-items: center;
     gap: 13px;
     width: 100%;
     min-height: 52px;
     padding: 6px 12px;
-    overflow: hidden;
     background: var(--field);
     border: 1px solid var(--line);
     border-radius: 11px;
@@ -62,14 +59,6 @@
   }
   .address:active {
     transform: scale(0.98);
-  }
-  .address > :global(*) {
-    position: relative;
-  }
-  .address > :global(.fill) {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
   }
   .address > span {
     flex: 1;
