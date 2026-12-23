@@ -174,8 +174,6 @@
   <div class="under">
     {#if problem && !answer}
       <Notice kind="bad" title="The players could not be loaded" text={problem} />
-    {:else if answer && !canChange}
-      <Notice kind="info" icon="play" title="Start the server to change players" />
     {/if}
   </div>
 
