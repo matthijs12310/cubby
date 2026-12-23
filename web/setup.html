@@ -377,7 +377,10 @@
 
         /** setup-site/api/open.js sends it to the long address. */
         const shortLink = (url) =>
-          url.replace(/^https:\/\/(.+)--cubby\.[a-z-]+\.modal\.run\/?$/, "https://getcubby.vercel.app/$1");
+          url.replace(/^https:\/\/(.+)--cubby\.[a-z-]+\.modal\.run\/?$/, "getcubby.vercel.app/$1");
+
+        const shown = (url) =>
+          `<code class="mono dim" style="overflow-wrap:anywhere;user-select:all">${esc(shortLink(url))}</code>`;
 
         function render(s) {
           offset = s.now * 1000 - Date.now();
@@ -413,7 +416,7 @@
             if (
               part(
                 `newest:${s.workspace}`,
-                `<div class="account"><i class="dot on"></i><span class="grow">${esc(s.workspace)}</span><button type="button" class="btn txt" data-do="login">Change</button></div><a class="btn primary" id="cubby" href="${esc(s.url)}">Open Cubby</a><p class="dim small">You have the newest one, ${esc(s.version)}. It opens by itself.</p><button type="button" class="btn txt" data-do="change">Change the passphrase or region</button>`,
+                `<div class="account"><i class="dot on"></i><span class="grow">${esc(s.workspace)}</span><button type="button" class="btn txt" data-do="login">Change</button></div><a class="btn primary" id="cubby" href="${esc(s.url)}">Open Cubby</a>${shown(s.url)}<p class="dim small">You have the newest one, ${esc(s.version)}. It opens by itself.</p><button type="button" class="btn txt" data-do="change">Change the passphrase or region</button>`,
               )
             )
               opening = setTimeout(() => $("#cubby")?.click(), 3000);
@@ -451,7 +454,7 @@
           } else if (s.step === "done") {
             top(
               "done",
-              `<a class="btn primary" id="cubby" href="${esc(s.url)}">Open Cubby</a><code class="mono dim" style="overflow-wrap:anywhere;user-select:all">${esc(shortLink(s.url))}</code>`,
+              `<a class="btn primary" id="cubby" href="${esc(s.url)}">Open Cubby</a>${shown(s.url)}`,
             );
           } else if (s.step === "error") {
             part(
