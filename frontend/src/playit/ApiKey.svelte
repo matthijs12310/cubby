@@ -5,7 +5,7 @@
   import Path from "../components/Path.svelte";
   import WorkButton from "../components/WorkButton.svelte";
   import { Message } from "../lib/message.svelte.js";
-  import { saveApiKey } from "../lib/playit.svelte.js";
+  import { API_KEYS_PAGE, saveApiKey } from "../lib/playit.svelte.js";
 
   let { onsaved = () => {} } = $props();
 
@@ -31,7 +31,7 @@
     ]}
   />
   <div class="row key">
-    <a class="btn" href="https://playit.gg/account/details/api-keys" target="_blank" rel="noopener"
+    <a class="btn" href={API_KEYS_PAGE} target="_blank" rel="noopener"
       ><Icon name="full" size={16} />Open playit.gg</a
     >
     <input

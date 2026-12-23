@@ -41,7 +41,8 @@
             steps={[
               ["Make a free account", "About 2 minutes, one time"],
               ["Press Approve", "So Cubby can use it"],
-              ["Add an API key", "So Cubby can delete old agents"],
+              ["Create an API key", "That page opens by itself"],
+              ["Come back with its secret", "Then Cubby can delete old agents too"],
             ]}
           />
         {:else}

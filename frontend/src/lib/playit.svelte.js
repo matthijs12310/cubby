@@ -104,6 +104,10 @@ export const isMakingAddress = () =>
 
 // ---- connecting
 
+export const API_KEYS_PAGE = "https://playit.gg/account/details/api-keys";
+/** The tab with playit.gg that we opened. */
+let playitTab = null;
+
 /** Call it in a click: it opens playit.gg in a new tab. `old` is a connection that does not work any more: it goes away
     first. */
 export async function connect({ old } = {}) {
@@ -120,7 +124,9 @@ export async function connect({ old } = {}) {
     playit.claim = { step: "off", problem: error.message };
   }
   if (tab && playit.claim.step === "waiting") {
-    tab.opener = null;
+    // The first time we move this tab on later. A browser only allows that while the tab knows who opened it.
+    if (playit.connections.length || playit.agents.has_key) tab.opener = null;
+    else playitTab = tab;
     tab.location = playit.claim.url;
   } else tab?.close();
 }
@@ -137,6 +143,9 @@ export function followClaim() {
       if (answer?.step === "connected") {
         await loadPlayit();
         playit.needsKey = playit.connections.length === 1 && !playit.agents.has_key;
+        // You are still on playit.gg: its tab goes on to the page for the key, so you go there only once.
+        if (playit.needsKey && playitTab && !playitTab.closed) playitTab.location = API_KEYS_PAGE;
+        playitTab = null;
       }
       if (answer) playit.claim = answer;
       if (answer && answer.step !== "waiting") return;
