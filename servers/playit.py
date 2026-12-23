@@ -157,3 +157,8 @@ def say_hello(key: str, wanted) -> dict:
 
 async def delete_tunnel(key: str, tunnel_id: str) -> None:
     await _call("/tunnels/delete", {"tunnel_id": tunnel_id}, key)
+
+
+async def delete_agent(key: str, agent_id: str) -> None:
+    """The website of playit uses this call, their own program does not. The key stops working after it."""
+    await _call("/agents/delete", {"agent_id": agent_id}, key)

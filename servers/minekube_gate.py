@@ -21,6 +21,9 @@ MODRINTH = "https://api.modrinth.com/v2/project"
 FABRIC_MODS = {"fabricproxy-lite": "fabricproxy-lite", "fabric-api": "fabric-api"}  # mod id -> project on Modrinth
 PORT = 25565
 SERVER_PORT = 25566
+# In its log. The name comes from the account, so a player can't write this line.
+NOT_ALLOWED_RE = re.compile(r'\tplayer disconnected from server while connecting\t\{"name": "([A-Za-z0-9_.]{1,20})", "id": "([0-9a-f-]{36})", '
+                            r'"server": "cubby", "reason": "[^"]*(?:not_whitelisted|not white-?listed)', re.I)
 MARK = ".cubby-gate"  # the settings of this server are made for Gate now
 
 
@@ -70,6 +73,7 @@ class Gate:
         self.tools, self.log, self.download, self.get_json, self.user = tools, log, download, get_json, user
         self.process: subprocess.Popen | None = None
         self.on_refused = lambda: None  # the name belongs to someone else
+        self.on_not_allowed = lambda name, uuid: None  # a player who is not on the whitelist
 
     # ---- start and stop
 
@@ -129,6 +133,8 @@ class Gate:
             line = raw.decode("utf-8", errors="replace")
             if "401 Unauthorized" in line and self.process is process:
                 self.on_refused()
+            elif found := NOT_ALLOWED_RE.search(line):
+                self.on_not_allowed(found[1], found[2])
 
     # ---- what it needs
 

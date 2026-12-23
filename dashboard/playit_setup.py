@@ -126,13 +126,21 @@ class PlayitSetup:
         return (tunnel["type"] == playit.BEDROCK and software.can_use_geyser(kind, config["version"])
                 and config.get("address") == "playit" and config.get("playit_secret") == key)
 
-    async def remove(self, connection_id: str) -> None:
-        """Deletes its addresses too, or they keep their places in your account."""
+    async def remove(self, connection_id: str) -> dict:
+        """Deletes its addresses and its agent too, or they keep their places in your account. {"agent_left": True} when
+        playit.gg kept the agent."""
         key = await self._key(connection_id)
         if user := await self.server_that_uses(key):
             raise ApiError(f"Stop {user} first.", 409)
         agent = await self._agent(key)
         await asyncio.gather(*[playit.delete_tunnel(key, tunnel["id"]) for tunnel in agent["tunnels"]], return_exceptions=True)
+        agent_left = agent["problem"] != NOT_ACCEPTED  # without a good key the agent is gone already
+        if agent.get("id"):
+            try:
+                await playit.delete_agent(key, agent["id"])
+                agent_left = False
+            except Exception as error:
+                print(f"[playit] the agent was not deleted: {getattr(error, 'code', error)}", flush=True)
         async with self.cubby.lock:
             servers = await self.cubby.servers_to_change()
             for config in servers.values():
@@ -140,6 +148,7 @@ class PlayitSetup:
                     self._take_away(config)
             await self.cubby.state.put("mc_servers", servers)
             await self._change_connections({}, remove=connection_id)
+        return {"agent_left": agent_left}
 
     # ---- which server uses a connection now
 

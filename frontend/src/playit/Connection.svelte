@@ -42,7 +42,7 @@
   }
 
   async function remove(button, busy) {
-    const text = "Its addresses are deleted. After that you can remove the agent on playit.gg too.";
+    const text = "Its addresses and its agent on playit.gg are deleted too.";
     if (!(await ask(button, "Remove this connection?", text, "Remove"))) return false;
     busy();
     await removeConnection(connection);

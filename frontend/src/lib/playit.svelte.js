@@ -20,6 +20,8 @@ export const playit = $state({
   places: 4,
   /** Connecting: {step: "off", "waiting" or "connected", url, problem} */
   claim: { step: "off" },
+  /** playit.gg kept the agent of a connection that you removed. */
+  agentLeft: false,
   /** Connection id -> the kinds of addresses that are being made. */
   making: {},
 });
@@ -62,7 +64,10 @@ export function assign(connection, address, server) {
 export const deleteAddress = (connection, address) =>
   change(() => api("DELETE", pathOf(connection, address)));
 
-export const removeConnection = (connection) => change(() => api("DELETE", `/api/playit/${connection.id}`));
+export async function removeConnection(connection) {
+  const answer = await change(() => api("DELETE", `/api/playit/${connection.id}`));
+  playit.agentLeft = !!answer?.agent_left;
+}
 
 export async function addAddress(connection, type) {
   const { id } = connection;

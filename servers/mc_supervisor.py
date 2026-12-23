@@ -15,6 +15,7 @@ Standard library only.
 """
 
 import base64
+import functools
 import hashlib
 import json
 import os
@@ -32,7 +33,6 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from uuid import UUID as uuid_of
 
 import bedrock
 import minekube_gate
@@ -186,7 +186,9 @@ def write_properties() -> None:
     if IS_BEDROCK:
         return bedrock.write_settings(SRV, PROPS, BEDROCK)
     if IS_PUMPKIN:
-        pumpkin.write_settings(SRV, PROPS)
+        if PROPS.get("online-mode", True):
+            pumpkin.repair_uuids(SRV)
+        pumpkin.write_settings(SRV, PROPS, pumpkin_accounts().url)
         return write_icon()
     minekube_gate.undo(SRV)
     path = SRV / "server.properties"
@@ -304,6 +306,7 @@ def minekube(command: list[str]) -> tuple[list[str], dict]:
     if jar := plugin_that_works(version):
         return command + add_plugin(jar), {}
     gate.on_refused = lambda: minekube_name_problem("belongs to someone else")
+    gate.on_not_allowed = not_allowed
     try:
         BIN.mkdir(parents=True, exist_ok=True)
         options, more = gate.start(SRV, KIND, version, name, PROPS)
@@ -513,9 +516,7 @@ def whitelist_watch(line: str) -> None:
         with lock:
             if m[1] not in coming and PROPS.get("online-mode") is False and PLAYER_RE.fullmatch(m[1]):
                 # Without account check, the UUID is made from the name. Only Paper writes it in the log then.
-                raw = bytearray(hashlib.md5(f"OfflinePlayer:{m[1]}".encode()).digest())
-                raw[6], raw[8] = raw[6] & 0x0F | 0x30, raw[8] & 0x3F | 0x80
-                coming[m[1]] = str(uuid_of(bytes=bytes(raw)))
+                coming[m[1]] = pumpkin.offline_uuid(m[1])
             if not coming:
                 return
             name = m[1] if m[1] in coming else list(coming)[-1]
@@ -534,6 +535,19 @@ def whitelist_file(change) -> bool:
     new.write_text(json.dumps(change(rows), indent=2), encoding="utf-8")
     new.replace(path)
     return send("whitelist reload")
+
+
+def not_allowed(name: str, uuid: str) -> None:
+    with lock:
+        ask_for(name, uuid)
+
+
+@functools.cache
+def pumpkin_accounts() -> pumpkin.Accounts:
+    def came(name: str, uuid: str) -> None:
+        if whitelist_is_on and pumpkin.must_ask(SRV, uuid):
+            not_allowed(name, uuid)
+    return pumpkin.Accounts(came)
 
 
 def allow_asked(name: str) -> tuple[bool, str]:

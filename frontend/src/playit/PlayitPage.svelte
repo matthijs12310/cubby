@@ -39,6 +39,16 @@
     <HelpButton />
   </header>
 
+  {#if playit.agentLeft}
+    <Notice
+      title="The agent is still on playit.gg"
+      text="playit.gg did not let Cubby delete it. Delete it there to free its place."
+    >
+      <a class="btn compact" href="https://playit.gg/account/agents" target="_blank" rel="noopener"
+        >Open playit.gg</a
+      >
+    </Notice>
+  {/if}
   {#if !playit.loaded}
     <div class="middle">
       {#if playit.problem}
