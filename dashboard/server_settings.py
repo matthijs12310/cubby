@@ -165,6 +165,7 @@ def _set_size(config: dict, sent: dict, changes) -> None:
 
 def _set_address(config: dict, sent: dict, changes) -> None:
     """How friends join: over Modal, playit.gg or Minekube."""
+    before = config.get("address")
     if changes("address"):
         config["address"] = sent.get("address") if sent.get("address") in ("playit", "minekube") else "modal"
     if sent.get("minekube_name"):
@@ -180,6 +181,8 @@ def _set_address(config: dict, sent: dict, changes) -> None:
             config.update(playit_secret=key, address="playit")
     if config["address"] == "playit" and not config.get("playit_secret"):
         config["address"] = "modal"  # only possible after playit is connected
+    if config["address"] != before:  # Bedrock players only get an address when you ask for it, and it takes a place
+        config["bedrock"] = False
 
 
 def _can_use_minekube(config: dict) -> bool:

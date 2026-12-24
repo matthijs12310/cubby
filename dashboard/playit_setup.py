@@ -343,6 +343,8 @@ class PlayitSetup:
                 elif config.get("playit_bedrock_tunnel") == tunnel["id"]:
                     self._take_away_bedrock(config)
             if server_id:
+                if only_if_free and tunnel["type"] == playit.BEDROCK and not uses_bedrock(servers[server_id]):
+                    return False  # you turned it off just now
                 self._write(servers[server_id], key, tunnel)
             await self.cubby.state.put("mc_servers", servers)
             return True
@@ -351,6 +353,8 @@ class PlayitSetup:
     def _write(config: dict, key: str, tunnel: dict) -> None:
         if config.get("playit_secret") != key:
             forget_playit(config)  # also its Bedrock address, that is of the other connection
+        if config.get("address") != "playit":
+            config["bedrock"] = False  # only when you ask for it
         config.update(playit_secret=key, address="playit")
         is_bedrock = tunnel["type"] == playit.BEDROCK
         if is_bedrock:
@@ -406,6 +410,8 @@ class PlayitSetup:
         servers = await self.cubby.servers()
         config = await self.cubby.server(server_id)
         all_ = [(id_, tunnel) for id_ in connections for tunnel in agents[id_]["tunnels"] if tunnel["type"] == type_]
+        if type_ == playit.BEDROCK and not uses_bedrock(config):
+            return {"step": "off", "problem": ""}  # you turned it off just now
         wants = {**config, "address": "playit"}
         mine = next(((id_, tunnel) for id_, tunnel in all_ if uses(wants, connections[id_], tunnel)), None)
         if mine and user_of(servers, connections[mine[0]], mine[1]) not in ("", server_id):

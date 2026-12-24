@@ -192,7 +192,7 @@ export class NewServer {
     }
     this.worldSize = draft.props?.["world-size"] || "medium";
     this.worldMode = draft.props?.["world-mode"] || "classic";
-    this.bedrock = !!draft.bedrock;
+    this.bedrock = !!draft.bedrock && draft.address === "playit";
     this.address = needsPlayit || this.isBedrock ? "playit" : draft.address;
     this.minekubeName = draft.minekube_name || "";
     this.whitelist = draft.address !== "minekube" || !!draft.props["white-list"];
