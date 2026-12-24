@@ -16,4 +16,5 @@ Friends links and Railway settings that you copy there have the short address to
 - It makes a copy of this folder in your GitHub account. You can make that private.
 - Everything goes through Cloudflare, also your passphrase and the screen of a desktop.
 - After six wrong passphrases Cubby makes that visitor wait 5 minutes. Through Cloudflare it can not tell visitors apart, so then everyone waits. The old address still works.
+- Passkeys do not work on this address, only on the one of Modal. With a passkey the passphrase is off, so then you can't log in here. Pick one of the two: this short address, or passkeys.
 - It is only for the website. Players join their server directly.

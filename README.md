@@ -4,9 +4,11 @@
 
 Minecraft and Terraria servers, desktops (Windows and Linux) and devboxes on your own [Modal](https://modal.com) account, in one dashboard. Start a server when you want to play; it stops by itself when it is empty.
 
+![The home page of Cubby](docs/home.png)
+
 ### What is Modal?
 
-[Modal](https://modal.com) is a serverless cloud platform. You pay per second, only while something runs. The free **Starter plan** includes **$30 of compute credit every month**. See [Modal pricing](https://modal.com/pricing). (You only get $30 if you have linked a credit card, without one you get $1 which is enough to test it out)
+[Modal](https://modal.com) is a serverless cloud platform. You pay per second, only while something runs. The free **Starter plan** includes **$30 of compute credit every month**. See [Modal pricing](https://modal.com/pricing). For the $30 you need a payment method on your Modal account. Without one we got $1, which is enough to try it, but Modal can ask for one before you start.
 
 ## Quick Start
 
@@ -17,9 +19,9 @@ Minecraft and Terraria servers, desktops (Windows and Linux) and devboxes on you
 3. Go back to the setup page, choose a passphrase and press **Deploy**. This takes about half a minute.
 4. Open your dashboard. `getcubby.vercel.app/<your Modal workspace>` is a short link to it.
 
-To update, press **Update** in the menu of Cubby. It installs the new version by itself, without another login.
+To update, press **Update** in the menu of Cubby (on a phone it is on **Home**). It shows when there is a newer version, and installs it by itself, without another login.
 
-Want a short address of your own that stays in the address bar, like `cubby.<name>.workers.dev`? See [cloudflare/README.md](cloudflare/README.md).
+Want a short address of your own that stays in the address bar, like `cubby.<name>.workers.dev`? See [cloudflare/README.md](cloudflare/README.md). Passkeys do not work on such an address.
 
 The setup runs on a small machine that is only for you, and is deleted afterwards. It uses your Modal login only for the setup, and that login ends after an hour. The code is in `setup-site/`.
 
@@ -27,7 +29,7 @@ All places taken? Use [Google Cloud Shell](https://shell.cloud.google.com/clouds
 
 ### Or from your own computer
 
-[Install Modal](https://modal.com/docs/guide/getting-started), then:
+You need Python 3.11 or newer. [Install Modal](https://modal.com/docs/guide/getting-started), then:
 
 ```bash
 git clone https://github.com/matthijs12310/cubby.git
@@ -35,7 +37,7 @@ cd cubby
 python setup.py
 ```
 
-Run `git pull` and `python setup.py` again to update.
+To update, press **Update** in Cubby, or run `git pull` and `python setup.py` again.
 
 While it deploys you can pick a color theme. You can change it later in Cubby.
 
@@ -54,28 +56,32 @@ The code of the servers is in `servers/`. Some names still say "cloud-gaming": t
 Pick a color theme with **Theme** in the menu. It is for all your devices, the login page and the friends pages.
 
 Press the icon of a server to pick another one, or use your own picture. Your own picture is also in Minecraft's server list after the next start.
+
 The friends page of each server can have its own colors, background picture and text (server settings, **Look of the page**).
 
 ## Minecraft servers
 
+![The page of a Minecraft server](docs/server.png)
+
 Short guides for every part: press **?** in Cubby, or read [web/guides.md](web/guides.md).
 
-Press **New** and pick **Minecraft**. It asks for the kind of server, the Minecraft version, the size, the world (new or a `.zip`), the join address, who can start it and a name. Each server runs in its own Modal container. The kinds: Paper, Purpur and Folia (plugins), Fabric and NeoForge (mods), Vanilla, [Pumpkin](https://pumpkinmc.org) (experimental: starts in a second, but it is not complete and has no Paper plugins), and Bedrock (Microsoft's own server, for phones, consoles and Windows).
+Press **New** and pick **Minecraft**. It asks for the kind of server, the Minecraft version, who can join (also friends with an older or newer Minecraft), the size, the world (new or a `.zip`), the join address, who can start it and a name. Each server runs in its own Modal container. The kinds: Paper, Purpur and Folia (plugins), Fabric and NeoForge (mods), Vanilla, [Pumpkin](https://pumpkinmc.org) (experimental: starts in a second, but it is not complete and has no Paper plugins), and Bedrock (Microsoft's own server, for phones, consoles and Windows).
 
 - **Many servers**, each with its own world, version, RAM (2–32 GB), CPU, and `server.properties` settings (MOTD, difficulty, game mode, PvP, whitelist, seed, …).
 - **Join address**, best first:
-  1. **[playit.gg](https://playit.gg):** a fixed address with the best ping. Needs a free account: make one and approve Cubby once, for all servers. On the page **playit** you see your addresses and choose which server has which one. A free account has 2 connections and 4 addresses, and one server at a time can be on with a connection. You can change the address later in the server settings. The switch **Bedrock players too** (Paper, Purpur, Folia from 1.20.5) gives a second address for Bedrock: Cubby loads [Geyser](https://geysermc.org) and Floodgate, so they need no Java account.
+  1. **[playit.gg](https://playit.gg):** a fixed address with the best ping. Needs a free account: make one and approve Cubby once, for all servers. Under **Connections** → **playit.gg** you see your addresses and choose which server has which one. A free account has 4 addresses in 2 groups, and one server per group can be on at a time. You can change the address later in the server settings. The switch **Bedrock players too** (Paper, Purpur, Folia from 1.20.5) gives a second address for Bedrock: Cubby loads [Geyser](https://geysermc.org) and Floodgate, so they need no Java account.
   2. **[Minekube Connect](https://connect.minekube.com):** a fixed address without an account, for Paper, Purpur, Folia, Fabric and Pumpkin. It has a public server list, so keep the whitelist on for a private server. Players who are not on it get no message and end up in the Minekube lobby. The in-game player list shows an ad for Minekube.
   3. **Modal tunnel:** nothing to set up, but a new `host:port` on every start and a higher ping.
-- **Live console** with a command box (`op`, `whitelist add`, `say`, …) and the player list.
+- **Other Minecraft versions:** friends with a newer or older Minecraft can join too (Paper, Purpur, Folia, and Fabric on some versions). Turn it on in Settings → General. Cubby adds [ViaVersion](https://viaversion.com) and keeps it up to date.
+- **Live console** with a command box (`op`, `whitelist add`, `say`, …) and the player list. The **Logs** tab keeps the logs of the last 30 times the server was on.
 - **Stops by itself** after N minutes with no players (default 10), and at the max run time. The world is saved first.
 - **Backups:** one click (also while the server runs), download as `.zip`, restore when stopped. **Import** a Java world from a `.zip`.
 - **Plugins and mods:** find, install and update them from Modrinth, or upload `.jar` files. They load at the next start.
 - **Start again:** Settings has **Delete world** (the next start makes a new one) and **Reset server** (all as new, with the same settings and address). Backups stay.
 - **Another kind:** Settings → Kind keeps the world. The next start makes a backup first.
 - **Friends link:** a link where friends can start the server and see the join address, without your passphrase. It also shows who is playing and when the server stops. You choose this when you make the server.
-- **Join to start:** a sleeping listener on Railway starts the server when a friend joins (log in with Railway once, and Cubby sets it up). You choose who can start it.
-- **Players:** see who is online, and manage the whitelist, operators and bans. Someone the whitelist refused shows up under **Wants to join**: press **Allow**. This also works for Bedrock players who join through Minekube.
+- **Join to start:** a sleeping listener on Railway starts the server when a friend joins (log in with Railway once, and Cubby sets it up). You choose who can start it. It works for Java servers from Minecraft 1.20.5; players with an older version see the real address in place of joining. Railway begins with a trial of 30 days, and its Free plan after that has room for 3 addresses.
+- **Players:** see who is online, and manage the whitelist, operators and bans. Someone the whitelist refused shows up under **Wants to join**: press **Allow**. This also works for Bedrock players.
 - **Sizes** (measured with test players, at a steady 20 ticks per second with room left): with Paper, Purpur or Folia up to 10 players on Small, 15 on Normal, 30 on Large and Huge. With Fabric or Vanilla 5, 6 and 8, with NeoForge 2, 3 and 6, and with Pumpkin 4, 5 and 6. One Minecraft world uses mostly one CPU thread, so Huge has more memory for mods and big worlds, but does not take more players than Large. You choose its memory and CPU.
 - **Move to another Modal account:** the page **Move** in the old Cubby gives a code, and the new Cubby gets everything with it: worlds, plugins, backups, settings and addresses. No Modal token needed. Desktops and devboxes can't go along.
 - **Fast start:** the first start of a Minecraft version makes files for it in the background (about a minute, once). After that, Paper, Purpur, Folia and Vanilla start in about half the time.
@@ -138,7 +144,7 @@ Sidebar → **Files**: everything on your Volume. Open folders, download, upload
 
 `scrypt` passphrase, signed `HttpOnly` cookie, a limit on wrong tries (also for all strangers together), and a fresh token for every server start. Your Modal token is not stored in the cloud.
 
-**Passkeys** are optional: **Security** in the menu → **Add a passkey**. Then you log in with your face, finger or PIN, and the passphrase is off. Lost all your passkeys? Press **Lost your passkey?** on the login page, log in to Modal, and choose a new passphrase. Your servers stay. A passkey belongs to one address, so make a new one after a move. **Log out everywhere else** is there too.
+**Passkeys** are optional: **Security** in the menu → **Add a passkey**. Then you log in with your face, finger or PIN, and the passphrase is off. Lost all your passkeys? Press **Lost your passkey?** on the login page, log in to Modal, and choose a new passphrase. Your servers stay. A passkey belongs to one address, so make a new one after a move. With a passkey on one address, the passphrase is off on all addresses of your Cubby. **Log out everywhere else** is there too.
 
 The setup can make a passphrase of four random words, from the [list of the EFF](https://www.eff.org/dice) (CC BY 3.0).
 
@@ -154,4 +160,6 @@ modal volume get cubby-servers /servers ./backup
 
 ## License
 
-To be added before public release.
+[MIT](LICENSE): you may use, change and share the code, also in your own projects. The word list `web/words.txt` is from the EFF (CC BY 3.0).
+
+Cubby is not made by or connected to Mojang, Microsoft, Re-Logic or Modal.

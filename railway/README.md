@@ -4,9 +4,9 @@ A tiny listener for one Minecraft server. It sleeps on [Railway](https://railway
 
 ## Setup
 
-In the dashboard: server **Settings** → **Join to start** → **Turn on** → **Connect Railway**. The rest of this part is the same by hand.
+In Cubby: open the server → **Settings** → **Friends can start it**, turn on **Join to start** and press **Connect Railway**. That is all. The rest of this part is the same by hand.
 
-1. In the dashboard: server **Settings** → **Join to start** → **Turn on**, and copy the `GATE_URL` setting.
+1. Turn on **Join to start** and open **With a terminal** under it. The commands there have your own `GATE_URL` in them.
 2. In this folder, with a Railway account:
 
    ```
@@ -18,7 +18,7 @@ In the dashboard: server **Settings** → **Join to start** → **Turn on** → 
    ```
 
 3. On the Railway website: the service → **Settings** → **Deploy** → **Serverless** → turn on, then deploy again. (The Free plan always sleeps.)
-4. Paste the address of step 2 (`name.proxy.rlwy.net:12345`) in the dashboard. Restart the Minecraft server once if it was on.
+4. Paste the address of step 2 (`name.proxy.rlwy.net:12345`) in Cubby, in the field under **With a terminal**. Restart the Minecraft server once if it was on.
 
 ## Good to know
 
