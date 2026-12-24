@@ -2,12 +2,16 @@
 package cubby;
 
 import com.destroystokyo.paper.event.profile.ProfileWhitelistVerifyEvent;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.server.ServerCommandEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class Refused extends JavaPlugin implements Listener {
+    private final Countdown countdown = new Countdown();
+
     @Override
     public void onEnable() {
         getServer().getPluginManager().registerEvents(this, this);
@@ -17,6 +21,15 @@ public final class Refused extends JavaPlugin implements Listener {
         } catch (Throwable e) {
             // an older server: it has other names for all this
         }
+    }
+
+    /** "cubby-end 272 Restarts", typed by the supervisor. Not a real command, so players never see it. */
+    @EventHandler
+    public void onCommand(ServerCommandEvent e) {
+        String[] parts = e.getCommand().split(" ");
+        if (!parts[0].equals("cubby-end") || !(e.getSender() instanceof ConsoleCommandSender)) return;
+        e.setCancelled(true);
+        if (parts.length > 2) countdown.start(Long.parseLong(parts[1]), parts[2]);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
