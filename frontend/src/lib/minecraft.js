@@ -25,7 +25,7 @@ export const KINDS = [
     name: "Folia",
     icon: "users",
     about: "For very many players, few plugins",
-    experimental: "Experimental. Most plugins do not work on it.",
+    experimental: "Most plugins do not work",
     adds: "plugins",
     fits: [10, 15, 30, 30],
   },
@@ -44,7 +44,7 @@ export const KINDS = [
     name: "Pumpkin",
     icon: "pumpkin",
     about: "Starts at once, but not complete",
-    experimental: "Experimental. Pistons and dispensers do not work yet, and there are no Paper plugins.",
+    experimental: "Not complete, no Paper plugins",
     adds: "",
     fits: [4, 5, 6, 6], // measured with 0.3.0 on Minecraft 26.4
     isAlone: true,

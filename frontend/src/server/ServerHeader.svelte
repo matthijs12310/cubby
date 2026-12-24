@@ -86,11 +86,7 @@
       {#if isTerraria(server)}
         <!-- Terraria asks for the address and the port in two fields. -->
         {@const [host, port = "7777"] = address.split(":")}
-        <a
-          class="btn steam"
-          href={steamLink(server, address)}
-          title="Close Terraria first, then Steam opens it"
-        >
+        <a class="btn steam" href={steamLink(server, address)} title="Close Terraria first">
           <Icon name="play" size={16} />Join
         </a>
         <CopyButton text={host} />
@@ -105,7 +101,7 @@
     </div>
   {/if}
   {#if isAsleep}
-    <span class="price dim" title="The higher price is when all of its CPU is busy">
+    <span class="price dim" title="More when the CPU is busy">
       <b>{priceText(server.cost_hour)}</b> while on
     </span>
     <button type="button" class="btn last-log" onclick={() => open(linkTo.server(server.id, "logs", "last"))}>

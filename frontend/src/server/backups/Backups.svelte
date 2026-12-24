@@ -147,11 +147,7 @@
         {:else}<Icon name="plus" size={16} />Back up now{/if}
       </button>
     </h2>
-    <Setting
-      icon="restart"
-      name="Automatic"
-      title="Only when somebody played. Cubby keeps the newest 5, and one for each of the last 7 days. Your own backups always stay."
-    >
+    <Setting icon="restart" name="Automatic" title="Only when somebody played">
       <Select
         value={server.backup_hours}
         options={EVERY}

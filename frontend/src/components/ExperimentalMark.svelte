@@ -2,8 +2,7 @@
 <script>
   import Icon from "./Icon.svelte";
 
-  let { text = "Nightly version, still experimental. It can crash or damage your world.", size = 16 } =
-    $props();
+  let { text = "Experimental, can damage your world", size = 16 } = $props();
 </script>
 
 <span class="experimental" role="img" aria-label={text} data-hint={text}><Icon name="flask" {size} /></span>

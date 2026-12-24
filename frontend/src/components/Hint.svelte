@@ -12,6 +12,9 @@
 
   const hintAt = (target) => target.closest?.("[data-hint]") ?? null;
 
+  /** Where the mouse is. On a phone, or with the keyboard, there is none: then it is above the thing. */
+  let mouse = null;
+
   /** The element whose title is away for now. Otherwise the browser shows it too. */
   let titled = null;
   let timer;
@@ -27,12 +30,17 @@
       return;
     hide();
     if (!target) return;
+    mouse = { x: event.clientX, y: event.clientY };
     if (target.matches("[data-hint]")) return show(target, target.dataset.hint);
-    if (!target.title) return;
+    if (!target.title || isReadable(target)) return;
     titled = { element: target, title: target.title };
     target.removeAttribute("title");
     timer = setTimeout(() => target.isConnected && show(target, titled.title), TITLE_AFTER_MS);
   }
+
+  /** A title that says what you can read already. */
+  const isReadable = (target) =>
+    target.textContent.trim() === target.title && target.scrollWidth <= target.clientWidth;
 
   function show(target, words) {
     text = words;
@@ -50,12 +58,14 @@
   $effect(() => {
     if (!element || !box) return;
     text;
+    const { offsetWidth: width, offsetHeight: height } = box;
     const target = element.getBoundingClientRect();
-    const above = target.top - box.offsetHeight - 10;
-    const left = target.left + target.width / 2 - box.offsetWidth / 2;
+    const above = target.top - height - 8;
+    const left = mouse ? mouse.x + 12 : target.left + target.width / 2 - width / 2;
+    const isTooLow = mouse && mouse.y + 18 + height > innerHeight - 6;
     place = {
-      left: Math.max(10, Math.min(innerWidth - box.offsetWidth - 10, left)),
-      top: above > 8 ? above : target.bottom + 10,
+      left: Math.max(6, Math.min(innerWidth - width - 6, left)),
+      top: mouse ? (isTooLow ? mouse.y - height - 8 : mouse.y + 18) : above > 8 ? above : target.bottom + 8,
     };
     // Gone together with the thing it is about.
     const watcher = new MutationObserver(() => element.isConnected || (element = null));
@@ -72,19 +82,22 @@
     }
     event.preventDefault(); // a tap on the flask only explains, it does not pick
     event.stopPropagation();
+    mouse = null;
     if (target === element) element = null;
     else show(target, target.dataset.hint);
   }
 
   function focused(event) {
     const target = event.target.matches?.(":focus-visible") && event.target.querySelector("[data-hint]");
-    if (target) show(target, target.dataset.hint);
-    else element = null;
+    if (!target) return (element = null);
+    mouse = null;
+    show(target, target.dataset.hint);
   }
 </script>
 
 <svelte:window
   onpointerover={hovered}
+  onpointermove={({ clientX: x, clientY: y }) => mouse && !element && (mouse = { x, y })}
   onfocusin={focused}
   onclickcapture={tapped}
   onscrollcapture={() => (element = null)}
@@ -93,7 +106,7 @@
 />
 
 {#if element}
-  <div class="hint" bind:this={box} style="left:{place.left}px;top:{place.top}px">{text}</div>
+  <div class="hint" bind:this={box} style="left:{place.left}px;top:{place.top}px"><span>{text}</span></div>
 {/if}
 
 <style>
@@ -101,15 +114,23 @@
     position: fixed;
     z-index: 96;
     width: max-content;
-    max-width: min(230px, calc(100vw - 20px));
-    padding: 9px 12px;
-    font-size: 13.5px;
-    line-height: 1.4;
+    max-width: min(210px, calc(100vw - 12px));
+    padding: 3px 8px;
+    font-size: 12.5px;
+    line-height: 1.35;
     background: var(--side);
     border: 1px solid var(--line);
-    border-radius: 11px;
-    box-shadow: 0 8px 24px var(--shade);
+    border-radius: 7px;
+    box-shadow: 0 3px 10px var(--shade);
     pointer-events: none;
-    animation: fade 0.15s;
+    animation: fade 0.12s;
+  }
+  .hint span {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
 </style>

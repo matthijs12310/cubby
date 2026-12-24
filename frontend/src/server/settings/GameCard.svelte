@@ -86,7 +86,7 @@
       />
     </Setting>
     {#if isJava}
-      <Setting icon="shield" name="Mojang login check" title="Off lets players in without a bought game">
+      <Setting icon="shield" name="Mojang login check" title="Off: also without a bought game">
         {@render onOff("online-mode")}
       </Setting>
       <Setting icon="heart" name="Hardcore">{@render onOff("hardcore")}</Setting>

@@ -18,12 +18,12 @@
   let { server } = $props();
 
   const WHO = [
-    { id: "anyone", icon: "users", name: "Anyone", title: "Everyone who knows the address" },
+    { id: "anyone", icon: "users", name: "Anyone", title: "With the address" },
     {
       id: "whitelist",
       icon: "lock",
       name: "Whitelist",
-      title: "The whitelist and operators in the Players tab",
+      title: "See the Players tab",
     },
     { id: "custom", icon: "pencil", name: "Custom", title: "Only the players you type" },
   ];
@@ -45,10 +45,7 @@
   }
 </script>
 
-<Setting
-  name="Join to start"
-  title="Friends join one fixed address in Minecraft and the server starts. Needs a free Railway account. Minecraft older than 1.20.5 shows the real address instead."
->
+<Setting name="Join to start" title="Joining in Minecraft starts it">
   <Switch
     isOn={!!server.gate_token}
     question={{ title: "Turn join to start off?", text: "The Railway address stops working." }}

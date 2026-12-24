@@ -60,11 +60,7 @@
       {/snippet}
     </Choices>
   </div>
-  <Setting
-    icon="shield"
-    name="Never interrupted, 3x price"
-    title="Modal can move a cheap server to another machine. That is rare, the world is saved first, and it is back in 1-2 minutes."
-  >
+  <Setting icon="shield" name="Never interrupted, 3x price" title="Off: Modal can move it, rarely">
     <Switch isOn={server.mode === "steady"} onchange={(isOn) => change({ mode: isOn ? "steady" : "flex" })} />
   </Setting>
   <Details title="Exact size" bind:isOpen={isExactOpen}>
@@ -75,10 +71,10 @@
         onpick={(memory) => change({ ram_mb: Number(memory) })}
       />
     </Setting>
-    <Setting icon="cpu" name="CPU, always yours" title="You always pay for this part">
+    <Setting icon="cpu" name="CPU, always yours" title="You always pay this">
       <Select value={server.cpu_min} options={CPU_MIN} onpick={(cpu) => changeCpuMin(Number(cpu))} />
     </Setting>
-    <Setting icon="cpu" name="CPU, at most" title="You pay extra only while the server uses it">
+    <Setting icon="cpu" name="CPU, at most" title="Paid only while in use">
       <Select value={server.cpu} options={CPU_MAX} onpick={(cpu) => changeCpu(Number(cpu))} />
     </Setting>
   </Details>

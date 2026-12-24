@@ -28,10 +28,7 @@
   }
 </script>
 
-<div
-  class="card column"
-  title={desktop.system === "windows" ? "An RDP login takes over the desktop from this page" : undefined}
->
+<div class="card column" title={desktop.system === "windows" ? "Takes over from this page" : undefined}>
   <h2><Icon name="link" />Remote Desktop</h2>
   {#if address}
     <div transition:openDown><CopyButton text={address} /></div>

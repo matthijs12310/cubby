@@ -84,8 +84,7 @@
       <a
         class="btn grow"
         href="vscode://vscode-remote/ssh-remote+cubby@{ssh.host}:{ssh.port}/home/cubby"
-        title="Opens VS Code on this computer. It needs the Remote SSH extension."
-        ><Icon name="monitor" size={16} />On my PC</a
+        title="Needs the Remote SSH extension"><Icon name="monitor" size={16} />On my PC</a
       >
     </div>
   {/if}

@@ -38,10 +38,7 @@
 </script>
 
 <Group icon="play" title="Friends can start it">
-  <Setting
-    name="Friends link"
-    title="A page where friends press Start and see the address. They can't stop or change anything."
-  >
+  <Setting name="Friends link" title="A page with only a Start button">
     <Switch
       isOn={!!link}
       question={{ title: "Turn the friends link off?", text: "The old link stops working." }}
