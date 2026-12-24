@@ -179,7 +179,7 @@ export const ADDRESSES = [
     title: "No account",
     example: ["my-server", ".play.minekube.net"],
     good: ["Same address", "Nothing to do"],
-    bad: ["Ad in the player list", "Whitelist needed"],
+    bad: ["Whitelist needed"],
   },
   {
     id: "modal",

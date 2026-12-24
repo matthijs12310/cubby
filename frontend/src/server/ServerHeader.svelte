@@ -13,8 +13,9 @@
   import { isOff } from "../lib/power.js";
   import { isRunning } from "../lib/servers.svelte.js";
   import { screen } from "../lib/screen.svelte.js";
-  import { SERVER_STATUS, statusColor } from "../lib/text.js";
+  import { priceText, SERVER_STATUS, statusColor } from "../lib/text.js";
   import { pickIcon } from "./icon.js";
+  import FirstTime, { isFirstTime } from "./FirstTime.svelte";
   import ServerPower from "./ServerPower.svelte";
   import { playitProgress } from "./playit-progress.js";
 
@@ -78,7 +79,7 @@
     </div>
   {:else if address}
     <div
-      class={["join", { row: isTerraria(server), both: bedrock }]}
+      class={["join", { row: isTerraria(server), both: bedrock, first: isFirstTime(server) }]}
       data-part="join"
       transition:openSideways
     >
@@ -100,9 +101,13 @@
       {:else}
         <CopyButton text={address} />
       {/if}
+      {#if isFirstTime(server)}<FirstTime {server} />{/if}
     </div>
   {/if}
   {#if isAsleep}
+    <span class="price dim" title="The higher price is when all of its CPU is busy">
+      <b>{priceText(server.cost_hour)}</b> while on
+    </span>
     <button type="button" class="btn last-log" onclick={() => open(linkTo.server(server.id, "logs", "last"))}>
       <Icon name="log" size={16} />Last log
     </button>
@@ -116,6 +121,12 @@
   }
   .join .filling-button {
     max-width: 100%;
+  }
+  .join {
+    position: relative;
+  }
+  .join.first :global(.btn) {
+    border-color: var(--accent);
   }
   .join .steam {
     flex: none;
@@ -210,6 +221,10 @@
     padding: 0 28px;
     font-size: 19px;
     border-radius: 15px;
+  }
+  .price b {
+    color: var(--ink);
+    font-size: 17px;
   }
   .head.asleep .last-log {
     color: var(--dim);

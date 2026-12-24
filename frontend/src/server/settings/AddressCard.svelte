@@ -6,7 +6,7 @@
   import FadingText from "../../components/FadingText.svelte";
   import Icon from "../../components/Icon.svelte";
   import { ADDRESSES, canAddBedrock, isBedrock, MINEKUBE_ENDING } from "../../lib/minecraft.js";
-  import { linkTo } from "../../lib/page.svelte.js";
+  import { linkTo, open } from "../../lib/page.svelte.js";
   import { wizard } from "../../wizard/wizard.svelte.js";
   import { playitProgress } from "../playit-progress.js";
 
@@ -23,6 +23,7 @@
       modal: "New address each start",
     }[kind.id],
   );
+  const canFriendsStart = $derived(!!(server.wake_token || server.gate_token));
   const isAddress = $derived(!connecting && kind.id !== "modal");
 </script>
 
@@ -41,9 +42,26 @@
   {#if kind.id === "playit"}
     <a class="btn compact manage" href={linkTo.playit()}><Icon name="gear" size={16} />Manage addresses</a>
   {/if}
+  <div class="friends">
+    <span class="dim">{canFriendsStart ? "Friends can start it" : "Let friends start it too"}</span>
+    <button
+      type="button"
+      class="btn compact"
+      onclick={() => open(linkTo.server(server.id, "settings", "friends"))}
+      ><Icon name="play" size={16} />{canFriendsStart ? "Change" : "Set up"}</button
+    >
+  </div>
 </Group>
 
 <style>
+  .friends {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
   .manage {
     align-self: flex-start;
     justify-self: start;

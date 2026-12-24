@@ -12,6 +12,7 @@
   import { api } from "../../lib/api.js";
   import { Message } from "../../lib/message.svelte.js";
   import { openDown } from "../../lib/motion.svelte.js";
+  import { linkTo } from "../../lib/page.svelte.js";
   import { changeServer, isRunning, loadServers } from "../../lib/servers.svelte.js";
 
   let { server } = $props();
@@ -58,7 +59,14 @@
 
 {#if server.gate_token}
   <div class="column" transition:openDown>
-    {#if server.gate_address}<div transition:openDown><CopyButton text={server.gate_address} /></div>{/if}
+    {#if server.gate_address}
+      <div class="column" transition:openDown>
+        <CopyButton text={server.gate_address} />
+        <a class="btn compact manage" href={linkTo.railway()}
+          ><Icon name="gear" size={16} />Manage addresses</a
+        >
+      </div>
+    {/if}
     <Choices
       class="choices-row"
       label="Who can start the server"
@@ -103,3 +111,9 @@
     </Details>
   </div>
 {/if}
+
+<style>
+  .manage {
+    align-self: flex-start;
+  }
+</style>

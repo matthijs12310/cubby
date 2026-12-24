@@ -96,6 +96,18 @@ async def plan(c, project: str, mc: str, have: set[str], kind: str = "paper") ->
     return out
 
 
+async def find_mod(c, mod_id: str, mc: str, kind: str) -> dict | None:
+    """The project of a mod, by the id that is in its file. On Modrinth its address is nearly always the same."""
+    for slug in dict.fromkeys((mod_id, mod_id.replace("_", "-"))):
+        try:
+            project = await _get(c, f"/project/{slug}")
+            if project["project_type"] == "mod" and await best_version(c, project["id"], mc, kind):
+                return project
+        except PluginError:
+            pass
+    return None
+
+
 async def download(c, item: dict, dest) -> None:
     """Writes the checked .jar to the open file `dest`."""
     if not item["url"].startswith(CDN) or not item["file"].lower().endswith(".jar"):

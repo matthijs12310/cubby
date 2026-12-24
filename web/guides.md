@@ -53,7 +53,7 @@
 - **Modal** needs nothing, but the address is new at every start.
 
 1. Open the server, then **Settings**, then **Join address**.
-2. Pick another one.
+2. Pick another one and press **Next** or **Done**.
 3. Restart the server.
 
 ## Another version of Minecraft
@@ -74,7 +74,7 @@ Then restart the server. Cubby adds ViaVersion and its helpers by itself, and ke
 For friends on phones and on Windows, with plugins and the best ping. Works on Paper, Purpur and Folia from 1.20.5.
 
 1. Open the server, then **Settings**, then **Join address**.
-2. Pick **playit.gg**. The first time you connect it, the account is free.
+2. Pick **playit.gg** and press **Next**. The first time you connect it, the account is free.
 3. Turn on **Bedrock players too**, under the address. You get a second address.
 4. Restart the server.
 5. On Bedrock: **Servers**, then **Add server**. Type the Bedrock address of the server page, with port `19132`.
@@ -88,7 +88,7 @@ After a big Minecraft update, Geyser can need some days before Bedrock players c
 ## Java and Bedrock, no account
 <!-- settings link -->
 1. Open the server, then **Settings**, then **Join address**.
-2. Pick **Minekube** and a name. You can change the name later in the same place. Cubby checks if it is free, and then it is yours.
+2. Pick **Minekube**, press **Next** and choose a name. You can change the name later in the same place. Cubby checks if it is free, and then it is yours.
 3. Restart the server.
 4. Java and Bedrock players use the same address. On Bedrock the port is `19132`.
 
@@ -190,6 +190,8 @@ Everybody is in one list. The buttons above it show a part, like only who is onl
 
 > Paper, Purpur and Folia use plugins. Fabric and NeoForge use mods: your friends often need the same mods. Vanilla and Pumpkin have none.
 
+A mod can need other mods, like Fabric API. Cubby adds those too, and tells you when it can't find one.
+
 **Added by Cubby** shows the plugins that Cubby needs for your settings, like Geyser for Bedrock players. They go away when you turn that setting off and restart. The small one called Cubby is always there.
 
 Another kind for the same world: **Settings** → **General** → **Kind**. The next start makes a backup first.
@@ -199,6 +201,8 @@ Another kind for the same world: **Settings** → **General** → **Kind**. The 
 1. Press **Back up now**. This also works while people play.
 2. To go back, stop the server and press **Restore**.
 3. Download a backup to keep it on your own computer.
+
+Cubby also makes one by itself every day when somebody played. Pick another time at **Automatic**. It keeps the newest 5, and one for each of the last 7 days. Your own backups always stay.
 
 > To move a world from your computer, choose its `.zip` under **Import a world**, then press **Restore**.
 

@@ -10,6 +10,7 @@ const NAMES = {
   max_hours: "Longest run",
   idle_min: "Stop when empty",
   joins: "Other versions",
+  plugins: "Plugins",
   join_to_start: "Join to start",
   address: "Join address",
   bedrock: "Bedrock players",

@@ -131,6 +131,7 @@ class Wizard {
   next() {
     const { form } = this;
     clearTimeout(this.#nextStepTimer);
+    if (form.step === "address" && !form.address) this.pick("address", "playit"); // the one that is marked
     if (form.step === "minekube") {
       if (form.isMinekubeRight()) this.#finishMinekube(form);
       return;
@@ -195,13 +196,20 @@ class Wizard {
     this.form.goTo("summary", direction);
   }
 
+  /** In the settings: does another step come after picking an address? */
+  get hasMoreForAddress() {
+    const { form } = this;
+    if (form.step !== "address") return false;
+    // Pick playit.gg again: its address, and Bedrock.
+    return (
+      form.address === "minekube" ||
+      (form.address === "playit" && (!form.isPlayitConnected || form.addressBefore === "playit"))
+    );
+  }
+
   #nextInSettings() {
     const { form } = this;
-    const needsMore =
-      form.address === "minekube" ||
-      // Pick playit.gg again: its address, and Bedrock.
-      (form.address === "playit" && (!form.isPlayitConnected || form.addressBefore === "playit"));
-    if (form.step === "address" && needsMore) return form.goTo(form.address, 1);
+    if (this.hasMoreForAddress) return form.goTo(form.address, 1);
     return this.#saveAddress(form);
   }
 
@@ -246,6 +254,7 @@ class Wizard {
     form.save();
     clearTimeout(this.#nextStepTimer);
     if (choice === "joins" && form.riskyVersions) return; // first there is a warning to read
+    if (choice === "address") return; // you can read about all of them first, and then press Next
     this.#nextStepTimer = setTimeout(
       () => this.isShowing(form) && this.next(),
       lessMotion.matches ? 0 : SHOW_CHOICE_MS,

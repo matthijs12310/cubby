@@ -4,7 +4,7 @@
   import { Message } from "../../lib/message.svelte.js";
   import Finder from "./Finder.svelte";
   import Installed from "./Installed.svelte";
-  import { finder, findPlugins, installPlugin, loadServerFiles } from "./plugins.svelte.js";
+  import { finder, findPlugins, installPlugin, loadServerFiles, sayWhatCame } from "./plugins.svelte.js";
 
   let { server } = $props();
 
@@ -20,9 +20,8 @@
   /** `message` is of the list where the button is. */
   async function install(plugin, message) {
     try {
-      await installPlugin(server.id, plugin);
-      if (server.state.status !== "stopped")
-        installedMessage.show("Works from the next start", { at: plugin.id });
+      const answer = await installPlugin(server.id, plugin);
+      sayWhatCame(installedMessage, answer, [plugin.title], { at: plugin.id });
     } catch (error) {
       message.error(error.message, { at: plugin.id });
     }

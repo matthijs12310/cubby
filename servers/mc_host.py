@@ -100,6 +100,7 @@ def build_env(sid: str, run: dict) -> dict:
         "MC_ID": sid, "MC_NAME": cfg.get("name") or "World", "MC_TOKEN": run["token"], "MC_KIND": cfg.get("kind") or "paper", "MC_WAS": cfg.get("was") or "",
         "MC_VERSION": cfg["version"], "MC_RAM_MB": str(cfg["ram_mb"]),
         "MC_IDLE_MIN": str(cfg["idle_min"]),
+        "MC_BACKUP_HOURS": str(cfg.get("backup_hours", 24)),
         "MC_ICON": run.get("icon") or "",  # for Minecraft's server list
         "MC_ICON_IS_OWN": "1" if str(cfg.get("icon") or "").startswith("own:") else "",
         "MC_ALLOW": ",".join(cfg.get("allow") or []),

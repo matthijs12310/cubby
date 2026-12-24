@@ -91,7 +91,19 @@ def make_router(cubby: Cubby) -> APIRouter:
             changed = clean_config(sent, config)
             config.clear()
             config.update(changed)
+        if "backup_hours" in sent:
+            cubby.in_background(tell_backup_hours(server_id, config["backup_hours"]))
         return {"ok": True, "server": cubby.server_for_page(server_id, config)}
+
+    async def tell_backup_hours(server_id: str, hours: int) -> None:
+        """The running server uses it at once."""
+        run = await cubby.runs.find(server_id)
+        if run:
+            await cubby.power.remember_settings(server_id, run, {"backup_hours": hours})
+            try:
+                await cubby.runs.call(run, "POST", "/api/backup-hours", {"hours": hours})
+            except Exception:
+                pass  # it is just starting or stopping. Then the next start knows it.
 
     async def check_new_kind(server_id: str, now: dict, sent: dict) -> None:
         """Can the world of this server go to another kind? A world can not go back to an older version."""

@@ -5,12 +5,13 @@ The mods of tModLoader are on the Steam Workshop. The server downloads those its
 import asyncio
 import re
 import tempfile
+import time
 
 import httpx
 from fastapi import APIRouter, Request
 
 from servers import plugins as modrinth
-from servers import software, workshop
+from servers import mod_needs, software, workshop
 
 from ..cubby import Cubby
 from ..errors import ApiError
@@ -20,6 +21,7 @@ from .body import TooLarge, read_json, save_upload
 FILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ +()-]{0,120}$")
 MAX_JAR = 64 * 1024 * 1024
 MAX_UPDATES = 50
+MOST_AT_ONCE = 20
 
 
 async def plugin_folder(cubby: Cubby, server_id: str) -> str:
@@ -36,6 +38,13 @@ async def remember_plugins(cubby: Cubby, server_id: str, add: dict | None = None
             projects.pop(name, None)
         projects.update(add or {})
         await cubby.state.put(f"mc_plugins:{server_id}", projects)
+    await files_changed(cubby, server_id)
+
+
+async def files_changed(cubby: Cubby, server_id: str) -> None:
+    """A running server only sees this after a restart, and the page says so (changed_settings() in server_status.py)."""
+    async with cubby.change_server(server_id) as config:
+        config["plugins_at"] = time.time()
 
 
 def make_router(cubby: Cubby) -> APIRouter:
@@ -101,35 +110,64 @@ def make_router(cubby: Cubby) -> APIRouter:
                 mods = await workshop.plan(client, project_id, set(have))
                 await remember_plugins(cubby, server_id, add={mod["id"]: mod for mod in mods})
                 return {"installed": [mod["title"] for mod in mods]}
-            before = await installed(server_id)
-            folder = await plugin_folder(cubby, server_id)
-            plan = await modrinth.plan(client, project_id, version, {project["id"] for project in before.values()}, kind)
-
-            with tempfile.TemporaryDirectory() as temp:
-                for number, item in enumerate(plan):
-                    with open(f"{temp}/{number}.jar", "wb") as file:
-                        await modrinth.download(client, item, file)
-                async with cubby.volume.batch_upload.aio(force=True) as upload:
-                    for number, item in enumerate(plan):
-                        upload.put_file(f"{temp}/{number}.jar", f"{folder}/{item['file']}")
-
-            new = {item["file"]: {key: item[key] for key in ("id", "slug", "title", "version", "version_id")} for item in plan}
-            new_ids = {item["id"] for item in plan}
-            replaced = [file for file, project in before.items() if project["id"] in new_ids and file not in new]
-            for file in replaced:
-                try:
-                    await cubby.volume.remove_file.aio(f"{folder}/{file}")
-                except Exception:
-                    pass
-            await remember_plugins(cubby, server_id, add=new, remove=replaced)
-            return {"installed": [f"{item['title']} {item['version']}" for item in plan]}
+            have = {project["id"] for project in (await installed(server_id)).values()}
+            plan = await modrinth.plan(client, project_id, version, have, kind)
+            missing = await put_on_server(server_id, client, version, kind, plan)
+            return {"installed": [item["title"] for item in plan], "missing": sorted(missing)}
 
         return await ask_modrinth(server_id, work)
+
+    async def put_on_server(server_id: str, client, version: str, kind: str, plan: list[dict], needs: set[str] = frozenset()) -> set[str]:
+        """Downloads `plan`, and the mods that those or `needs` ask for (they come in `plan` too), and puts them in the
+        folder of the server. Gives the ids of the mods that can't be found."""
+        before = await installed(server_id)
+        folder = await plugin_folder(cubby, server_id)
+        with tempfile.TemporaryDirectory() as temp:
+            missing = await download_all(client, version, kind, plan, set(needs), {project["id"] for project in before.values()}, temp)
+            async with cubby.volume.batch_upload.aio(force=True) as upload:
+                for number, item in enumerate(plan):
+                    upload.put_file(f"{temp}/{number}.jar", f"{folder}/{item['file']}")
+
+        new = {item["file"]: {key: item[key] for key in ("id", "slug", "title", "version", "version_id")} for item in plan}
+        new_ids = {item["id"] for item in plan}
+        replaced = [file for file, project in before.items() if project["id"] in new_ids and file not in new]
+        for file in replaced:
+            try:
+                await cubby.volume.remove_file.aio(f"{folder}/{file}")
+            except Exception:
+                pass
+        await remember_plugins(cubby, server_id, add=new, remove=replaced)
+        return missing
+
+    async def download_all(client, version: str, kind: str, plan: list[dict], wanted: set[str], have: set[str], folder: str) -> set[str]:
+        """Makes 0.jar, 1.jar and so on. A mod can need others that Modrinth does not know about. `wanted`: the ids of mods."""
+        mods, looked_for = set(), set()
+        number = 0
+        while True:
+            for item in plan[number:]:
+                with open(f"{folder}/{number}.jar", "wb") as file:
+                    await modrinth.download(client, item, file)
+                if software.KINDS[kind]["folder"] == "mods":
+                    has, needs = await asyncio.to_thread(mod_needs.read, f"{folder}/{number}.jar", kind)
+                    mods |= has
+                    wanted |= needs
+                number += 1
+            for mod_id in sorted(wanted - mods - looked_for):
+                looked_for.add(mod_id)
+                found = await modrinth.find_mod(client, mod_id, version, kind) if len(plan) < MOST_AT_ONCE else None
+                if found and found["id"] in have:  # it is installed
+                    mods.add(mod_id)
+                elif found:
+                    known = have | {item["id"] for item in plan}
+                    plan += [item for item in await modrinth.plan(client, found["id"], version, known, kind) if item["id"] not in known]
+            if number == len(plan):
+                return wanted - mods
 
     @router.put("/api/mc/servers/{server_id}/plugins/{name}")
     async def upload_jar(server_id: str, name: str, request: Request):
         """Your own plugin or mod. It works from the next start."""
-        ending, start = (".tmod", b"TMOD") if kind_of(await cubby.server(server_id)) == "tmodloader" else (".jar", b"PK")  # a .jar is a zip file
+        kind = kind_of(await cubby.server(server_id))
+        ending, start = (".tmod", b"TMOD") if kind == "tmodloader" else (".jar", b"PK")  # a .jar is a zip file
         if not FILE_NAME.fullmatch(name) or not name.lower().endswith(ending):
             raise ApiError(f"Only {ending} files are allowed")
         with tempfile.NamedTemporaryFile(suffix=ending) as temp:
@@ -140,8 +178,19 @@ def make_router(cubby: Cubby) -> APIRouter:
             with open(temp.name, "rb") as file:
                 if file.read(len(start)) != start:
                     raise ApiError(f"This is not a {ending} file")
+            is_mod = ending == ".jar" and software.KINDS[kind]["folder"] == "mods"
+            needs = (await asyncio.to_thread(mod_needs.read, temp.name, kind))[1] if is_mod else set()
             async with cubby.volume.batch_upload.aio(force=True) as upload:
                 upload.put_file(temp.name, f"{await plugin_folder(cubby, server_id)}/{name}")
-        return {"ok": True, "size": size}
+        await files_changed(cubby, server_id)
+        if not needs:
+            return {"ok": True, "size": size}
+
+        async def add_needed(client, version, kind):
+            plan = []
+            missing = await put_on_server(server_id, client, version, kind, plan, needs)
+            return {"size": size, "installed": [item["title"] for item in plan], "missing": sorted(missing)}
+
+        return await ask_modrinth(server_id, add_needed)
 
     return router

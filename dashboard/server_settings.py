@@ -58,7 +58,7 @@ def default_properties(config: dict) -> dict:
 
 def with_defaults(config: dict) -> dict:
     """Servers made before the "flex" type existed get the cheap defaults."""
-    config = {"mode": "flex", "cpu_min": 0.5, "restart_at_end": True, **config}
+    config = {"mode": "flex", "cpu_min": 0.5, "restart_at_end": True, "backup_hours": 24, **config}
     config["cpu"] = float(config.get("cpu") or 2)
     config["cpu_min"] = min(float(config["cpu_min"]), config["cpu"])
     return config
@@ -113,6 +113,13 @@ def clean_config(sent: dict, old: dict | None = None) -> dict:
         config["max_hours"] = round(_between(3 / 60, float(sent.get("max_hours") or 8), 23), 4)
     if changes("restart_at_end"):  # after the longest run, when somebody plays
         config["restart_at_end"] = bool(sent.get("restart_at_end", True))
+    if is_new:
+        config["first_time"] = True  # the page shows something when it is on for the first time
+    elif sent.get("first_time") is False:
+        config.pop("first_time", None)
+    if changes("backup_hours"):  # 0: no automatic backups
+        hours = sent.get("backup_hours")
+        config["backup_hours"] = _between(0, int(24 if hours is None else hours), 168)
     _set_address(config, sent, changes)
     if "bedrock" in sent:  # a Java server that also lets Bedrock players in, see servers/bedrock.py
         config["bedrock"] = bool(sent["bedrock"])

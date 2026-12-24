@@ -129,7 +129,7 @@ def join_addresses(run: dict, config: dict) -> dict:
     return join
 
 
-NEEDS_ANOTHER_MACHINE = ("kind", "ram_mb", "cpu", "cpu_min", "mode", "max_hours")
+NEEDS_ANOTHER_MACHINE = ("kind", "ram_mb", "cpu", "cpu_min", "mode", "max_hours")  # and "plugins": only a new machine sees new files
 
 
 def changed_settings(run: dict, config: dict, status: dict) -> list[str]:
@@ -137,6 +137,8 @@ def changed_settings(run: dict, config: dict, status: dict) -> list[str]:
     frontend/src/server/restart-names.js."""
     started_with = with_defaults(run.get("cfg") or {})
     changed = [key for key in (*NEEDS_ANOTHER_MACHINE[1:], "version", "idle_min") if started_with.get(key) != config.get(key)]
+    if (config.get("plugins_at") or 0) > max(started_with.get("plugins_at") or 0, run.get("interrupted_at") or 0):
+        changed.append("plugins")
     if kind_of(started_with) != kind_of(config):
         changed.insert(0, "kind")  # another kind also has other game settings, so those don't count
     else:
@@ -164,7 +166,7 @@ def needs_restart(changed: list[str], status: dict) -> str:
     # And they can't take the key of a new Minekube name.
     if "address" in changed and not status.get("takes_minekube_key"):
         return "all"
-    if status.get("bedrock") != "" or any(key in NEEDS_ANOTHER_MACHINE for key in changed):
+    if status.get("bedrock") != "" or any(key in (*NEEDS_ANOTHER_MACHINE, "plugins") for key in changed):
         return "all"
     return "minecraft"
 

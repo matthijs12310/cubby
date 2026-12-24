@@ -138,6 +138,40 @@
         height: 40px;
         font-size: 14px;
       }
+      .steps {
+        display: grid;
+        gap: 8px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        counter-reset: step;
+      }
+      .steps li {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--dim);
+        counter-increment: step;
+      }
+      .steps li::before {
+        content: counter(step);
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 24px;
+        height: 24px;
+        font-size: 13px;
+        border: 1px solid var(--line);
+        border-radius: 50%;
+      }
+      .steps li:last-child {
+        color: var(--ink);
+      }
+      .steps li:last-child::before {
+        color: var(--bg);
+        background: var(--accent);
+        border-color: var(--accent);
+      }
       .passphrase {
         position: relative;
       }
@@ -417,6 +451,8 @@
             if ($("#themeErr")) $("#themeErr").textContent = s.theme_error || "";
           }
           turn(["look", "busy"].includes(s.step));
+          step = s.step;
+          nameTab();
           if (s.step === "look") return; // short: what was there stays
           if (s.step === "start") {
             part(
@@ -434,7 +470,7 @@
                 `login:${s.url}:${pasting}`,
                 pasting
                   ? `<form id="token"><div class="column"><input class="field" name="id" placeholder="ak-..." aria-label="Token ID" autocomplete="off" required><input class="field" name="secret" type="password" placeholder="as-..." aria-label="Token secret" autocomplete="off" required><button class="btn primary">Use this token</button><p class="err" role="alert"></p></div></form><button type="button" class="btn txt" data-do="paste">Back</button>`
-                  : `<div class="code" data-do="copy"><span class="dim">Your code</span><b id="code"></b><button type="button" title="Copy" aria-label="Copy the code">${COPY}</button></div><a class="btn primary" id="open" data-do="open" href="${esc(s.url)}" target="_blank" rel="noopener">Copy and log in with Modal</a><p class="dim small">Paste the code when Modal asks for the code from your terminal</p><button type="button" class="btn txt" data-do="paste">Use a token</button>`,
+                  : `<div class="code" data-do="copy"><span class="dim">Your code</span><b id="code"></b><button type="button" title="Copy" aria-label="Copy the code">${COPY}</button></div><a class="btn primary" id="open" data-do="open" href="${esc(s.url)}" target="_blank" rel="noopener">Copy and log in with Modal</a><ol class="steps"><li>Log in at Modal</li><li>Paste the code</li><li><b>Come back to this page</b></li></ol><button type="button" class="btn txt" data-do="paste">Use a token</button>`,
               ) &&
               pasting
             )
@@ -459,7 +495,8 @@
               part(
                 `form:${s.workspace}`,
                 `<div class="account"><i class="dot on"></i><span class="grow">${esc(s.workspace)}</span><button type="button" class="btn txt" data-do="login">Change</button></div>
-        <form id="go"><div class="column"><div class="passphrase"><input class="field" type="password" name="pw" placeholder="${isNew ? "Choose a passphrase" : isReset ? "New passphrase" : "Same passphrase"}" aria-label="Passphrase" autocomplete="new-password" ${isNew || isReset ? "required" : ""}><button type="button" data-do="eye" aria-label="Show">${EYE}</button></div>
+        <form id="go"><div class="column"><div class="passphrase"><input class="field" type="password" name="pw" placeholder="${isNew ? "Choose a passphrase" : isReset ? "New passphrase" : "New passphrase"}" aria-label="Passphrase" autocomplete="new-password" ${isNew || isReset ? "required" : ""}><button type="button" data-do="eye" aria-label="Show">${EYE}</button></div>
+        ${isNew || isReset ? "" : '<p class="dim small">Leave it empty to keep the one you have</p>'}
         ${s.installed && !isReset ? "" : '<button type="button" class="btn txt make" data-do="make">Make a strong one</button>'}
         ${known ? "" : `<label class="region">Runs in<select name="region">${REGIONS.map(([id, name]) => `<option value="${id}"${id === region ? " selected" : ""}>${name}</option>`).join("")}</select></label>`}
         ${s.version && !s.is_newest ? `<p class="dim small">You have ${esc(s.version)}, the newest is ${esc(s.newest)}</p>` : ""}
@@ -507,6 +544,19 @@
         }
         // Modal asks for the code, so the button that opens its page copies it too. It stays here to read.
         let copied;
+        /** The name of this tab, so you find it again when you are at Modal. */
+        let step = "";
+        let isWaiting = false; // you went to Modal, and are not back yet
+        function nameTab() {
+          if (!document.hidden) isWaiting = false;
+          else if (step === "login") isWaiting = true;
+          document.title = !isWaiting
+            ? "Cubby setup"
+            : step === "login"
+              ? "Come back here"
+              : "Done, come back";
+        }
+
         async function copyCode() {
           const code = $("#code").textContent;
           if (!code) return;
@@ -612,7 +662,10 @@
             send("token", { id: f.get("id"), secret: f.get("secret") });
           } else send("deploy", { passphrase: f.get("pw"), region });
         });
-        document.addEventListener("visibilitychange", () => document.hidden || poll());
+        document.addEventListener("visibilitychange", () => {
+          nameTab();
+          if (!document.hidden) poll();
+        });
         poll();
       })();
     </script>

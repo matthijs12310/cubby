@@ -18,6 +18,7 @@
     deleting,
     updates,
     uploadPlugins,
+    sayWhatCame,
   } from "./plugins.svelte.js";
 
   let { server, message, oninstall } = $props();
@@ -40,8 +41,7 @@
     input.value = "";
     if (!picked.length) return;
     try {
-      await uploadPlugins(server.id, picked);
-      if (server.state.status !== "stopped") message.show("Works from the next start");
+      sayWhatCame(message, await uploadPlugins(server.id, picked));
     } catch (error) {
       message.error(error.message);
     }

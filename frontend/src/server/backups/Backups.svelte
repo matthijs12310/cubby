@@ -5,6 +5,8 @@
   import List from "../../components/List.svelte";
   import MessageLine from "../../components/MessageLine.svelte";
   import Row from "../../components/Row.svelte";
+  import Select from "../../components/Select.svelte";
+  import Setting from "../../components/Setting.svelte";
   import Spinner from "../../components/Spinner.svelte";
   import WorkButton from "../../components/WorkButton.svelte";
   import { api } from "../../lib/api.js";
@@ -13,6 +15,7 @@
   import { data } from "../../lib/data.svelte.js";
   import { Message } from "../../lib/message.svelte.js";
   import { openDown, smoothSize } from "../../lib/motion.svelte.js";
+  import { changeSettings } from "../../lib/settings.svelte.js";
   import { fileSize, shortDate } from "../../lib/text.js";
   import { zipProblem } from "../../lib/upload-world.js";
   import { deleteServerFile, deleting, loadServerFiles } from "../plugins/plugins.svelte.js";
@@ -26,6 +29,16 @@
   } from "./backups.svelte.js";
 
   let { server } = $props();
+
+  const EVERY = [
+    [1, "Every hour"],
+    [3, "Every 3 hours"],
+    [6, "Every 6 hours"],
+    [12, "Every 12 hours"],
+    [24, "Every day"],
+    [168, "Every week"],
+    [0, "Off"],
+  ];
 
   const url = $derived(`/api/mc/servers/${server.id}/backups`);
   const backups = $derived(data.serverFiles[server.id]?.backups);
@@ -60,6 +73,7 @@
   /** The end of the file name tells why it was made (servers/mc_supervisor.py). */
   function reasonOf(name) {
     if (/_import\.zip$/.test(name)) return "Imported";
+    if (/_auto\.zip$/.test(name)) return "Automatic";
     const [, kind] = name.match(/_before-(\w+)\.zip$/) ?? [];
     return kind ? `Before the change to ${kindOf({ kind }).name}` : "";
   }
@@ -133,6 +147,17 @@
         {:else}<Icon name="plus" size={16} />Back up now{/if}
       </button>
     </h2>
+    <Setting
+      icon="restart"
+      name="Automatic"
+      title="Only when somebody played. Cubby keeps the newest 5, and one for each of the last 7 days. Your own backups always stay."
+    >
+      <Select
+        value={server.backup_hours}
+        options={EVERY}
+        onpick={(hours) => changeSettings(server, { backup_hours: Number(hours) })}
+      />
+    </Setting>
     <MessageLine message={message.for("")} />
     {#if isMaking}
       <div class="bar" transition:openDown><i style:transform="scaleX({progress / 100})"></i></div>

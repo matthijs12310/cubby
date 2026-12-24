@@ -65,6 +65,7 @@ GAME = software.game_of(KIND)
 STOP, SAVE = ("exit", "save") if IS_TERRARIA else ("stop", "save-all flush")  # commands of the server
 RAM_MB = int(os.environ.get("MC_RAM_MB", "2048"))
 IDLE_MIN = float(os.environ.get("MC_IDLE_MIN", "10"))
+BACKUP_HOURS = float(os.environ.get("MC_BACKUP_HOURS", "0") or 0)  # 0: only the backups that you make yourself
 PROPS = json.loads(os.environ.get("MC_PROPS", "{}") or "{}")
 ICON = os.environ.get("MC_ICON", "")
 ICON_IS_OWN = bool(os.environ.get("MC_ICON_IS_OWN"))  # your own picture, not a drawn icon
@@ -765,19 +766,18 @@ def reader() -> None:
     assert proc and proc.stdout
     not_needed = quiet.Quiet()
     for raw in iter(proc.stdout.readline, b""):
-        line = raw.decode("utf-8", errors="replace")
+        line = ANSI_RE.sub("", raw.decode("utf-8", errors="replace")).rstrip()  # Paper also colors the names of players
         if IS_PUMPKIN:
-            line = ANSI_RE.sub("", line).rstrip()
             if m := re.search(r"Whitelist is now turned (on|off)", line):
                 whitelist_is_on = m[1] == "on"
         if own_list.is_set() and LIST_RE.search(line):
             own_list.clear()  # Cubby asked for this, nobody has to see it
-        elif CUBBY_RE.search(line.rstrip()):
+        elif CUBBY_RE.search(line):
             pass  # only for Cubby
-        elif not not_needed.hides(ANSI_RE.sub("", line)):
+        elif not not_needed.hides(line):
             log(line)
         log_progress(line)
-        whitelist_watch(line.rstrip())
+        whitelist_watch(line)
         if m := DONE_RE.search(line):
             if not ready.is_set():
                 allow_first()
@@ -1152,6 +1152,8 @@ def backup(label: str = "") -> str:
         bdir = SRV / "backups"
         bdir.mkdir(parents=True, exist_ok=True)
         name = time.strftime("%Y-%m-%d_%H-%M-%S") + (f"_{label}" if label else "") + ".zip"
+        for old in bdir.glob("*.part"):  # the server was stopped in the middle of that one
+            old.unlink(missing_ok=True)
         tmp = bdir / (name + ".part")
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
             files = [f for d in WORLD_DIRS for f in (SRV / d).rglob("*") if own_user.is_real(f) and f.name != "session.lock"]
@@ -1177,6 +1179,43 @@ def backup(label: str = "") -> str:
             send("save-on" if IS_JAVA else "save resume")
         commit_volume()
         set_state(backup=None)  # last: the page looks for the new file now
+
+
+def backup_watch() -> None:
+    """A backup every so many hours, but only when somebody played since the last one."""
+    folder = SRV / "backups"
+    made = sorted(folder.glob("*_auto.zip"))
+    last = made[-1].stat().st_mtime if made else 0.0
+    not_before = time.time() + 600  # not while everybody comes in
+    played = False
+    while not stop_requested.wait(30):
+        with lock:
+            played = played or bool(state["players"])
+            is_quiet = ready.is_set() and not restarting.is_set() and not state["backup"]
+        now = time.time()
+        is_almost_over = DEADLINE and DEADLINE - now < 300
+        if not (BACKUP_HOURS and played and is_quiet) or is_almost_over or now < max(not_before, last + BACKUP_HOURS * 3600):
+            continue
+        try:
+            backup("auto")
+            last, played = now, False
+            delete_old_backups(folder)
+        except Exception as e:
+            log(f"[manager] The automatic backup failed: {e}")
+            not_before = now + 1800
+
+
+def delete_old_backups(folder: Path) -> None:
+    """Keeps the newest 5 automatic backups, and the last one of each of the last 7 days. Never touches your own."""
+    made = sorted(folder.glob("*_auto.zip"), reverse=True)
+    of_day: dict[str, Path] = {}
+    for file in made:
+        of_day.setdefault(file.name[:10], file)
+    keep = {*made[:5], *list(of_day.values())[:7]}
+    for file in made:
+        if file not in keep:
+            file.unlink(missing_ok=True)
+    commit_volume()
 
 
 PLAYER_RE = re.compile(r"[A-Za-z0-9_.]{1,20}")
@@ -1372,6 +1411,7 @@ class Api(BaseHTTPRequestHandler):
         self._json({"ok": False, "error": "not found"}, 404)
 
     def do_POST(self):
+        global BACKUP_HOURS
         if not self._auth():
             return
         body = self._body()
@@ -1401,6 +1441,9 @@ class Api(BaseHTTPRequestHandler):
             end = more_time()
             return self._json({"ok": bool(end), "deadline": end, "error": "" if end else "Modal stops a machine after 24 hours"},
                               200 if end else 409)
+        if self.path == "/api/backup-hours":
+            BACKUP_HOURS = float(body.get("hours") or 0)
+            return self._json({"ok": True})
         if self.path == "/api/stop":
             request_stop()
             return self._json({"ok": True})
@@ -1901,6 +1944,7 @@ def main() -> int:
     start_playit()
     threading.Thread(target=read_log, daemon=True).start()
     threading.Thread(target=idle_watch, daemon=True).start()
+    threading.Thread(target=backup_watch, daemon=True).start()
     threading.Thread(target=usage_watch, args=(proc.pid,), daemon=True).start()
     rc = wait_for_end()
 

@@ -45,7 +45,7 @@
   title={credit ? `${dollars(credit.used)} of $${credit.credit} credit used this month` : "Cost now"}
   onclick={askForCard}
 >
-  <Icon name="wallet" size={20} />
+  <Icon name="wallet" size={24} />
   {#if credit}
     <span class="part left" transition:openSideways>
       <RollingNumber text={dollars(credit.left)} /><span class="dim">left</span>
@@ -64,9 +64,9 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 18px;
     width: 100%;
-    height: 42px;
+    height: 60px;
     padding: 0 16px 0 14px;
     overflow: hidden;
     background: var(--card);
@@ -90,20 +90,20 @@
     white-space: nowrap;
   }
   .part > :global(:first-child) {
-    font-size: 16px;
+    font-size: 23px;
   }
   .part .dim {
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
   .bar {
     position: absolute;
     inset: auto 0 0;
-    height: 3px;
+    height: 4px;
     border-radius: 0;
   }
   @media (max-width: 760px) {
     .money {
-      height: 48px;
+      height: 60px;
     }
     .now {
       margin-left: auto;

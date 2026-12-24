@@ -1,7 +1,7 @@
 <!-- playit.gg, Minekube or Modal, next to each other. -->
 <script>
   import Icon from "../../components/Icon.svelte";
-  import { ADDRESSES, canAddBedrock, gameOf } from "../../lib/minecraft.js";
+  import { ADDRESSES, canAddBedrock, gameOf, kindOf } from "../../lib/minecraft.js";
   import { wizard } from "../wizard.svelte.js";
   import Title from "./Title.svelte";
 
@@ -17,10 +17,17 @@
       : { ...address, bad: [...address.bad, "No Bedrock"] };
   }
 
+  /** On the kinds with plugins the time left takes the place of the ad, see servers/Countdown.java. */
+  const hasAd = $derived(kindOf(form).adds !== "plugins");
+  const withAd = (address) =>
+    address.id === "minekube" && hasAd
+      ? { ...address, bad: ["Ad in the player list", ...address.bad] }
+      : address;
+
   const addresses = $derived(
     ADDRESSES.filter(({ id }) => id !== "minekube" || !form.isTerraria).map((address) => {
       const problem = address.id === "minekube" && form.minekubeProblem;
-      return problem ? { ...address, isOff: true, good: [], bad: [problem] } : withBedrock(address);
+      return problem ? { ...address, isOff: true, good: [], bad: [problem] } : withBedrock(withAd(address));
     }),
   );
 </script>

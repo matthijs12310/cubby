@@ -10,6 +10,7 @@
   import { bedrockNow, isTerraria, joinNow } from "../lib/minecraft.js";
   import { linkTo, open } from "../lib/page.svelte.js";
   import { playitProgress } from "./playit-progress.js";
+  import FirstTime, { isFirstTime } from "./FirstTime.svelte";
   import ServerPower from "./ServerPower.svelte";
 
   let { server } = $props();
@@ -21,7 +22,7 @@
 </script>
 
 <MessageLine message={message.current} />
-<div class="dock">
+<div class={["dock", { first: address && isFirstTime(server) }]}>
   <button type="button" class="btn square" title="Home" aria-label="Home" onclick={() => open(linkTo.home())}>
     <Icon name="home" size={20} />
   </button>
@@ -44,11 +45,13 @@
   {:else if address}
     <CopyButton class="address" text={address} />
   {/if}
+  {#if address && !connecting && isFirstTime(server)}<FirstTime {server} isAbove />{/if}
   <ServerPower {server} {message} isSmall={!!(connecting || address)} showLabel />
 </div>
 
 <style>
   .dock {
+    position: relative;
     display: flex;
     gap: 8px;
     padding: 4px 0 10px;
@@ -68,6 +71,9 @@
     padding: 0 13px;
     font-size: 13px;
     font-weight: 500;
+  }
+  .dock.first > :global(.address) {
+    border-color: var(--accent);
   }
   .dock > .filling-button {
     justify-content: center;

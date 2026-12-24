@@ -27,7 +27,8 @@
     (step === "playit" && !form.isPlayitConnected && !form.isBedrock) || step === "railway",
   );
   const hasNext = $derived(
-    step === "minekube" ||
+    step === "address" ||
+      step === "minekube" ||
       step === "extras" ||
       step === "customSize" ||
       (step === "joins" && !!form.riskyVersions) ||
@@ -115,7 +116,9 @@
         disabled={form.isChecking || (step === "railway" && !form.isRailwayConnected)}
         onclick={() => wizard.next()}
       >
-        {#if form.isChecking}<Spinner />{/if}{form.isForSettings ? "Done" : "Next"}
+        {#if form.isChecking}<Spinner />{/if}{form.isForSettings && !wizard.hasMoreForAddress
+          ? "Done"
+          : "Next"}
       </button>
     {:else if step === "playit" && !data.hasPlayit && !form.draft?.playit_secret_set && form.playit.step !== "waiting"}
       <button type="button" class="btn primary" onclick={() => connectPlayit(form)}

@@ -4,6 +4,12 @@
 
 Minecraft and Terraria servers, desktops (Windows and Linux) and devboxes on your own [Modal](https://modal.com) account, in one dashboard. Start a server when you want to play; it stops by itself when it is empty.
 
+## Press the button to get your own Cubby
+
+[<img src="docs/deploy.svg" alt="Deploy Cubby" height="60">](https://getcubby.vercel.app)
+
+It takes a few minutes, and you don't have to install anything.
+
 ![The home page of Cubby](docs/home.png)
 
 ### What is Modal?
@@ -12,10 +18,8 @@ Minecraft and Terraria servers, desktops (Windows and Linux) and devboxes on you
 
 ## Quick Start
 
-[<img src="docs/deploy.svg" alt="Deploy Cubby" height="48">](https://getcubby.vercel.app)
-
-1. Press the button, then **Start**.
-2. Copy the code. Then press **Log in with Modal** and paste the code there.
+1. Press [**Deploy Cubby**](https://getcubby.vercel.app), then **Start**.
+2. Press **Copy and log in with Modal**, and paste the code there.
 3. Go back to the setup page, choose a passphrase and press **Deploy**. This takes about half a minute.
 4. Open your dashboard. `getcubby.vercel.app/<your Modal workspace>` is a short link to it.
 
@@ -68,9 +72,11 @@ Press **New** and pick **Minecraft**. It asks for the kind of server, the Minecr
 - **Many servers**, each with its own world, version, RAM (2–32 GB), CPU, and `server.properties` settings (MOTD, difficulty, game mode, PvP, whitelist, seed, …).
 - **Join address**, best first:
   1. **[playit.gg](https://playit.gg):** a fixed address with the best ping. Needs a free account: make one and approve Cubby once, for all servers. Under **Connections** → **playit.gg** you see your addresses and choose which server has which one. A free account has 4 addresses in 2 groups, and one server per group can be on at a time. You can change the address later in the server settings. The switch **Bedrock players too** (Paper, Purpur, Folia from 1.20.5) gives a second address for Bedrock: Cubby loads [Geyser](https://geysermc.org) and Floodgate, so they need no Java account.
-  2. **[Minekube Connect](https://connect.minekube.com):** a fixed address without an account, for Paper, Purpur, Folia, Fabric and Pumpkin. It has a public server list, so keep the whitelist on for a private server. Players who are not on it get no message and end up in the Minekube lobby. The in-game player list shows an ad for Minekube.
+  2. **[Minekube Connect](https://connect.minekube.com):** a fixed address without an account, for Paper, Purpur, Folia, Fabric and Pumpkin. It has a public server list, so keep the whitelist on for a private server. Players who are not on it get no message and end up in the Minekube lobby. On Fabric and Pumpkin the in-game player list shows an ad for Minekube.
   3. **Modal tunnel:** nothing to set up, but a new `host:port` on every start and a higher ping.
 - **Other Minecraft versions:** friends with a newer or older Minecraft can join too (Paper, Purpur, Folia, and Fabric on some versions). Turn it on in Settings → General. Cubby adds [ViaVersion](https://viaversion.com) and keeps it up to date.
+- **Backups by itself:** every day when somebody played, or as often as you want (tab **Backups**). Cubby keeps the newest 5, and one for each of the last 7 days. Your own backups always stay.
+- **Mods and plugins** from Modrinth. Cubby also adds the other mods that a mod needs, like Fabric API.
 - **Live console** with a command box (`op`, `whitelist add`, `say`, …) and the player list. The **Logs** tab keeps the logs of the last 30 times the server was on.
 - **Stops by itself** after N minutes with no players (default 10), and after its longest run (default 8 hours).
 - **Restarts by itself** after the longest run when people play. They get warnings in the chat from 30 minutes before, and a countdown. On Paper, Purpur and Folia the time left is always in the player list (Tab). Players on Java 1.20.5 or newer wait on "Logging in..." and come back by themselves. **+1 h** on the page gives more time, up to 23.5 hours in total. The world is saved first.
