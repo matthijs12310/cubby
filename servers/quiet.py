@@ -30,6 +30,8 @@ NOT_NEEDED = re.compile("|".join((
     # and how it stops
     TIME + r"\[ChunkHolderManager\] (?:Waiting \d+s|Halted|Saving all chunkholders|Saved \d)",
     TIME + r"(?:Waiting for all RegionFile|All RegionFile) I/O tasks to complete",
+    # the countdown before the longest run is over
+    r"\[[^\]]*\](?: \[[^\]]*\])*: Showing new actionbar title for ",
 )))
 PING_FAILED = re.compile(r"\[playit\] \S+ +ERROR \S+: failed to ping tunnel server$")  # comes after "failed to send"
 

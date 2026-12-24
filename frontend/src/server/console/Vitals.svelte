@@ -3,12 +3,15 @@
   import Avatar from "../../components/Avatar.svelte";
   import FadingText from "../../components/FadingText.svelte";
   import Icon from "../../components/Icon.svelte";
+  import MessageLine from "../../components/MessageLine.svelte";
   import RollingNumber from "../../components/RollingNumber.svelte";
   import { data } from "../../lib/data.svelte.js";
+  import { Message } from "../../lib/message.svelte.js";
   import { kindOf } from "../../lib/minecraft.js";
   import { fadeIn, openDown, placesIn, smoothSize } from "../../lib/motion.svelte.js";
   import { screen } from "../../lib/screen.svelte.js";
-  import { priceText, timeSince } from "../../lib/text.js";
+  import { addTime } from "../../lib/servers.svelte.js";
+  import { priceText, timeBetween, timeSince } from "../../lib/text.js";
   import { versionOf } from "../../lib/versions.svelte.js";
 
   let { server } = $props();
@@ -43,6 +46,24 @@
     if (!isOn || !live.idle_min || players.length) return null;
     return Math.max(0, Math.ceil(live.idle_min - (live.now - live.last_player_at) / 60));
   });
+
+  /** Until the longest run is over: then it also stops when people play. */
+  const secondsLeft = $derived(isOn && live.deadline ? Math.max(0, live.deadline - live.now) : null);
+  const canAddTime = $derived(live.latest - live.deadline > 60); // older servers don't have `latest`
+  const message = new Message();
+  let isAdding = $state(false);
+
+  async function addHour() {
+    message.clear();
+    isAdding = true;
+    try {
+      await addTime(server.id);
+    } catch (error) {
+      message.error(error.message);
+    }
+    isAdding = false;
+  }
+
   const facts = $derived(
     [
       { icon: "cube", name: kindOf(server).name, value: versionOf(server, data.latest) },
@@ -96,6 +117,26 @@
         <Icon name={icon} /><span class="dim">{name}</span><span class="value">{value}</span>
       </div>
     {/each}
+    {#if secondsLeft !== null}
+      <div
+        class="line"
+        transition:openDown
+        title={live.restarts && server.restart_at_end
+          ? "Then it restarts, or stops when nobody plays"
+          : "Then it stops, also when people play"}
+      >
+        <Icon name="power" /><span class="dim">Time left</span>
+        <span class={["value", { soon: secondsLeft < 1800 }]}
+          ><FadingText text={timeBetween(0, secondsLeft)} /></span
+        >
+        {#if canAddTime}
+          <button type="button" class="btn hour" title="One hour more" disabled={isAdding} onclick={addHour}
+            >+1 h</button
+          >
+        {/if}
+      </div>
+      <MessageLine message={message.current} />
+    {/if}
     <div class="line">
       <span class="dim">Cost</span><span class="big value">{priceText(server.cost_hour)}</span>
     </div>
@@ -114,6 +155,15 @@
   }
   .value {
     margin-left: auto;
+  }
+  .soon {
+    color: var(--warn);
+  }
+  .hour {
+    height: 28px;
+    margin: 0 0 0 2px;
+    padding: 0 9px;
+    font-size: 13px;
   }
   .names {
     position: relative;

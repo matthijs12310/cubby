@@ -5,7 +5,8 @@ something else. Modal then sends SIGINT and runs the same call again on another 
 time in between to warn the players, save the world and write it to the Volume.
 
 Dict keys:
-  mc_run:<id>  written by the dashboard: run_id, token, call_id, started_at, cfg (settings of this run)
+  mc_run:<id>  written by the dashboard: run_id, token, call_id, started_at, cfg (settings of this run),
+               deadline (only when you gave it more time)
   mc_net:<id>  written here: run_id, tunnel addresses and what happened with interruptions
 """
 
@@ -26,6 +27,9 @@ from . import software
 
 SUPERVISOR = Path(__file__).parent / "mc_supervisor.py"
 HELPERS = ("software", "own_user", "pumpkin", "terraria", "tmodloader", "minekube_gate", "via", "bedrock", "run_log", "quiet", "extras")
+MODAL_LIMIT_S = 24 * 3600  # Modal ends every machine after this
+LONGEST_RUN_S = MODAL_LIMIT_S - 1800  # so there is always time to save
+HANGS_AFTER_S = 900  # a server that is still there so long after its end does not answer any more
 HANDOVER_WAIT_S = 45  # the interrupted copy must be done with the world before a new one opens it
 
 
@@ -78,6 +82,16 @@ def joins(cfg: dict) -> dict:
     return (cfg.get("joins") or {}) if software.can_use_via(cfg.get("kind") or "paper", cfg["version"]) else {}
 
 
+def ends_at(run: dict) -> float:
+    """The end of the longest run. "deadline" is there when you gave it more time."""
+    return run.get("deadline") or run["started_at"] + int(run["cfg"]["max_hours"]) * 3600
+
+
+def takes_players(cfg: dict) -> bool:
+    """May another address send players on to this server? For join to start, and for the restart after the longest run."""
+    return bool(cfg.get("gate_token") or cfg.get("restart_at_end"))
+
+
 def build_env(sid: str, run: dict) -> dict:
     """Environment of the supervisor (used for Functions and Sandboxes)."""
     cfg = run["cfg"]
@@ -86,14 +100,15 @@ def build_env(sid: str, run: dict) -> dict:
         "MC_ID": sid, "MC_NAME": cfg.get("name") or "World", "MC_TOKEN": run["token"], "MC_KIND": cfg.get("kind") or "paper", "MC_WAS": cfg.get("was") or "",
         "MC_VERSION": cfg["version"], "MC_RAM_MB": str(cfg["ram_mb"]),
         "MC_IDLE_MIN": str(cfg["idle_min"]),
-        # accepts-transfers: the Railway listener may send players on to this server.
         "MC_ICON": run.get("icon") or "",  # for Minecraft's server list
         "MC_ICON_IS_OWN": "1" if str(cfg.get("icon") or "").startswith("own:") else "",
         "MC_ALLOW": ",".join(cfg.get("allow") or []),
-        "MC_PROPS": json.dumps({**(cfg.get("props") or {}), "accepts-transfers": bool(cfg.get("gate_token")),
+        "MC_PROPS": json.dumps({**(cfg.get("props") or {}), "accepts-transfers": takes_players(cfg),
                                 # games before 1.19 can't sign their chat
                                 "enforce-secure-profile": cfg.get("address") != "minekube" and not bedrock and not joins(cfg).get("older")}),
-        "MC_DEADLINE": str(run["started_at"] + int(cfg["max_hours"]) * 3600),
+        "MC_DEADLINE": str(ends_at(run)),
+        "MC_LATEST": str(run["started_at"] + LONGEST_RUN_S),
+        "MC_HOME": run.get("home") or "",
         "MC_BEDROCK": bedrock,
         "MC_JOINS": json.dumps(joins(cfg)),
         "MC_ADDRESS": cfg.get("address") or "modal",
@@ -161,7 +176,13 @@ def run_server(state_dict, volume, sid: str, run_id: str) -> str:
             child = subprocess.Popen(["python3", "-c", supervisor_packed()],
                                      env=env, start_new_session=True)
             try:
-                return f"exit {child.wait()}"
+                while True:
+                    try:
+                        return f"exit {child.wait(timeout=max(5, ends_at(run) + HANGS_AFTER_S - time.time()))}"
+                    except subprocess.TimeoutExpired:
+                        run = current() or run  # it may have more time now
+                        if time.time() > ends_at(run) + HANGS_AFTER_S:
+                            return "hangs"  # the supervisor should have stopped long ago
             except KeyboardInterrupt:
                 interrupted = True
                 signal.signal(signal.SIGINT, signal.SIG_IGN)

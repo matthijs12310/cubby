@@ -5,6 +5,7 @@ What is saved in the Modal Dict:
   mc_servers          the settings of all Minecraft servers: {server id: config}
   mc_run:<id>         the server is on: its token, call id, start time and the config it started with
   mc_net:<id>         the addresses of that machine (written by servers/mc_host.py)
+  mc_room:<id>, mc_room_at:<id>   the restart at the end of the longest run, see end_of_run.py
   mc_plugins:<id>     which plugin file came from which Modrinth project
   mc_pic:<what>:<id>  pictures: "icon", "game" (the icon for Minecraft itself) and "bg" (friends page)
   version             the version of Cubby that is deployed (routes/update.py and setup.py)
@@ -34,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from .desktop_settings import DesktopSettings
+from .end_of_run import EndOfRun
 from .errors import ApiError
 from .moving import Moving
 from .pictures import Pictures
@@ -49,7 +51,7 @@ from .versions import Versions
 # Everything that is saved about one server, next to its settings and its folder.
 KEYS_OF_A_SERVER = (
     "mc_run", "mc_net", "mc_plugins",
-    "mc_backup", "mc_backup_at", "mc_pic:icon", "mc_pic:game", "mc_pic:bg",
+    "mc_backup", "mc_backup_at", "mc_pic:icon", "mc_pic:game", "mc_pic:bg", "mc_room", "mc_room_at",
 )
 
 
@@ -62,12 +64,14 @@ class ModalParts:
     region: str | None  # None: anywhere
     minecraft_image: Any
     run_minecraft: Any  # function: one running Minecraft server
+    waiting_room: Any  # function: where players wait while their server restarts
     world_tool: Any  # function: backup, restore and import of a world
     prepare_fast_start: Any  # function: the files that make a Minecraft version start fast
     run_desktop: Any  # function: one session of a desktop
     send_files: Any  # web app: gives everything to a Cubby on another account
     receive_files: Any  # function: gets everything from the old Cubby
     update_cubby: Any  # function: installs the newest Cubby over this one
+    dashboard: Any  # web app: the dashboard itself, for its address
 
 
 class Cubby:
@@ -83,6 +87,7 @@ class Cubby:
         self.runs = ServerRuns(self)
         self.status = ServerStatus(self)
         self.power = ServerPower(self)
+        self.end_of_run = EndOfRun(self)
         self.pictures = Pictures(self)
         self.desktops = DesktopSettings(self)
         self.playit = PlayitSetup(self)

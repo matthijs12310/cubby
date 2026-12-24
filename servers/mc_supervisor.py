@@ -19,6 +19,7 @@ import base64
 import functools
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -70,6 +71,8 @@ ICON_IS_OWN = bool(os.environ.get("MC_ICON_IS_OWN"))  # your own picture, not a 
 ALLOW = [n for n in os.environ.get("MC_ALLOW", "").split(",") if n]  # goes on the whitelist at the first start
 PLAYIT_SECRET = os.environ.get("PLAYIT_SECRET", "").strip()
 DEADLINE = float(os.environ.get("MC_DEADLINE", "0") or 0)  # end of "max run time" (epoch), 0 = none
+LATEST = float(os.environ.get("MC_LATEST", "0") or 0)  # how far more_time() can move that. Modal ends the machine soon after it
+HOME = os.environ.get("MC_HOME", "")  # the address of the dashboard
 ADDRESS = os.environ.get("MC_ADDRESS", "modal")
 BEDROCK = os.environ.get("MC_BEDROCK", "")  # where Bedrock players join
 JOINS = json.loads(os.environ.get("MC_JOINS", "") or "{}")  # which other versions of Minecraft can join
@@ -101,6 +104,7 @@ state = {
     "last_player_at": time.time(),
     "idle_min": IDLE_MIN,
     "deadline": DEADLINE,  # the end of the max run time
+    "latest": LATEST,
     "error": None,
     "progress": 0.2,  # 0-1, how far the start or the stop is
     "backup": None,  # percent while a backup is made
@@ -110,6 +114,7 @@ state = {
     "killed": False,
     "address_problem": None,
     "fast_need": None,  # the dashboard makes the fast start files for this one: {"kind", "version", "key"}
+    "restarts": bool(HOME),  # it can start again after the longest run. Older ones can not
     "minekube": "",  # the Minekube name that is loaded now
     "takes_minekube_key": True,  # restart() does. Older ones did not
     "bedrock": "",  # the address for Bedrock players that is loaded now
@@ -844,8 +849,115 @@ def usage_watch(pid: int) -> None:
         stop_requested.wait(5)
 
 
+def more_time() -> float:
+    """One hour more. Gives the new end, or 0 when that is not possible."""
+    global DEADLINE
+    with lock:
+        if stop_requested.is_set() or not DEADLINE or DEADLINE >= LATEST:
+            return 0
+        DEADLINE = state["deadline"] = min(DEADLINE + 3600, LATEST)
+        ending.asked, ending.room = False, ""  # that room closes by itself
+        players = bool(state["players"])
+    log("[manager] One hour more")
+    if players:
+        send("say This server stays on longer.")
+    return DEADLINE
+
+
+def ask_home(what: str, timeout: float = 20) -> dict:
+    """Asks the dashboard about the restart at the end, see dashboard/end_of_run.py. {}: no answer."""
+    if not HOME:
+        return {}
+    question = urllib.request.Request(f"{HOME}/api/end-of-run/{SID}/{what}", data=b"{}", headers={
+        "Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json", "User-Agent": UA})
+    try:
+        with urllib.request.urlopen(question, timeout=timeout) as answer:
+            return json.load(answer)
+    except Exception as e:
+        print(f"[manager] no answer from Cubby: {type(e).__name__}", flush=True)
+        return {}
+
+
+class Ending:
+    """What happens at the end of the longest run."""
+
+    restarts = False
+    room = ""  # where the players wait
+    asked = False  # for the room
+
+    def ask_room(self) -> None:
+        if not self.asked:
+            self.asked = True
+            threading.Thread(target=self._open_room, daemon=True).start()
+
+    def _open_room(self) -> None:
+        self.room = str(ask_home("room", 60).get("address") or "")
+
+    def verb(self) -> str:
+        return "restarts" if self.restarts else "stops"
+
+
+ending = Ending()
+
+
+def let_players_wait() -> None:
+    """The server comes back on a new machine. Players go to the waiting room, and from there to the new server."""
+    with lock:
+        names = [name for name in state["players"] if re.fullmatch(r"[A-Za-z0-9_]{1,16}", name)]  # .name: from Bedrock
+    version = [int(n) for n in re.findall(r"\d+", str(state["version"]))]
+    can_wait = IS_JAVA and version >= [1, 20, 5]  # since then a server can send players to another address
+    end = time.time() + 15  # when somebody came in just now, the room is still opening
+    while can_wait and not ending.room and time.time() < end:
+        time.sleep(0.5)
+    if can_wait and ending.room:
+        host, _, port = ending.room.rpartition(":")
+        for name in names:
+            send(f"transfer {host} {port} {name}")
+        time.sleep(3)
+    if IS_JAVA:  # who is still here has a game that can't wait
+        where = "the same address" if ADDRESS in ("playit", "minekube") else "the new address"
+        send(f"kick @a The server restarts. Join again in a minute with {where}.")
+        time.sleep(0.5)
+
+
+WARN_AT = (30, 20, 15, 10, 5, 3, 1)  # minutes before the max run time
+COUNT_FROM = 20  # seconds
+
+
+def warn_players(left: float, warned: set[int]) -> None:
+    """Says in the chat that the server stops soon. `warned`: what is said already."""
+    warned -= {minutes for minutes in WARN_AT if left > minutes * 60}  # there is more time again
+    due = {minutes for minutes in WARN_AT if 0 < left <= minutes * 60} - warned
+    if due:
+        warned |= due
+        minutes = min(due)
+        ending.restarts = bool(ask_home("may-restart").get("ok"))  # you can change it at any time
+        if minutes == 1 and ending.restarts:
+            ending.ask_room()
+        send(f"say This server {ending.verb()} in {minutes} minute{'s' if minutes > 1 else ''}. The world is saved.")
+
+
+def count_down() -> bool:
+    """The last seconds. False when it does not have to stop any more: there is more time, or it stops already."""
+    said = 0
+    while (left := DEADLINE - time.time()) > 0:
+        if stop_requested.is_set() or left > COUNT_FROM + 1:
+            return False
+        seconds = math.ceil(left)
+        if seconds != said:
+            said = seconds
+            if seconds in (20, 10, 5, 4, 3, 2, 1):
+                send(f"say {ending.verb().capitalize()} in {seconds}")
+            if not IS_TERRARIA:  # above the items in your hand, so it is never in the way
+                text = f"Server {ending.verb()} in {seconds}"
+                send("title @a actionbar " + (json.dumps({"text": text}) if IS_JAVA else text))
+        time.sleep(0.1)
+    return True
+
+
 def idle_watch() -> None:
     wait = 30.0
+    warned: set[int] = set()
     while not stop_requested.is_set():
         time.sleep(wait)
         with lock:
@@ -854,13 +966,25 @@ def idle_watch() -> None:
             idle_for = time.time() - state["last_player_at"]
         # The pages count down to this moment, so do not look 30 s too late.
         left = [IDLE_MIN * 60 - idle_for] if players == 0 and IDLE_MIN > 0 else []
-        left += [DEADLINE - time.time()] if DEADLINE else []
+        if DEADLINE:
+            until_end = DEADLINE - time.time()
+            left += [until_end, *(x for minutes in WARN_AT if (x := until_end - minutes * 60) > 0)]
+            if until_end > COUNT_FROM:
+                left.append(until_end - COUNT_FROM)
+            if running and players:
+                warn_players(until_end, warned)
+                if until_end <= COUNT_FROM and not count_down():
+                    ending.asked, ending.room = False, ""
+                    wait = 1.0
+                    continue
         wait = min([30.0, *(max(1.0, x + 0.2) for x in left)])
         if running and DEADLINE and time.time() > DEADLINE:
-            log("[manager] Max run time reached. Saving and stopping.")
-            send("say The max run time is reached. The server saves the world and stops.")
-            time.sleep(5)
-            request_stop()
+            with lock:
+                players = len(state["players"])
+            comes_back = bool(players and ending.asked and ask_home("restart").get("ok"))
+            log(f"[manager] The longest run is over. {'It goes on, on a new machine' if comes_back else 'Saving and stopping'}.")
+            send(f"say The server saves the world and {'restarts' if comes_back else 'stops'}.")
+            request_stop(comes_back)
             return
         if running:
             if IS_TERRARIA:
@@ -874,12 +998,18 @@ def idle_watch() -> None:
                 return
 
 
-def request_stop() -> None:
+def request_stop(comes_back: bool = False) -> None:
     if stop_requested.is_set():
         return
     stop_requested.set()
     set_state(status="stopping", step="Saving the world", progress=0.1)
-    threading.Thread(target=_stop, daemon=True).start()
+
+    def work():
+        if comes_back:
+            let_players_wait()
+        _stop()
+
+    threading.Thread(target=work, daemon=True).start()
 
 
 def restart(body: dict) -> bool:
@@ -1239,6 +1369,10 @@ class Api(BaseHTTPRequestHandler):
         if self.path == "/api/restart":
             ok = restart(body)
             return self._json({"ok": ok, "error": "" if ok else "The server is busy. Try again in a moment."}, 200 if ok else 409)
+        if self.path == "/api/more-time":
+            end = more_time()
+            return self._json({"ok": bool(end), "deadline": end, "error": "" if end else "Modal stops a machine after 24 hours"},
+                              200 if end else 409)
         if self.path == "/api/stop":
             request_stop()
             return self._json({"ok": True})

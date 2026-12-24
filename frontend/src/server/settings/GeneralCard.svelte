@@ -8,6 +8,7 @@
   import MessageLine from "../../components/MessageLine.svelte";
   import Select from "../../components/Select.svelte";
   import Setting from "../../components/Setting.svelte";
+  import Switch from "../../components/Switch.svelte";
   import TextField from "../../components/TextField.svelte";
   import { data } from "../../lib/data.svelte.js";
   import { Message } from "../../lib/message.svelte.js";
@@ -125,6 +126,13 @@
       value={server.max_hours}
       options={LONGEST}
       onpick={(hours) => changeSettings(server, { max_hours: Number(hours) })}
+    />
+  </Setting>
+  <Setting icon="restart" name="Then restart">
+    <Switch
+      isOn={server.restart_at_end}
+      label="Restart after the longest run when somebody plays"
+      onchange={(isOn) => changeSettings(server, { restart_at_end: isOn })}
     />
   </Setting>
 </Group>

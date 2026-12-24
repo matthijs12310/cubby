@@ -72,7 +72,8 @@ Press **New** and pick **Minecraft**. It asks for the kind of server, the Minecr
   3. **Modal tunnel:** nothing to set up, but a new `host:port` on every start and a higher ping.
 - **Other Minecraft versions:** friends with a newer or older Minecraft can join too (Paper, Purpur, Folia, and Fabric on some versions). Turn it on in Settings → General. Cubby adds [ViaVersion](https://viaversion.com) and keeps it up to date.
 - **Live console** with a command box (`op`, `whitelist add`, `say`, …) and the player list. The **Logs** tab keeps the logs of the last 30 times the server was on.
-- **Stops by itself** after N minutes with no players (default 10), and at the max run time. The world is saved first.
+- **Stops by itself** after N minutes with no players (default 10), and after its longest run (default 8 hours).
+- **Restarts by itself** after the longest run when people play. They get warnings in the chat from 30 minutes before, and a countdown. Players on Java 1.20.5 or newer wait on "Logging in..." and come back by themselves. **+1 h** on the page gives more time, up to 23.5 hours in total. The world is saved first.
 - **Backups:** one click (also while the server runs), download as `.zip`, restore when stopped. **Import** a Java world from a `.zip`.
 - **Plugins and mods:** find, install and update them from Modrinth, or upload `.jar` files. They load at the next start.
 - **Start again:** Settings has **Delete world** (the next start makes a new one) and **Reset server** (all as new, with the same settings and address). Backups stay.

@@ -17,6 +17,10 @@ def make_router(cubby: Cubby) -> APIRouter:
     async def restart(server_id: str):
         return await cubby.power.restart(server_id)
 
+    @router.post("/api/mc/servers/{server_id}/more-time")
+    async def more_time(server_id: str):
+        return await cubby.power.more_time(server_id)
+
     @router.post("/api/mc/servers/{server_id}/stop")
     async def stop(server_id: str, request: Request):
         return await cubby.power.stop(server_id, force=bool((await read_json(request)).get("force")))

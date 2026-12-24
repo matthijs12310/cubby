@@ -16,7 +16,7 @@ from .server_settings import EXTRA_MEMORY_MB, kind_of
 SUPERVISOR_PORT = 8080
 MINECRAFT_PORT = 25565
 # What a running server takes over when only Minecraft restarts.
-RESTART_SETTINGS = ("props", "address", "minekube_name", "minekube_key", "playit_secret", "playit_address", "playit_tunnel", "version", "idle_min", "gate_token", "mods",
+RESTART_SETTINGS = ("props", "address", "minekube_name", "minekube_key", "playit_secret", "playit_address", "playit_tunnel", "version", "idle_min", "gate_token", "restart_at_end", "mods",
                     "bedrock", "playit_bedrock_address", "joins")
 
 
@@ -46,15 +46,17 @@ class ServerPower:
             self.cubby.in_background(self.cubby.playit.open_ports(server_id, config))
 
             await self._add_mods(server_id, config)
-            run = {"token": secrets.token_urlsafe(24), "started_at": time.time(), "cfg": config}
+            run = {"token": secrets.token_urlsafe(24), "started_at": time.time(), "cfg": config,
+                   "home": await self.cubby.end_of_run.home()}
             if icon := await self.cubby.pictures.for_minecraft(server_id, config):
                 run["icon"] = icon
             size = {
                 # (reserved, max). Reserved is always paid, the rest only while it is used.
                 "cpu": (config["cpu_min"], config["cpu"]),
                 "memory": int(config["ram_mb"]) + EXTRA_MEMORY_MB,
-                # The supervisor stops the server at max_hours. This is only in case it hangs.
-                "timeout": int(config["max_hours"]) * 3600 + 900,
+                # The supervisor stops the server at max_hours, or later when you give it more time. Modal can't change
+                # this on a running machine, so it is always the most that Modal allows.
+                "timeout": mc_host.MODAL_LIMIT_S,
             }
             try:
                 if config["mode"] == "flex":
@@ -159,6 +161,19 @@ class ServerPower:
                 saved["cfg"] = {**(saved.get("cfg") or {}), **settings}
                 await self.cubby.state.put(f"mc_run:{server_id}", saved)
 
+    async def more_time(self, server_id: str):
+        """One hour more until the longest run is over."""
+        run = await self.cubby.runs.find(server_id)
+        if not run:
+            raise ApiError("The server is not running.", 409)
+        answer = await self.cubby.runs.answer_of(run, "POST", "/api/more-time")
+        if answer.status_code == 200:  # if Modal moves the server, it keeps this time
+            async with self.cubby.lock:
+                saved = await self.cubby.read(f"mc_run:{server_id}")
+                if isinstance(saved, dict) and saved.get("token") == run.get("token"):
+                    await self.cubby.state.put(f"mc_run:{server_id}", {**saved, "deadline": json.loads(answer.body)["deadline"]})
+        return answer
+
     async def _stop_and_start(self, server_id: str, run: dict) -> dict:
         try:
             await self.cubby.runs.call(run, "POST", "/api/stop")
@@ -190,6 +205,7 @@ class ServerPower:
         """Saves the world and stops. `force` ends the machine at once."""
         runs = self.cubby.runs
         self._cancel_waiting_start(server_id)
+        await self.cubby.end_of_run.cancel(server_id)
         run = await runs.find(server_id)
         if not run:
             return {"ok": True}

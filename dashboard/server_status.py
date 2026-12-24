@@ -8,6 +8,7 @@ from servers.mc_host import bedrock_address, joins
 from .server_settings import FOR_A_NEW_WORLD, default_properties, kind_of, with_defaults
 
 STOPPED = {"status": "stopped", "step": "Stopped", "players": [], "join": None}
+STARTS_AGAIN = {**STOPPED, "status": "preparing", "step": "Starting again", "progress": 0.02}
 ALMOST_STOPPED = {"status": "stopping", "step": "Almost done", "progress": 0.95}
 DAY = 86400
 
@@ -21,7 +22,7 @@ class ServerStatus:
         runs = self.cubby.runs
         run = await runs.find(server_id, recent=True)
         if not run:
-            return dict(STOPPED)
+            return self._no_machine(server_id)
         moved = _moved(run)
         base = {**STOPPED, "moved": moved} if moved else dict(STOPPED)
         started_at = run.get("started_at")
@@ -30,7 +31,7 @@ class ServerStatus:
             if await runs.is_alive(run):
                 return {**base, "status": "restarting", "step": "Modal is moving this server", "started_at": started_at}
             await runs.forget(server_id)
-            return {**STOPPED, "moved": None}
+            return {**self._no_machine(server_id), "moved": None}
 
         try:
             answer = await runs.call(run, "GET", "/api/state", timeout=4.0)
@@ -42,7 +43,7 @@ class ServerStatus:
         # The supervisor does not answer: the machine is starting, closing or gone.
         if not await runs.is_alive(run):
             await runs.forget(server_id)
-            return {**STOPPED, "moved": None}
+            return {**self._no_machine(server_id), "moved": None}
         if runs.stopping.get(server_id) == run["token"]:
             return {**base, **ALMOST_STOPPED, "started_at": started_at}
         has_machine = bool(run.get("api_host"))
@@ -54,6 +55,9 @@ class ServerStatus:
             "join": join_addresses(run, config),
             "started_at": started_at,
         }
+
+    def _no_machine(self, server_id: str) -> dict:
+        return dict(STARTS_AGAIN if self.cubby.end_of_run.is_restarting(server_id) else STOPPED)
 
     def _from_supervisor(self, server_id: str, config: dict, run: dict, status: dict, moved: dict | None) -> dict:
         if status.get("status") in ("stopping", "stopped"):

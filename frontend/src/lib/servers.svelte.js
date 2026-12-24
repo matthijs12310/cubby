@@ -121,6 +121,12 @@ export async function restartServer(id) {
   );
 }
 
+/** One hour more until the longest run is over. */
+export async function addTime(id) {
+  const { deadline } = await api("POST", `/api/mc/servers/${id}/more-time`);
+  changeServer(id, { state: { ...findServer(id).state, deadline } });
+}
+
 // ---- delete
 
 /** `isHidden`: it was never in a list, so nobody has to see it go. */

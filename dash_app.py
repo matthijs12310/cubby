@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent
 # refuses the newest one. So: the newest one that this program knows.
 NEW_BUILDER = Path(modal.__file__).parent / "builder" / "2026.10.txt"
 os.environ.setdefault("MODAL_IMAGE_BUILDER_VERSION", "2026.10" if NEW_BUILDER.exists() else "2025.06")
-VERSION = "0.35.0"  # shown under the name in the dashboard; keep pyproject.toml the same
+VERSION = "0.36.0"  # shown under the name in the dashboard; keep pyproject.toml the same
 
 
 def _setting(name: str, default: str) -> str:
@@ -129,7 +129,7 @@ mc_image = base_image.dockerfile_commands(
 
 
 def _with_our_code(image: modal.Image) -> modal.Image:
-    return image.dockerfile_commands(*OUR_SETTINGS, "COPY servers /root/servers", context_dir=ROOT, ignore=NOT_COPIED)
+    return image.dockerfile_commands(*OUR_SETTINGS, "COPY servers /root/servers", "COPY railway /root/railway", context_dir=ROOT, ignore=NOT_COPIED)
 
 
 mc_fn_image = _with_our_code(mc_image)
@@ -153,6 +153,14 @@ def mc_server(sid: str, run_id: str) -> str:
     from servers import mc_host
 
     return mc_host.run_server(state_dict, servers_volume, sid, run_id)
+
+
+@app.function(image=small_image, cpu=0.125, memory=128, timeout=900, region=SERVERS_REGION)
+def mc_waiting_room(sid: str, code: str, url: str) -> None:
+    """Players wait here for a minute or two while their server gets a new machine."""
+    from servers import waiting_room
+
+    waiting_room.run(state_dict, sid, code, url)
 
 
 @app.function(image=mc_fn_image, cpu=(1, 8), memory=5120, timeout=900, region=SERVERS_REGION, volumes={"/data": servers_volume})
@@ -234,12 +242,14 @@ def cubby():
         region=SERVERS_REGION,
         minecraft_image=mc_image,
         run_minecraft=mc_server,
+        waiting_room=mc_waiting_room,
         world_tool=mc_tool,
         prepare_fast_start=mc_fast,
         run_desktop=desktop_session,
         send_files=cubby_send,
         receive_files=cubby_receive,
         update_cubby=cubby_update,
+        dashboard=cubby,
     )
     # For the setup: it stops this container after an update, or the old Cubby stays on.
     state_dict.put("dashboard", {"id": os.environ.get("MODAL_TASK_ID", ""), "started": time.time()})

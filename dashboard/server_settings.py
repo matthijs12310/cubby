@@ -58,7 +58,7 @@ def default_properties(config: dict) -> dict:
 
 def with_defaults(config: dict) -> dict:
     """Servers made before the "flex" type existed get the cheap defaults."""
-    config = {"mode": "flex", "cpu_min": 0.5, **config}
+    config = {"mode": "flex", "cpu_min": 0.5, "restart_at_end": True, **config}
     config["cpu"] = float(config.get("cpu") or 2)
     config["cpu_min"] = min(float(config["cpu_min"]), config["cpu"])
     return config
@@ -111,6 +111,8 @@ def clean_config(sent: dict, old: dict | None = None) -> dict:
         config["idle_min"] = _between(0, int(10 if minutes is None else minutes), 240)
     if changes("max_hours"):
         config["max_hours"] = _between(1, int(sent.get("max_hours") or 8), 23)
+    if changes("restart_at_end"):  # after the longest run, when somebody plays
+        config["restart_at_end"] = bool(sent.get("restart_at_end", True))
     _set_address(config, sent, changes)
     if "bedrock" in sent:  # a Java server that also lets Bedrock players in, see servers/bedrock.py
         config["bedrock"] = bool(sent["bedrock"])

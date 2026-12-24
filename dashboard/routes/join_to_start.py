@@ -9,6 +9,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from servers import software
+from servers.mc_host import takes_players
 
 from ..cubby import Cubby
 from ..errors import ApiError
@@ -25,7 +26,7 @@ CAN_SEND_PLAYERS_ON = [1, 20, 5]  # since this version a server can send a playe
 async def what_listener_sees(cubby: Cubby, server_id: str, config: dict) -> dict:
     view = await what_friends_see(cubby, server_id, config)
     run = await cubby.runs.find(server_id) if view["status"] == "on" else None
-    started_with_it = bool(run and (run.get("cfg") or {}).get("gate_token"))
+    started_with_it = bool(run) and takes_players(run.get("cfg") or {})
     version = [int(number) for number in re.findall(r"\d+", str(view["version"]))]
     return {
         "ok": True,

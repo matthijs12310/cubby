@@ -28,9 +28,10 @@ async def find_by_code(cubby: Cubby, name: str, code: str) -> tuple[str, dict]:
     raise ApiError("not found", 404)
 
 
-def _seconds_until_off(status: dict) -> int | None:
+def _seconds_until_off(status: dict, restarts: bool) -> int | None:
     """When the server stops by itself: nobody plays, or its longest run is over."""
-    ends = [status["deadline"]] if status.get("deadline") else []
+    comes_back = restarts and status.get("players")
+    ends = [status["deadline"]] if status.get("deadline") and not comes_back else []
     idle_seconds = float(status.get("idle_min") or 0) * 60
     if idle_seconds and not status.get("players") and status.get("last_player_at"):
         ends.append(status["last_player_at"] + idle_seconds)
@@ -57,7 +58,7 @@ async def what_friends_see(cubby: Cubby, server_id: str, config: dict) -> dict:
         "stopping": status["status"] == "stopping",
         "progress": status.get("progress"),
         "idle_min": config["idle_min"],
-        "off_in": _seconds_until_off(status) if is_on else None,
+        "off_in": _seconds_until_off(status, config["restart_at_end"]) if is_on else None,
         "address": address,
         "instead": bool(address and not own_address),  # the address of Modal, because the picked one does not work
         "steam": steam_app,
