@@ -84,7 +84,7 @@ def joins(cfg: dict) -> dict:
 
 def ends_at(run: dict) -> float:
     """The end of the longest run. "deadline" is there when you gave it more time."""
-    return run.get("deadline") or run["started_at"] + int(run["cfg"]["max_hours"]) * 3600
+    return run.get("deadline") or run["started_at"] + float(run["cfg"]["max_hours"]) * 3600
 
 
 def takes_players(cfg: dict) -> bool:

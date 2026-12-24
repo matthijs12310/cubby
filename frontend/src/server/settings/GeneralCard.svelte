@@ -18,6 +18,7 @@
   import { isExperimental, loadVersions, versionsOf } from "../../lib/versions.svelte.js";
   import { pickIcon } from "../icon.js";
   import { changeKind } from "./change-kind.js";
+  import LongestRun from "./LongestRun.svelte";
   import OtherVersions from "./OtherVersions.svelte";
 
   let { server } = $props();
@@ -30,7 +31,6 @@
     [60, "1 hour"],
     [0, "Never"],
   ];
-  const LONGEST = [2, 4, 8, 12, 23].map((hours) => [hours, `${hours} h`]);
 
   const kind = $derived(kindOf(server));
   const kinds = $derived(kind.isAlone ? [kind] : KINDS.filter((other) => !other.isAlone));
@@ -122,11 +122,7 @@
     />
   </Setting>
   <Setting icon="clock" name="Longest run">
-    <Select
-      value={server.max_hours}
-      options={LONGEST}
-      onpick={(hours) => changeSettings(server, { max_hours: Number(hours) })}
-    />
+    <LongestRun hours={server.max_hours} onpick={(hours) => changeSettings(server, { max_hours: hours })} />
   </Setting>
   <Setting icon="restart" name="Then restart">
     <Switch
