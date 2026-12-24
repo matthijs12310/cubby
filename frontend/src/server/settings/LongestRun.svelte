@@ -9,7 +9,7 @@
 
   const LIST = [2, 4, 8, 12, 23];
   const OWN = "own";
-  const LEAST = 10; // minutes
+  const LEAST = 3; // minutes. The room where players wait opens one minute before the end
   const MOST = 23 * 60;
 
   let isTyping = $state(false);

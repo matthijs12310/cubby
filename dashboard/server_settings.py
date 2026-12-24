@@ -110,7 +110,7 @@ def clean_config(sent: dict, old: dict | None = None) -> dict:
         minutes = sent.get("idle_min")
         config["idle_min"] = _between(0, int(10 if minutes is None else minutes), 240)
     if changes("max_hours"):
-        config["max_hours"] = round(_between(1 / 6, float(sent.get("max_hours") or 8), 23), 4)
+        config["max_hours"] = round(_between(3 / 60, float(sent.get("max_hours") or 8), 23), 4)
     if changes("restart_at_end"):  # after the longest run, when somebody plays
         config["restart_at_end"] = bool(sent.get("restart_at_end", True))
     _set_address(config, sent, changes)

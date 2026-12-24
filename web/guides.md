@@ -28,7 +28,7 @@
 - A small server costs about $0.05 per hour when it is quiet, more when it is busy.
 - Servers stop by themselves when nobody plays.
 - After the **Longest run** (**Settings** → **General**, 8 hours) a server with players restarts by itself. Players see it in the chat from 30 minutes before, with a countdown at the end. They wait on "Logging in..." and come back by themselves (Java, from 1.20.5). Other players join again.
-- Pick **Other** for your own number of minutes, from 10.
+- Pick **Other** for your own number of minutes, from 3.
 - When nobody plays, or with **Then restart** off, it stops. Press **+1 h** next to **Time left** for more time.
 - A desktop costs more. Stop it when you are done.
 
