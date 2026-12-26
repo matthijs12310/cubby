@@ -21,7 +21,8 @@
 
   function hovered(event) {
     if (event.pointerType === "touch") return;
-    const target = event.target.closest?.("[data-hint], [title]") ?? null;
+    // In a frame, like the screen of a desktop, we never hear that the mouse leaves. So a frame has no hint.
+    const target = event.target.closest?.("[data-hint], [title]:not(iframe)") ?? null;
     if (
       titled?.element.contains(event.target) &&
       !target?.matches("[data-hint]") &&
@@ -95,7 +96,9 @@
   }
 </script>
 
+<svelte:document onpointerleave={hide} />
 <svelte:window
+  onblur={hide}
   onpointerover={hovered}
   onpointermove={({ clientX: x, clientY: y }) => mouse && !element && (mouse = { x, y })}
   onfocusin={focused}

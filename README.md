@@ -149,7 +149,7 @@ Sidebar → **Files**: everything on your Volume. Open folders, download, upload
 
 `scrypt` passphrase, signed `HttpOnly` cookie, a limit on wrong tries (also for all strangers together), and a fresh token for every server start. Your Modal token is not stored in the cloud.
 
-**Passkeys** are optional: **Security** in the menu → **Add a passkey**. Then you log in with your face, finger or PIN, and the passphrase is off. Lost all your passkeys? Press **Lost your passkey?** on the login page, log in to Modal, and choose a new passphrase. Your servers stay. A passkey belongs to one address, so make a new one after a move. With a passkey on one address, the passphrase is off on all addresses of your Cubby. **Log out everywhere else** is there too.
+**Passkeys** are optional: **Security** in the menu → **Add a passkey**. Then you can log in with your face, finger or PIN. Your passphrase still works too. A passkey belongs to one address, so make a new one after a move. Forgot your passphrase? Press **Forgot your passphrase?** on the login page, log in to Modal, and choose a new one. Your servers stay, but you make your passkeys again. **Log out everywhere else** is there too.
 
 The setup can make a passphrase of four random words, from the [list of the EFF](https://www.eff.org/dice) (CC BY 3.0).
 

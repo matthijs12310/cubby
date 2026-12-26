@@ -5,7 +5,10 @@
   "outputDirectory": "public",
   "regions": ["fra1"],
   "functions": { "api/machine.js": { "maxDuration": 60 } },
-  "rewrites": [{ "source": "/:name([a-zA-Z0-9-]+)", "destination": "/api/open?name=:name" }],
+  "rewrites": [
+    { "source": "/:name([a-zA-Z0-9-]+)", "destination": "/api/open?name=:name" },
+    { "source": "/:name([a-zA-Z0-9-]+)/:code([a-zA-Z0-9_-]+)", "destination": "/api/open?name=:name&code=:code" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

@@ -1,4 +1,5 @@
-/** The short link: getcubby.vercel.app/<name> goes to the Cubby of that Modal workspace.
+/** The short link: getcubby.vercel.app/<name> goes to the Cubby of that Modal workspace, and
+    getcubby.vercel.app/<name>/<code> to the friends page of one server.
     Nothing is saved: the long address is always made of the name and one of four regions. */
 const REGIONS = ["eu-west", "us-east", "us-west", "ap-south"];
 /** A Cubby that sleeps answers slowly. Modal itself says very quickly that there is nothing in the other regions. */
@@ -25,10 +26,13 @@ export async function findCubby(name) {
 }
 
 export async function GET(request) {
-  const name = (new URL(request.url).searchParams.get("name") || "").toLowerCase();
+  const { searchParams } = new URL(request.url);
+  const name = (searchParams.get("name") || "").toLowerCase();
+  const code = searchParams.get("code") || "";
+  const page = /^[a-zA-Z0-9_-]{8,24}$/.test(code) ? `/join/${code}` : "";
   const url = /^[a-z0-9][a-z0-9-]{0,50}$/.test(name) && (await findCubby(name));
   if (url)
-    return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
+    return new Response(null, { status: 302, headers: { Location: url + page, "Cache-Control": "no-store" } });
   return new Response(null, {
     status: 302,
     headers: { Location: "/?nothing-here", "Cache-Control": "no-store" },

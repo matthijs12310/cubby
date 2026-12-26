@@ -10,6 +10,7 @@
   import Spinner from "../../components/Spinner.svelte";
   import Switch from "../../components/Switch.svelte";
   import { data } from "../../lib/data.svelte.js";
+  import { openAgain } from "../../lib/other-tab.js";
   import { canAddBedrock } from "../../lib/minecraft.js";
   import { connectPlayit, playitAction, switchBedrock } from "../accounts.js";
   import Path from "../../components/Path.svelte";
@@ -79,8 +80,12 @@
         <cube-load></cube-load>
         <b>Approve it on playit.gg</b>
         <div class="row">
-          <a class="btn compact" href={url} target="_blank" rel="noopener"
-            ><Icon name="full" size={16} />Open again</a
+          <a
+            class="btn compact"
+            href={url}
+            target="_blank"
+            rel="noopener"
+            onclick={(event) => openAgain(event, url)}><Icon name="full" size={16} />Open again</a
           >
           <button type="button" class="btn compact" onclick={() => playitAction(form, "cancel")}
             >Cancel</button

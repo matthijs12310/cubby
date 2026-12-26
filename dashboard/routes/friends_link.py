@@ -16,7 +16,15 @@ from .body import read_json
 # The games on Steam. Terraria can start with an address, and then joins by itself.
 STEAM_APPS = {"terraria": 105600, "tshock": 105600, "tmodloader": 1281930}
 
-LINK_CODE = re.compile(r"^[A-Za-z0-9_-]{24}$")
+LINK_CODE = re.compile(r"[A-Za-z0-9_-]{24}|[a-z0-9]{8}")  # the friends links of before 0.38 are long, and join to start still is
+
+# A friends link is short, so you can also type it. Letters that look alike are left out. There are 852 billion codes: at
+# 100 guesses a second it takes more than a hundred years, and then you can only start one server.
+LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
+
+
+def _new_code() -> str:
+    return "".join(secrets.choice(LETTERS) for _ in range(8))
 
 
 async def find_by_code(cubby: Cubby, name: str, code: str) -> tuple[str, dict]:
@@ -101,7 +109,7 @@ def make_router(cubby: Cubby) -> APIRouter:
             if action == "off":
                 config.pop("wake_token", None)
             elif action == "new" or not config.get("wake_token"):
-                config["wake_token"] = secrets.token_urlsafe(18)
+                config["wake_token"] = _new_code()
         return {"ok": True, "wake_token": config.get("wake_token")}
 
     return router

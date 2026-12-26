@@ -4,6 +4,7 @@
   import MessageLine from "../components/MessageLine.svelte";
   import Pane from "../components/Pane.svelte";
   import Path from "../components/Path.svelte";
+  import { openAgain } from "../lib/other-tab.js";
   import { connect, playit, stopConnecting } from "../lib/playit.svelte.js";
 
   let { isFirst } = $props();
@@ -18,8 +19,12 @@
         <cube-load></cube-load>
         <b>Approve it on playit.gg</b>
         <div class="row">
-          <a class="btn compact" href={url} target="_blank" rel="noopener"
-            ><Icon name="full" size={16} />Open again</a
+          <a
+            class="btn compact"
+            href={url}
+            target="_blank"
+            rel="noopener"
+            onclick={(event) => openAgain(event, url)}><Icon name="full" size={16} />Open again</a
           >
           <button type="button" class="btn compact" onclick={stopConnecting}>Cancel</button>
         </div>

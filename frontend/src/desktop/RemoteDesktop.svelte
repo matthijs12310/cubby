@@ -28,7 +28,7 @@
   }
 </script>
 
-<div class="card column" title={desktop.system === "windows" ? "Takes over from this page" : undefined}>
+<div class="card column">
   <h2><Icon name="link" />Remote Desktop</h2>
   {#if address}
     <div transition:openDown><CopyButton text={address} /></div>
@@ -43,8 +43,11 @@
   </div>
   <MessageLine message={message.current} />
   {#if address}
-    <a class="btn" href="/api/desktops/{desktop.id}/rdp-file" transition:openDown
-      ><Icon name="save" size={16} />.rdp file</a
+    <a
+      class="btn"
+      href="/api/desktops/{desktop.id}/rdp-file"
+      title={desktop.system === "windows" ? "Takes over from this page" : undefined}
+      transition:openDown><Icon name="save" size={16} />.rdp file</a
     >
   {/if}
 </div>

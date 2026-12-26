@@ -104,7 +104,7 @@ def make_router(cubby: Cubby, login: Login, passkeys: Passkeys, version: str, we
         if await login.is_logged_in(request):
             return RedirectResponse("/", status_code=302)
         html = await page("login.html")
-        if await passkeys.exist():
+        if await passkeys.exist(request):
             html = html.replace(' id="loginForm"', ' id="loginForm" data-passkey', 1)
         return HTMLResponse(html)
 

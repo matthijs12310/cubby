@@ -22,44 +22,47 @@
   const message = new Message();
   // svelte-ignore state_referenced_locally
   let passkeys = $state(before);
-  let isAdding = $state(false);
   let passphrase = $state("");
-  let addButton = $state();
+  let button = $state();
 
-  /** Set when Cubby knows that it is you: then your device can make the new one. */
+  /** What the passphrase is for: "add", or the passkey to delete. */
+  let wanted = $state.raw(null);
+
+  /** Set when the passphrase was right: then your device can make the new one. */
   let start = $state.raw(null);
 
-  async function add(_, busy) {
+  function want(what) {
     message.clear();
-    if (!start && !passkeys.length && !passphrase) return false;
+    start = null;
+    passphrase = "";
+    wanted = what;
+  }
+
+  async function goOn(_, busy) {
+    message.clear();
+    if (!passphrase) return false;
     busy();
-    if (!start) {
-      start = await startAdding(passkeys.length ? "" : passphrase);
-      if (!start || passkeys.length) return false; // the next press makes it
-    }
+    return wanted === "add" ? add() : remove(wanted);
+  }
+
+  async function add() {
+    start ??= await startAdding(passphrase);
     try {
       if (!(await addPasskey(start))) return false; // it can be tried again
     } catch (error) {
       start = null;
       throw error;
     }
-    start = null;
     passkeys = await loadPasskeys();
-    passphrase = "";
-    isAdding = false;
-    message.show(passkeys.length > 1 ? "You can log in with it now" : "Your passphrase is off now");
+    want(null);
+    message.show("You can log in with it now");
   }
 
   async function remove({ id }) {
-    message.clear();
-    start = null;
-    try {
-      if (!(await deletePasskey(id))) return;
-      passkeys = passkeys.filter((passkey) => passkey.id !== id);
-      message.show(passkeys.length ? "Deleted" : "You log in with your passphrase again");
-    } catch (error) {
-      message.error(error.message);
-    }
+    await deletePasskey(id, passphrase);
+    passkeys = passkeys.filter((passkey) => passkey.id !== id);
+    want(null);
+    message.show("Deleted");
   }
 
   async function others(_, busy) {
@@ -75,14 +78,7 @@
 <div class="security">
   <div>
     <b>Passkeys</b>
-    {#if passkeys.length}
-      <p class="dim small">
-        Your passphrase is off. {passkeys.length > 1 ? "" : "Add your phone too, so you have two. "}Lost them
-        all? Your Modal login gets you back in.
-      </p>
-    {:else}
-      <p class="dim small">Log in with your face, finger or PIN. Then your passphrase is off.</p>
-    {/if}
+    <p class="dim small">Log in with your face, finger or PIN. Your passphrase works too.</p>
   </div>
   {#each passkeys as passkey (passkey.id)}
     <div class="passkey" transition:openDown>
@@ -93,21 +89,17 @@
         class="delete"
         aria-label="Delete the passkey of {passkey.name}"
         title="Delete"
-        onclick={() => remove(passkey)}><Icon name="x" size={16} /></button
+        onclick={() => want(passkey)}><Icon name="x" size={16} /></button
       >
     </div>
   {/each}
-  {#if canUsePasskeys}
-    {#if passkeys.length}
-      <WorkButton icon="plus" class={start ? "primary" : ""} {message} onclick={add}
-        >{start ? "Make the new one" : "Add a passkey"}</WorkButton
-      >
-    {:else if isAdding}
+  {#if wanted}
+    {#key wanted}
       <form
         transition:openDown
         onsubmit={(event) => {
           event.preventDefault();
-          addButton.querySelector("button").click();
+          button.querySelector("button").click();
         }}
       >
         <!-- svelte-ignore a11y_autofocus -->
@@ -120,14 +112,17 @@
           autofocus
           bind:value={passphrase}
         />
-        <span bind:this={addButton}><WorkButton class="primary" {message} onclick={add}>Add</WorkButton></span
+        <span bind:this={button}
+          ><WorkButton class={wanted === "add" ? "primary" : "danger"} {message} onclick={goOn}
+            >{wanted === "add" ? "Add" : "Delete"}</WorkButton
+          ></span
         >
       </form>
-    {:else}
-      <button type="button" class="btn" onclick={() => (isAdding = true)}
-        ><Icon name="plus" size={16} />Add a passkey</button
-      >
-    {/if}
+    {/key}
+  {:else if canUsePasskeys}
+    <button type="button" class="btn" onclick={() => want("add")}
+      ><Icon name="plus" size={16} />Add a passkey</button
+    >
   {/if}
   <WorkButton icon="out" {message} onclick={others}>Log out everywhere else</WorkButton>
   {#if screen.isPhone}

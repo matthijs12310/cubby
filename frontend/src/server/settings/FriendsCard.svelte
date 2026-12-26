@@ -18,7 +18,12 @@
 
   let { server } = $props();
 
-  const link = $derived(server.wake_token ? `${location.origin}/join/${server.wake_token}` : "");
+  const page = $derived(server.wake_token ? `/join/${server.wake_token}` : "");
+  /** To send: setup-site/api/open.js goes to the long address of this Cubby. */
+  const name = /^(.+)--cubby\.[a-z-]+\.modal\.run$/.exec(location.hostname)?.[1];
+  const link = $derived(
+    page && (name ? `https://getcubby.vercel.app/${name}/${server.wake_token}` : location.origin + page),
+  );
   const message = new Message();
 
   /** `action` is "on", "off" or "new". */
@@ -48,10 +53,12 @@
   <MessageLine message={message.current} />
   {#if link}
     <div class="row link" transition:openDown>
-      {#key link}<span class="grow" in:fadeIn><CopyButton text={link} what="Link" /></span>{/key}
+      {#key link}<span class="grow" in:fadeIn
+          ><CopyButton text={link} label={link.replace("https://", "")} what="Link" /></span
+        >{/key}
       <a
         class="btn square"
-        href={link}
+        href={page}
         target="_blank"
         rel="noopener"
         title="Open"

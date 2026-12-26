@@ -1,16 +1,16 @@
-<!-- The bubble at a button (lib/bubble.svelte.js). A press next to it, Escape or the wheel closes it. -->
+<!-- The bubble at a button (lib/bubble.svelte.js). A press next to it, Escape or the wheel closes it, and so does its own button. -->
 <script>
+  import { untrack } from "svelte";
   import { bubble } from "../lib/bubble.svelte.js";
   import { bubbleAway } from "../lib/motion.svelte.js";
 
   const { now } = $derived(bubble);
 
-  let box = $state();
   let place = $state({ left: 0, top: 0, tip: 0, isUnder: false });
 
-  $effect(() => {
-    if (!now || !box) return;
-    const { at } = now;
+  /** Every bubble does this for itself: when one follows another quickly, the old one is still fading away. */
+  function opened(box) {
+    const { at } = untrack(() => now);
     const follow = new ResizeObserver(() => (place = placeAt(at, box))); // what is in it can grow
     follow.observe(box);
     place = placeAt(at, box);
@@ -18,7 +18,7 @@
     first?.focus({ preventScroll: true });
     if (first?.matches("input")) first.select();
     return () => follow.disconnect();
-  });
+  }
 
   /** Above the button, or under it when there is no room. */
   function placeAt(at, box) {
@@ -38,9 +38,20 @@
   }
 
   function pressed(event) {
-    if (!now || box?.contains(event.target)) return;
+    if (!now || event.target.closest?.(".bubble")) return;
     event.stopPropagation(); // this press only closes the bubble, not the window behind it
+    isOwnButton = event.type === "mousedown" && now.at.contains(event.target);
     now.close();
+  }
+
+  /** The press was on the button of the bubble: then its click must not open it again. */
+  let isOwnButton = false;
+  function clicked(event) {
+    if (isOwnButton && event.detail) {
+      event.stopPropagation();
+      event.preventDefault();
+    }
+    isOwnButton = false;
   }
 
   function keyPressed(event) {
@@ -51,7 +62,11 @@
 </script>
 
 <svelte:window
-  onmousedowncapture={pressed}
+  onmousedowncapture={(event) => {
+    isOwnButton = false;
+    pressed(event);
+  }}
+  onclickcapture={clicked}
   onkeydowncapture={keyPressed}
   onwheelcapture={pressed}
   onhashchange={() => now?.close()}
@@ -63,7 +78,7 @@
       class={["bubble", { under: place.isUnder }]}
       role="alertdialog"
       style="left:{place.left}px;top:{place.top}px;--tip:{place.tip}px"
-      bind:this={box}
+      {@attach (box) => untrack(() => opened(box))}
       out:bubbleAway|global
     >
       <now.Content {...now.properties} close={now.close} />

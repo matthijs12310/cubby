@@ -1,6 +1,7 @@
 /** An address of playit.gg in the wizard. It needs a server that exists, so it makes the draft. */
 import { api, wait } from "../lib/api.js";
 import { data } from "../lib/data.svelte.js";
+import { closeTab, openTab, showInTab } from "../lib/other-tab.js";
 
 // ---- playit.gg. The steps are in dashboard/playit_setup.py.
 
@@ -34,13 +35,10 @@ export async function playitAction(form, action) {
 }
 
 export async function connectPlayit(form) {
-  // Open the tab during the click, or the browser blocks it as a popup.
-  const tab = data.hasPlayit || form.draft?.playit_secret_set ? null : window.open("", "_blank");
+  if (!data.hasPlayit && !form.draft?.playit_secret_set) openTab();
   await playitAction(form, "connect");
-  if (tab && form.playit.step === "waiting") {
-    tab.opener = null;
-    tab.location = form.playit.url;
-  } else tab?.close();
+  if (form.playit.step === "waiting") showInTab(form.playit.url);
+  else closeTab();
 }
 
 /** The switch "Bedrock players too": they get an address of their own. */
@@ -67,6 +65,7 @@ export function followPlayit(form) {
       if (!document.hidden || form.playit.step === "waiting") {
         try {
           await askPlayit(form, "check");
+          if (HAS_KEY.includes(form.playit.step)) closeTab(); // you approved it
           if (form.playit.step === "problem") pause = 8000;
         } catch {
           pause = 5000;

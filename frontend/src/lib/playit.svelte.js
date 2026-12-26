@@ -1,5 +1,6 @@
 /** The connections with playit.gg and their addresses. On the page a connection is called a group. The steps are in dashboard/playit_setup.py. */
 import { api, wait } from "./api.js";
+import { closeTab, openTab, showInTab } from "./other-tab.js";
 import { loadServers } from "./servers.svelte.js";
 
 /** The kinds of addresses. The ids are those of playit.gg. */
@@ -108,22 +109,19 @@ export const isMakingAddress = () =>
 /** Call it in a click: it opens playit.gg in a new tab. `old` is a connection that does not work any more: it goes away
     first. */
 export async function connect({ old } = {}) {
-  // Open the tab during the click, or the browser blocks it as a popup.
-  const tab = window.open("", "_blank");
+  openTab();
   try {
     if (old) await removeConnection(old);
     playit.claim = await api("POST", "/api/playit/connect");
   } catch (error) {
     if (old && playit.connections.some(({ id }) => id === old.id)) {
-      tab?.close();
+      closeTab();
       throw error; // it shows at the old one
     }
     playit.claim = { step: "off", problem: error.message };
   }
-  if (tab && playit.claim.step === "waiting") {
-    tab.opener = null;
-    tab.location = playit.claim.url;
-  } else tab?.close();
+  if (playit.claim.step === "waiting") showInTab(playit.claim.url);
+  else closeTab();
 }
 
 export const stopConnecting = async () => (playit.claim = await api("POST", "/api/playit/cancel"));
@@ -135,7 +133,10 @@ export function followClaim() {
     while (!isStopped) {
       const answer = await api("POST", "/api/playit/check").catch(() => null);
       if (isStopped) return;
-      if (answer?.step === "connected") await loadPlayit();
+      if (answer?.step === "connected") {
+        closeTab();
+        await loadPlayit();
+      }
       if (answer) playit.claim = answer;
       if (answer && answer.step !== "waiting") return;
       await wait(2500);

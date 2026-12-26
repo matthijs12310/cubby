@@ -316,7 +316,7 @@
         }
 
         // ---- the Cubby that opened this page with its Update button, see frontend/src/lib/update.svelte.js
-        /** From the login page of a Cubby: the passkey is lost. A new passphrase also ends all passkeys. */
+        /** From the login page of a Cubby: the passphrase is lost. A new passphrase also ends all passkeys. */
         const isReset = location.hash === "#reset";
         const cubbyTab = location.hash === "#update" ? window.opener : null;
         /** Asks the tab, and only when it shows the Cubby at `url`. Another website never gets the message. */
@@ -470,7 +470,7 @@
                 `login:${s.url}:${pasting}`,
                 pasting
                   ? `<form id="token"><div class="column"><input class="field" name="id" placeholder="ak-..." aria-label="Token ID" autocomplete="off" required><input class="field" name="secret" type="password" placeholder="as-..." aria-label="Token secret" autocomplete="off" required><button class="btn primary">Use this token</button><p class="err" role="alert"></p></div></form><button type="button" class="btn txt" data-do="paste">Back</button>`
-                  : `<div class="code" data-do="copy"><span class="dim">Your code</span><b id="code"></b><button type="button" title="Copy" aria-label="Copy the code">${COPY}</button></div><a class="btn primary" id="open" data-do="open" href="${esc(s.url)}" target="_blank" rel="noopener">Copy and log in with Modal</a><ol class="steps"><li>Log in at Modal</li><li>Paste the code</li><li><b>Come back to this page</b></li></ol><button type="button" class="btn txt" data-do="paste">Use a token</button>`,
+                  : `<div class="code" data-do="copy"><span class="dim">Your code</span><b id="code"></b><button type="button" title="Copy" aria-label="Copy the code">${COPY}</button></div><a class="btn primary" id="open" data-do="open" href="${esc(s.url)}" target="_blank" rel="noopener">Copy and log in with Modal</a><ol class="steps"><li>Log in at Modal</li><li>Paste the code</li><li><b>${hasRoom() ? "Close the small window" : "Come back to this page"}</b></li></ol><button type="button" class="btn txt" data-do="paste">Use a token</button>`,
               ) &&
               pasting
             )
@@ -557,6 +557,25 @@
               : "Done, come back";
         }
 
+        /** We can't close Modal's page, because Modal does not allow it. So on a computer it is a small window next to
+            this page. Then you still see the code, and this page goes on where you can see it. */
+        const hasRoom = () => matchMedia("(hover: hover)").matches && screen.availWidth >= 1000;
+        function openBeside(e, link) {
+          if (!hasRoom() || e.ctrlKey || e.metaKey || e.shiftKey) return;
+          const width = 520,
+            height = Math.min(760, screen.availHeight - 60);
+          const left = Math.round(Math.min(screenX + outerWidth / 2 + 190, screenX + outerWidth - width));
+          const top = Math.round(screenY + Math.max(0, (outerHeight - height) / 2));
+          const win = window.open(
+            link.href,
+            "_blank",
+            `popup,width=${width},height=${height},left=${left},top=${top}`,
+          );
+          if (!win) return; // blocked: then it is a normal tab
+          win.opener = null;
+          e.preventDefault();
+        }
+
         async function copyCode() {
           const code = $("#code").textContent;
           if (!code) return;
@@ -638,7 +657,11 @@
           }
           if (b.dataset.do === "make") return makePassphrase();
           if (b.dataset.do === "start") return startMachine();
-          if (b.dataset.do === "copy" || b.dataset.do === "open") return copyCode();
+          if (b.dataset.do === "open") {
+            copyCode(); // first, because the new window takes the focus
+            return openBeside(e, b);
+          }
+          if (b.dataset.do === "copy") return copyCode();
           if (b.dataset.do === "paste") {
             pasting = !pasting;
             return poll();
