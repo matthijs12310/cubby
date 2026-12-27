@@ -51,6 +51,7 @@ class Login:
         self._state = state
         self._lock = asyncio.Lock()
         self._tries = Tries(state)
+        self.needs_passkey = None  # passkeys.py puts a function here: is the passphrase off?
 
     # ---- signed texts
 
@@ -149,6 +150,8 @@ class Login:
 
         @router.post("/api/login")
         async def log_in(request: Request):
+            if await self.needs_passkey():
+                raise ApiError("Use your passkey", 403)
             if not await self.check_passphrase(request, str((await read_json(request)).get("password") or "")):
                 raise ApiError("Wrong passphrase", 401)
             return self.open_door()

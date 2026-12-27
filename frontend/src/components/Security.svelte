@@ -22,47 +22,38 @@
   const message = new Message();
   // svelte-ignore state_referenced_locally
   let passkeys = $state(before);
-  let passphrase = $state("");
-  let button = $state();
 
-  /** What the passphrase is for: "add", or the passkey to delete. */
-  let wanted = $state.raw(null);
-
-  /** Set when the passphrase was right: then your device can make the new one. */
+  /** Set when Cubby knows that it is you: then your device can make the new one. */
   let start = $state.raw(null);
 
-  function want(what) {
+  async function add(_, busy) {
     message.clear();
-    start = null;
-    passphrase = "";
-    wanted = what;
-  }
-
-  async function goOn(_, busy) {
-    message.clear();
-    if (!passphrase) return false;
     busy();
-    return wanted === "add" ? add() : remove(wanted);
-  }
-
-  async function add() {
-    start ??= await startAdding(passphrase);
+    if (!start) {
+      start = await startAdding(!passkeys.length);
+      if (!start || passkeys.length) return false; // the next press makes it
+    }
     try {
       if (!(await addPasskey(start))) return false; // it can be tried again
     } catch (error) {
       start = null;
       throw error;
     }
+    start = null;
     passkeys = await loadPasskeys();
-    want(null);
-    message.show("You can log in with it now");
+    message.show(passkeys.length > 1 ? "You can log in with it now" : "Your passphrase is off now");
   }
 
   async function remove({ id }) {
-    await deletePasskey(id, passphrase);
-    passkeys = passkeys.filter((passkey) => passkey.id !== id);
-    want(null);
-    message.show("Deleted");
+    message.clear();
+    start = null;
+    try {
+      if (!(await deletePasskey(id))) return;
+      passkeys = passkeys.filter((passkey) => passkey.id !== id);
+      message.show(passkeys.length ? "Deleted" : "You log in with your passphrase again");
+    } catch (error) {
+      message.error(error.message);
+    }
   }
 
   async function others(_, busy) {
@@ -78,7 +69,14 @@
 <div class="security">
   <div>
     <b>Passkeys</b>
-    <p class="dim small">Log in with your face, finger or PIN. Your passphrase works too.</p>
+    {#if passkeys.length}
+      <p class="dim small">
+        Your passphrase is off. {passkeys.length > 1 ? "" : "Add your phone too, so you have two. "}Lost them
+        all? Your Modal login gets you back in.
+      </p>
+    {:else}
+      <p class="dim small">Log in with your face, finger or PIN. Then your passphrase is off.</p>
+    {/if}
   </div>
   {#each passkeys as passkey (passkey.id)}
     <div class="passkey" transition:openDown>
@@ -89,39 +87,13 @@
         class="delete"
         aria-label="Delete the passkey of {passkey.name}"
         title="Delete"
-        onclick={() => want(passkey)}><Icon name="x" size={16} /></button
+        onclick={() => remove(passkey)}><Icon name="x" size={16} /></button
       >
     </div>
   {/each}
-  {#if wanted}
-    {#key wanted}
-      <form
-        transition:openDown
-        onsubmit={(event) => {
-          event.preventDefault();
-          button.querySelector("button").click();
-        }}
-      >
-        <!-- svelte-ignore a11y_autofocus -->
-        <input
-          class="field"
-          type="password"
-          placeholder="Your passphrase"
-          aria-label="Your passphrase"
-          autocomplete="current-password"
-          autofocus
-          bind:value={passphrase}
-        />
-        <span bind:this={button}
-          ><WorkButton class={wanted === "add" ? "primary" : "danger"} {message} onclick={goOn}
-            >{wanted === "add" ? "Add" : "Delete"}</WorkButton
-          ></span
-        >
-      </form>
-    {/key}
-  {:else if canUsePasskeys}
-    <button type="button" class="btn" onclick={() => want("add")}
-      ><Icon name="plus" size={16} />Add a passkey</button
+  {#if canUsePasskeys}
+    <WorkButton icon="plus" class={start ? "primary" : ""} {message} onclick={add}
+      >{start ? "Make the new one" : "Add a passkey"}</WorkButton
     >
   {/if}
   <WorkButton icon="out" {message} onclick={others}>Log out everywhere else</WorkButton>
@@ -161,20 +133,5 @@
   .delete:hover {
     color: var(--stop);
     background: var(--soft);
-  }
-  form {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  form .field {
-    flex: 1;
-    height: 42px;
-    margin: 0;
-    min-width: 0;
-  }
-  form :global(.btn) {
-    height: 42px;
-    margin: 0;
   }
 </style>

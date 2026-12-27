@@ -1,4 +1,5 @@
-/** Passkeys: log in with your face, finger or PIN (dashboard/passkeys.py). The login page uses them too, see web/login.html. */
+/** Passkeys: log in with your face, finger or PIN (dashboard/passkeys.py). The login page uses them too, see web/login.html.
+    An iPhone wants a press for every question of the device, so adding another passkey takes two: `makeSure` and `addPasskey`. */
 import { api } from "./api.js";
 
 export const canUsePasskeys = !!window.PublicKeyCredential && !!navigator.credentials;
@@ -32,11 +33,28 @@ async function askDevice(question, problem) {
 export const loadPasskeys = async () => (await api("GET", "/api/passkeys")).passkeys;
 export const logOutOthers = () => api("POST", "/api/logout/others");
 
-export const deletePasskey = (id, passphrase) =>
-  api("DELETE", `/api/passkeys/${id}`, { password: passphrase });
+/** Shows that you have one of the passkeys. Gives null when you stop. */
+async function makeSure() {
+  const start = await api("POST", "/api/passkeys/sure");
+  const publicKey = { challenge: toBytes(start.bytes), userVerification: "required" };
+  const made = await askDevice(() => navigator.credentials.get({ publicKey }), "This passkey did not work");
+  if (!made) return null;
+  const names = ["clientDataJSON", "authenticatorData", "signature", "userHandle"];
+  return { challenge: start.challenge, credential: credentialOf(made, names) };
+}
 
-/** Gives what addPasskey needs. */
-export const startAdding = (passphrase) => api("POST", "/api/passkeys/start", { password: passphrase });
+/** Gives false when you stop. */
+export async function deletePasskey(id) {
+  const sure = await makeSure();
+  if (sure) await api("DELETE", `/api/passkeys/${id}`, sure);
+  return !!sure;
+}
+
+/** Gives what addPasskey needs, or null when you stop. `isFirst`: there is no passkey yet, so nothing to show. */
+export async function startAdding(isFirst) {
+  const sure = isFirst ? {} : await makeSure();
+  return sure && api("POST", "/api/passkeys/start", sure);
+}
 
 /** Gives false when you stop. */
 export async function addPasskey(start) {

@@ -84,7 +84,7 @@ Press **New** and pick **Minecraft**. It asks for the kind of server, the Minecr
 - **Plugins and mods:** find, install and update them from Modrinth, or upload `.jar` files. They load at the next start.
 - **Start again:** Settings has **Delete world** (the next start makes a new one) and **Reset server** (all as new, with the same settings and address). Backups stay.
 - **Another kind:** Settings → Kind keeps the world. The next start makes a backup first.
-- **Friends link:** a link where friends can start the server and see the join address, without your passphrase. It also shows who is playing and when the server stops. You choose this when you make the server.
+- **Friends link:** a link where friends can start the server and see the join address, without your passphrase. It also shows who is playing and when the server stops. The link has the name of the server in it, so someone could guess it. **New link** adds letters that nobody can guess. You choose this when you make the server.
 - **Join to start:** a sleeping listener on Railway starts the server when a friend joins (log in with Railway once, and Cubby sets it up). You choose who can start it. It works for Java servers from Minecraft 1.20.5; players with an older version see the real address in place of joining. Railway begins with a trial of 30 days, and its Free plan after that has room for 3 addresses.
 - **Players:** see who is online, and manage the whitelist, operators and bans. Someone the whitelist refused shows up under **Wants to join**: press **Allow**. This also works for Bedrock players.
 - **Sizes** (measured with test players, at a steady 20 ticks per second with room left): with Paper, Purpur or Folia up to 10 players on Small, 15 on Normal, 30 on Large and Huge. With Fabric or Vanilla 5, 6 and 8, with NeoForge 2, 3 and 6, and with Pumpkin 4, 5 and 6. One Minecraft world uses mostly one CPU thread, so Huge has more memory for mods and big worlds, but does not take more players than Large. You choose its memory and CPU.
@@ -149,7 +149,7 @@ Sidebar → **Files**: everything on your Volume. Open folders, download, upload
 
 `scrypt` passphrase, signed `HttpOnly` cookie, a limit on wrong tries (also for all strangers together), and a fresh token for every server start. Your Modal token is not stored in the cloud.
 
-**Passkeys** are optional: **Security** in the menu → **Add a passkey**. Then you can log in with your face, finger or PIN. Your passphrase still works too. A passkey belongs to one address, so make a new one after a move. Forgot your passphrase? Press **Forgot your passphrase?** on the login page, log in to Modal, and choose a new one. Your servers stay, but you make your passkeys again. **Log out everywhere else** is there too.
+**Passkeys** are optional: **Security** in the menu → **Add a passkey**. Then you log in with your face, finger or PIN, and the passphrase is off. Lost all your passkeys? Press **Can't log in?** on the login page, log in to Modal, and choose a new passphrase. Your servers stay. A passkey belongs to one address, so make a new one after a move. With a passkey on one address, the passphrase is off on all addresses of your Cubby. **Log out everywhere else** is there too.
 
 The setup can make a passphrase of four random words, from the [list of the EFF](https://www.eff.org/dice) (CC BY 3.0).
 

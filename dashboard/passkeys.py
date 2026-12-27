@@ -1,8 +1,8 @@
-"""Passkeys: log in with your face, finger or PIN. Only when you want, and the passphrase always works too.
+"""Passkeys: log in with your face, finger or PIN. Only when you want, but with a passkey the passphrase is off.
 
 Your device keeps the secret half, and we save the public half in the Dict. A passkey belongs to one web address, so after
-a move you make a new one. A new passphrase from the setup page also makes a new key, and passkeys of an older key do not
-count (`_is_ours`)."""
+a move you make a new one. All passkeys lost? Log in to Modal on the setup page and choose a new passphrase: the setup then
+makes a new key too, and passkeys of an older key do not count (`_is_ours`)."""
 
 import asyncio
 import secrets
@@ -37,6 +37,7 @@ class Passkeys:
         self._login = login
         self._state = state
         self._lock = asyncio.Lock()
+        login.needs_passkey = self.exist
 
     def _is_ours(self, passkey: dict) -> bool:
         return passkey["key"] == self._login.key_mark()
@@ -50,14 +51,9 @@ class Passkeys:
         except Exception as error:
             raise ApiError("Modal is not answering. Try again.", 502) from error
 
-    async def exist(self, request: Request) -> bool:
-        """For the login page: is there one for this address?"""
-        return any(self._is_good(one, _host_of(request)) for one in await self._read())
-
-    async def _must_know_passphrase(self, request: Request, sent: dict) -> None:
-        """Adding and deleting ask for it again, so someone at your open browser can't do that."""
-        if not await self._login.check_passphrase(request, str(sent.get("password") or "")):
-            raise ApiError("Wrong passphrase", 403)
+    async def exist(self) -> bool:
+        """Then the passphrase is off. Also at another address of this Cubby, or that would be a way around it."""
+        return any(self._is_ours(one) for one in await self._read())
 
     async def _use_challenge(self, sent: dict, purpose: str) -> bytes:
         """Each one works once, so nobody can send an old answer again."""
@@ -70,22 +66,22 @@ class Passkeys:
         challenge = self._login.make_signed(SECONDS, purpose)
         return {"ok": True, "challenge": challenge, "bytes": to_text(challenge.encode())}
 
-    async def _check(self, sent: dict, host: str) -> None:
-        """Stops with an error when this is not one of your passkeys."""
-        challenge = await self._use_challenge(sent, "in.")
+    async def _check(self, sent: dict, purpose: str, host: str, wrong: int) -> None:
+        """Stops with an error when this is not one of your passkeys. `wrong`: the status of that error."""
+        challenge = await self._use_challenge(sent, purpose)
         credential = sent.get("credential") if isinstance(sent.get("credential"), dict) else {}
         async with self._lock:
             passkeys = await self._read()
             passkey = next((one for one in passkeys if one["id"] == credential.get("id") and self._is_good(one, host)), None)
             if not passkey:
-                raise ApiError("Cubby does not know this passkey", 401)
+                raise ApiError("Cubby does not know this passkey", wrong)
             from webauthn import verify_authentication_response  # here, so Cubby starts fast without it
             try:
                 checked = verify_authentication_response(
                     credential=credential, expected_challenge=challenge, credential_public_key=from_text(passkey["public"]),
                     credential_current_sign_count=passkey["count"], **_how(host))
             except Exception as error:
-                raise ApiError("This passkey did not work", 401) from error
+                raise ApiError("This passkey did not work", wrong) from error
             if checked.new_sign_count != passkey["count"]:
                 passkey["count"] = checked.new_sign_count
                 await self._state.put("passkeys", passkeys)
@@ -100,7 +96,7 @@ class Passkeys:
 
         @router.post("/api/login/passkey")
         async def log_in(request: Request):
-            await self._check(await read_json(request), _host_of(request))
+            await self._check(await read_json(request), "in.", _host_of(request), 401)
             return self._login.open_door()
 
         @router.get("/api/passkeys", dependencies=private)
@@ -108,10 +104,17 @@ class Passkeys:
             passkeys = [one for one in await self._read() if self._is_good(one, _host_of(request))]
             return {"ok": True, "passkeys": [{name: one[name] for name in ("id", "name", "made")} for one in passkeys]}
 
+        @router.post("/api/passkeys/sure", dependencies=private)
+        async def start_sure():
+            """Adding and deleting ask for a passkey again, so someone at your open browser can't do that."""
+            return self._challenge("sure.")
+
         @router.post("/api/passkeys/start", dependencies=private)
         async def start_adding(request: Request):
-            await self._must_know_passphrase(request, await read_json(request))
-            host = _host_of(request)
+            """The first one needs nothing more, the next ones a passkey that you have."""
+            sent, host = await read_json(request), _host_of(request)
+            if await self.exist():
+                await self._check(sent, "sure.", host, 403)
             passkeys = [one for one in await self._read() if self._is_good(one, host)]
             if len(passkeys) >= MOST:
                 raise ApiError("Delete another passkey first.")
@@ -141,7 +144,8 @@ class Passkeys:
 
         @router.delete("/api/passkeys/{passkey_id}", dependencies=private)
         async def delete(passkey_id: str, request: Request):
-            await self._must_know_passphrase(request, await read_json(request))
+            """Without the last one the passphrase works again."""
+            await self._check(await read_json(request), "sure.", _host_of(request), 403)
             async with self._lock:
                 await self._state.put("passkeys", [one for one in await self._read() if one["id"] != passkey_id])
             return {"ok": True}

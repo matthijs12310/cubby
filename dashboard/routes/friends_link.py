@@ -1,8 +1,9 @@
-"""The friends link: a page with a secret address, where friends can see and start one server, and nothing else."""
+"""The friends link: a page with its own address, where friends can see and start one server, and nothing else."""
 
 import re
 import secrets
 import time
+import unicodedata
 
 from fastapi import APIRouter, Request
 
@@ -16,22 +17,33 @@ from .body import read_json
 # The games on Steam. Terraria can start with an address, and then joins by itself.
 STEAM_APPS = {"terraria": 105600, "tshock": 105600, "tmodloader": 1281930}
 
-LINK_CODE = re.compile(r"[A-Za-z0-9_-]{24}|[a-z0-9]{8}")  # the friends links of before 0.38 are long, and join to start still is
-
-# A friends link is short, so you can also type it. Letters that look alike are left out. There are 852 billion codes: at
-# 100 guesses a second it takes more than a hundred years, and then you can only start one server.
-LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
+LINK_CODE = re.compile(r"[A-Za-z0-9_-]{1,40}")
+LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"  # without the ones that look alike
 
 
-def _new_code() -> str:
-    return "".join(secrets.choice(LETTERS) for _ in range(8))
+def _random(length: int) -> str:
+    return "".join(secrets.choice(LETTERS) for _ in range(length))
+
+
+def _new_code(name: str, old: str, taken: set[str]) -> str:
+    """The name of the server, so friends can remember the link. Who guesses it can start this one server, and nothing else.
+    When another server has that name, 3 letters come after it. "New link" adds 6, which nobody can guess."""
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    plain = re.sub(r"[^a-z0-9]+", "-", plain)[:30].strip("-") or "server"
+    if old.startswith(plain):
+        return f"{plain}-{_random(6)}"
+    code = plain
+    while code in taken:
+        code = f"{plain}-{_random(3)}"
+    return code
 
 
 async def find_by_code(cubby: Cubby, name: str, code: str) -> tuple[str, dict]:
     """The server with this secret code. `name`: "wake_token" (friends link) or "gate_token" (join to start)."""
     if LINK_CODE.fullmatch(code):
+        typed = {code, code.lower()} if name == "wake_token" else {code}
         for server_id, config in (await cubby.servers(recent=True)).items():
-            if config.get(name) and secrets.compare_digest(config[name], code):
+            if config.get(name) and any(secrets.compare_digest(config[name], one) for one in typed):
                 return server_id, config
     raise ApiError("not found", 404)
 
@@ -105,11 +117,13 @@ def make_router(cubby: Cubby) -> APIRouter:
         action = (await read_json(request)).get("action")
         if action not in ("on", "new", "off"):
             raise ApiError("Bad action")
+        links = {one: config.get("wake_token") for one, config in (await cubby.servers()).items()}
         async with cubby.change_server(server_id) as config:
             if action == "off":
                 config.pop("wake_token", None)
             elif action == "new" or not config.get("wake_token"):
-                config["wake_token"] = _new_code()
+                others = {link for one, link in links.items() if link and one != server_id}
+                config["wake_token"] = _new_code(config["name"], config.get("wake_token") or "", others)
         return {"ok": True, "wake_token": config.get("wake_token")}
 
     return router
