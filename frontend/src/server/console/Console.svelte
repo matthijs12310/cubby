@@ -139,10 +139,15 @@
     gap: 12px;
     color: var(--dim);
     opacity: 0;
+    /* Really gone, or Safari scrolls the page instead of the log below it. */
+    visibility: hidden;
     pointer-events: none;
-    transition: opacity 0.3s;
+    transition:
+      opacity 0.3s,
+      visibility 0.3s;
   }
   .log:empty + .hint {
+    visibility: visible;
     opacity: 1;
   }
   form {

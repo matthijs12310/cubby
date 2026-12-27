@@ -65,7 +65,8 @@
     display: flex;
     align-items: center;
     gap: 18px;
-    width: 100%;
+    /* Safari can keep the place too narrow after the font comes in. */
+    min-width: max-content;
     height: 60px;
     padding: 0 16px 0 14px;
     overflow: hidden;
@@ -90,9 +91,11 @@
     white-space: nowrap;
   }
   .part > :global(:first-child) {
+    flex: none; /* so the words never go over the number */
     font-size: 23px;
   }
   .part .dim {
+    overflow: hidden;
     font-size: 14.5px;
   }
   .bar {
@@ -103,7 +106,8 @@
   }
   @media (max-width: 760px) {
     .money {
-      height: 60px;
+      width: 100%;
+      min-width: 0;
     }
     .now {
       margin-left: auto;

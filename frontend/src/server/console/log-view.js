@@ -5,6 +5,8 @@ import { lessMotion } from "../../lib/motion.svelte.js";
 const MOST_LETTERS = 300_000;
 const MOST_PARTS = 500;
 const KEEP_LETTERS = 200_000;
+/** Safari on a Mac sometimes scrolls the page instead of the log, so there we move the log ourselves. */
+const IS_SAFARI = "GestureEvent" in window;
 /** So many letters come back when you open the console again. */
 const REMEMBER_LETTERS = 30_000;
 
@@ -114,6 +116,15 @@ export class LogView {
     };
 
     listen("wheel", (event) => event.deltaY < 0 && !event.ctrlKey && stop());
+    if (IS_SAFARI) {
+      const scroll = (event) => {
+        const isSideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+        if (event.ctrlKey || isSideways || element.scrollHeight <= element.clientHeight) return;
+        event.preventDefault();
+        element.scrollTop += event.deltaY;
+      };
+      element.addEventListener("wheel", scroll, { passive: false, signal: this.#stopListening.signal });
+    }
     listen("keydown", (event) => ["ArrowUp", "PageUp", "Home"].includes(event.key) && stop());
 
     let fingerAt = 0;

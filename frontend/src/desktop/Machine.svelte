@@ -106,9 +106,7 @@
       {#if desktop.keep_apps}
         <span class="row"><Icon name="play" size={14} />Starts faster</span>
       {:else}
-        <span class="row"
-          ><Icon name="x" size={14} />{isDevbox(desktop) ? "Programs" : "Apps"} close when it stops</span
-        >
+        <span class="row"><Icon name="x" size={14} />{isDevbox(desktop) ? "Programs" : "Apps"} close</span>
       {/if}
       {#if place}<span class="row"><Icon name="eye" size={14} />Runs in {place}</span>{/if}
     </div>

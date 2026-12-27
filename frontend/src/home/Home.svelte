@@ -115,6 +115,7 @@
     min-height: 42px;
   }
   .money {
+    flex: none;
     margin-left: auto;
   }
   header > :global(.help-button) {
