@@ -324,19 +324,68 @@
           const isNew = Date.now() - machine.startedAt < 30000;
           return key || isNew ? 45000 : 2500;
         }
-        async function startMachine() {
+
+        // The Start button jumps into the logo. That turns until the next step is there, and gives its button.
+        let isInLogo = false;
+        /** How the button looks when it is in the logo. */
+        function inLogo(button) {
+          const from = button.getBoundingClientRect(),
+            to = $("#logo").firstElementChild.getBoundingClientRect();
+          const x = to.x + to.width / 2 - from.x - from.width / 2,
+            y = to.y + to.height / 2 - from.y - from.height / 2;
+          return `translate(${x}px, ${y}px) scale(.06, .3)`;
+        }
+        async function jumpIn(button) {
+          button.inert = true;
+          if (!calm) {
+            const there = inLogo(button);
+            await button.animate(
+              [
+                { transform: "none" },
+                { transform: "translateY(8px) scale(.94)", offset: 0.25 },
+                { transform: there, borderRadius: "26px", color: "transparent", opacity: 1, offset: 0.95 },
+                { transform: there, opacity: 0 },
+              ],
+              { duration: 560, easing: "cubic-bezier(.5,0,.6,1)", fill: "forwards" },
+            ).finished;
+            isInLogo = true;
+            $("#logo").animate({ transform: ["none", "scale(1.28)", "none"] }, { ...EASE, duration: 420 });
+          }
           render({ step: "look", now: Date.now() / 1000 });
-          $("#body .btn.primary").inert = true;
+        }
+        function jumpOut(button) {
+          const there = inLogo(button);
+          $("#logo").animate(
+            { transform: ["none", "scale(.84)", "scale(1.12)", "none"] },
+            { ...EASE, duration: 520 },
+          );
+          button.style.zIndex = 1; // over the code
+          button.animate(
+            [
+              { transform: there, opacity: 0 },
+              { transform: there, opacity: 1, offset: 0.05 },
+              { transform: "none", opacity: 1 },
+            ],
+            { ...EASE, duration: 520, delay: 160, fill: "backwards" },
+          );
+        }
+
+        async function startMachine() {
+          const jump = jumpIn($("#body .btn.primary"));
           try {
             const answer = await fetch("/api/machine", { method: "POST", headers: { "X-Cubby": "1" } });
             const made = await answer.json().catch(() => ({}));
             if (answer.status === 429) throw new Error(made.error || "Too many tries. Wait 10 minutes.");
             if (!answer.ok) throw new Error(made.error || "No connection");
+            await jump;
             machine = { ...made, startedAt: Date.now() };
             sessionStorage.setItem(MACHINE, JSON.stringify(machine));
             lastAnswer = Date.now();
             poll();
           } catch (error) {
+            await jump;
+            isInLogo = false;
+            key = ""; // also when it is the same problem again: the button must come back
             const text = error instanceof TypeError ? "No connection" : error.message;
             render({ step: "error", text, back: "start", now: Date.now() / 1000 });
           }
@@ -403,18 +452,22 @@
             from = el.offsetHeight;
           el.innerHTML = html;
           if (calm) return true;
-          el.style.overflow = "hidden";
+          const jumper = isInLogo && el.querySelector(".btn.primary");
+          isInLogo = false;
+          if (!jumper) el.style.overflow = "hidden"; // it comes from outside
           el.animate([{ height: `${from}px` }, { height: `${el.offsetHeight}px` }], EASE).onfinish = () =>
             (el.style.overflow = "");
-          [...el.children].forEach((c, i) =>
+          if (jumper) jumpOut(jumper);
+          [...el.children].forEach((c, i) => {
+            if (c === jumper) return;
             c.animate(
               [
                 { opacity: 0, transform: "translateY(12px)" },
                 { opacity: 1, transform: "none" },
               ],
               { ...EASE, delay: i * 45, fill: "backwards" },
-            ),
-          );
+            );
+          });
           return true;
         }
         // While it deploys you can pick a theme. The tiles stay when it is done, only the top changes.
@@ -493,7 +546,7 @@
           if (s.step === "start") {
             part(
               "start",
-              '<button type="button" class="btn primary" id="start" data-do="start">Start</button><p class="dim small">Runs on a machine only for you. It is deleted after the setup.</p>' +
+              '<button type="button" class="btn primary" id="start" data-do="start">Start</button>' +
                 (location.search === "?nothing-here"
                   ? '<p class="err">There is no Cubby with that name</p>'
                   : ""),
