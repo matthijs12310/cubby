@@ -172,6 +172,38 @@
         background: var(--accent);
         border-color: var(--accent);
       }
+      /* The small window on top of Modal. */
+      .beside {
+        box-sizing: border-box;
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 16px;
+        padding: 16px;
+      }
+      .beside .steps li {
+        color: var(--ink);
+      }
+      .beside .steps li::before {
+        color: var(--dim);
+        background: none;
+        border-color: var(--line);
+      }
+      .beside .btn {
+        height: 48px;
+        font-size: 16px;
+      }
+      .beside .big {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        font-size: 20px;
+      }
+      .beside .big .icon {
+        color: var(--accent);
+      }
       .passphrase {
         position: relative;
       }
@@ -240,6 +272,8 @@
           '<svg class="icon" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9a3 3 0 100 6 3 3 0 000-6"/></svg>';
         const COPY =
           '<svg class="icon cpy" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></svg><svg class="icon ok" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
+        const CHECK =
+          '<svg class="icon" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
         const REGIONS = [
           ["eu", "Europe"],
           ["us", "US"],
@@ -338,7 +372,7 @@
         /** Back to the tab you came from. It opens the new version by itself. */
         let isGoingBack = false;
         async function goBack(url) {
-          if (isGoingBack) return;
+          if (isGoingBack || beside) return; // it asks again when you are back
           isGoingBack = true;
           if (!(await tellCubby(url, "updated"))) return;
           if (machine) stopMachine();
@@ -358,7 +392,8 @@
           started = 0,
           region = near(),
           pasting = false,
-          timer;
+          polls = 0,
+          stopTimer = () => {};
 
         // The next part fades in, and the page grows or shrinks to it.
         function part(name, html) {
@@ -453,6 +488,7 @@
           turn(["look", "busy"].includes(s.step));
           step = s.step;
           nameTab();
+          showOnTop(s);
           if (s.step === "look") return; // short: what was there stays
           if (s.step === "start") {
             part(
@@ -467,15 +503,18 @@
           if (s.step === "login") {
             if (
               part(
-                `login:${s.url}:${pasting}`,
+                `login:${s.url}:${pasting}:${canFloat}`,
                 pasting
                   ? `<form id="token"><div class="column"><input class="field" name="id" placeholder="ak-..." aria-label="Token ID" autocomplete="off" required><input class="field" name="secret" type="password" placeholder="as-..." aria-label="Token secret" autocomplete="off" required><button class="btn primary">Use this token</button><p class="err" role="alert"></p></div></form><button type="button" class="btn txt" data-do="paste">Back</button>`
-                  : `<div class="code" data-do="copy"><span class="dim">Your code</span><b id="code"></b><button type="button" title="Copy" aria-label="Copy the code">${COPY}</button></div><a class="btn primary" id="open" data-do="open" href="${esc(s.url)}" target="_blank" rel="noopener">Copy and log in with Modal</a><ol class="steps"><li>Log in at Modal</li><li>Paste the code</li><li><b>${hasRoom() ? "Close the small window" : "Come back to this page"}</b></li></ol><button type="button" class="btn txt" data-do="paste">Use a token</button>`,
+                  : (canFloat
+                      ? '<button type="button" class="btn primary" id="open" data-do="open">Log in with Modal</button>'
+                      : `${CODE}<a class="btn primary" id="open" data-do="open" href="${esc(s.url)}" target="_blank" rel="noopener">Copy and log in with Modal</a>${steps(`<b>${hasRoom() ? "Close the small window" : "Come back to this page"}</b>`)}`) +
+                      '<button type="button" class="btn txt" data-do="paste">Use a token</button>',
               ) &&
               pasting
             )
               $("#token input").focus();
-            if ($("#code")) $("#code").textContent = s.code || "";
+            if ($(".code b")) $(".code b").textContent = s.code || "";
           } else if (s.step === "form" && s.is_newest && !isChanging && !isReset) {
             if (
               part(
@@ -483,7 +522,7 @@
                 `<div class="account"><i class="dot on"></i><span class="grow">${esc(s.workspace)}</span><button type="button" class="btn txt" data-do="login">Change</button></div><a class="btn primary" id="cubby" href="${esc(s.url)}">Open Cubby</a>${shown(s.url)}<p class="dim small">You have the newest one, ${esc(s.version)}. It opens by itself.</p><button type="button" class="btn txt" data-do="change">Change the passphrase or region</button>`,
               )
             )
-              opening = setTimeout(() => $("#cubby")?.click(), 3000);
+              opening = setTimeout(openCubby, 3000);
             if (cubbyTab) goBack(s.url);
           } else if (s.step === "form") {
             if (s.region && REGIONS.some(([id]) => id === s.region))
@@ -533,6 +572,11 @@
         }
         let isChanging = false; // the newest Cubby is there, but you want the form
         let opening; // the timer that opens your Cubby
+        function openCubby() {
+          if (beside)
+            opening = setTimeout(openCubby, 1000); // you are still at Modal
+          else $("#cubby")?.click();
+        }
         let picking = 0;
         async function pickTheme(id) {
           if (id === theme) return;
@@ -557,9 +601,91 @@
               : "Done, come back";
         }
 
-        /** We can't close Modal's page, because Modal does not allow it. So on a computer it is a small window next to
-            this page. Then you still see the code, and this page goes on where you can see it. */
         const hasRoom = () => matchMedia("(hover: hover)").matches && screen.availWidth >= 1000;
+
+        // We can't close Modal's page, because Modal does not allow it. So on a computer a small window stays on top of it,
+        // with the code, the steps, and the way back. A browser opens one window for every press, so the button that opens
+        // Modal is in there too. Safari can't do this: there Modal itself is the small window.
+        let canFloat = "documentPictureInPicture" in window && hasRoom();
+        let beside = null;
+        const CODE = `<div class="code" data-do="copy"><span class="dim">Your code</span><b></b><button type="button" title="Copy" aria-label="Copy the code">${COPY}</button></div>`;
+        const steps = (last) =>
+          `<ol class="steps"><li>Log in at Modal</li><li>Paste the code</li><li>${last}</li></ol>`;
+        const TO_MODAL =
+          '<a class="btn primary" target="_blank" rel="noopener">Copy and open Modal</a><p class="dim small">This window stays on top</p>';
+        const backTo = (text, icon) =>
+          `<p class="big">${icon}${esc(text)}</p><button type="button" class="btn primary">Back to Cubby</button>`;
+
+        async function putOnTop() {
+          let win;
+          try {
+            win = await documentPictureInPicture.requestWindow({ width: 340, height: 230 });
+          } catch {
+            canFloat = false; // then it goes like in Safari
+            return poll();
+          }
+          for (const sheet of document.styleSheets) {
+            let copy;
+            if (!sheet.href || new URL(sheet.href).origin === location.origin) {
+              copy = win.document.createElement("style"); // in the window itself, so it has its colors at once
+              copy.textContent = [...sheet.cssRules].map((rule) => rule.cssText).join("");
+            } else copy = win.document.importNode(sheet.ownerNode); // the fonts
+            win.document.head.append(copy);
+          }
+          win.document.title = "Cubby setup";
+          win.document.body.className = "beside";
+          win.document.body.addEventListener("click", (e) => {
+            const button = e.target.closest(".btn");
+            if (button?.href) {
+              copyCode(win.document);
+              // Later, because the link must be there until the browser opened it.
+              return win.setTimeout(() => button.isConnected && showSteps(win.document), 100);
+            }
+            if (e.target.closest(".code")) return copyCode(win.document);
+            if (!button) return;
+            window.focus(); // allowed, because you pressed a button there
+            win.close();
+          });
+          win.addEventListener("pagehide", () => {
+            if (beside !== win) return;
+            beside = null;
+            poll(); // its timer is gone
+          });
+          beside = win;
+          poll();
+        }
+
+        function showSteps({ body }) {
+          body.querySelector(".btn").remove();
+          body.querySelector("p").remove();
+          body.insertAdjacentHTML("beforeend", steps("Approve it"));
+          if (!calm) body.lastChild.animate([{ opacity: 0 }, { opacity: 1 }], 250);
+        }
+
+        /** What the window on top says: the code and the steps, and later the way back. */
+        function showOnTop(s) {
+          if (!beside || s.step === "look") return;
+          const { body, documentElement } = beside.document;
+          if (theme) documentElement.dataset.theme = theme;
+          else delete documentElement.dataset.theme;
+          const what = s.step === "login" ? "login" : s.step === "error" ? "error" : "done";
+          if (body.dataset.shows !== what) {
+            body.dataset.shows = what;
+            body.innerHTML =
+              what === "login"
+                ? CODE + TO_MODAL
+                : what === "error"
+                  ? backTo("Something went wrong", "")
+                  : backTo("Connected", CHECK);
+            if (!calm) body.animate([{ opacity: 0 }, { opacity: 1 }], 250);
+          }
+          const code = body.querySelector(".code b");
+          if (code && code.textContent !== (s.code || "")) code.textContent = s.code || "";
+          const link = body.querySelector("a");
+          if (link && link.href !== s.url) link.href = s.url;
+        }
+
+        /** Modal as a small window. */
         function openBeside(e, link) {
           if (!hasRoom() || e.ctrlKey || e.metaKey || e.shiftKey) return;
           const width = 520,
@@ -576,19 +702,22 @@
           e.preventDefault();
         }
 
-        async function copyCode() {
-          const code = $("#code").textContent;
+        /** `page`: this page or the window on top. */
+        async function copyCode(page = document) {
+          const field = page.querySelector(".code b");
+          const code = field?.textContent;
           if (!code) return;
-          getSelection().selectAllChildren($("#code"));
+          const selection = page.getSelection();
+          selection.selectAllChildren(field);
           // This one is done at once. The other one may be too late when Modal's page opens.
-          if (!document.execCommand("copy"))
+          if (!page.execCommand("copy"))
             try {
-              await navigator.clipboard.writeText(code);
+              await page.defaultView.navigator.clipboard.writeText(code);
             } catch {
               return; // it is selected, to copy by hand
             }
-          getSelection().removeAllRanges();
-          const box = $(".code");
+          selection.removeAllRanges();
+          const box = page.querySelector(".code");
           if (!box) return;
           box.dataset.ok = "1";
           clearTimeout(copied);
@@ -602,13 +731,17 @@
         setInterval(clock, 500);
 
         async function poll() {
-          clearTimeout(timer);
+          stopTimer();
           if (isFinished) return;
+          const mine = ++polls;
           if (isHosted && !machine) return render({ step: "start", now: Date.now() / 1000 });
           try {
-            render(await (await askSetup("state")).json());
+            const state = await (await askSetup("state")).json();
+            if (mine !== polls) return; // a newer one goes on
+            render(state);
             lastAnswer = Date.now();
           } catch {
+            if (mine !== polls) return;
             turn(true);
             if (machine && Date.now() - lastAnswer > longestSilence()) {
               forgetMachine(); // it ended
@@ -617,7 +750,10 @@
               return render({ step: "error", text, back: "start", now: Date.now() / 1000 });
             }
           }
-          timer = setTimeout(poll, 700);
+          // A browser slows down the timers of a page that you don't see, but not those of the window on top.
+          const clocks = beside || window;
+          const timer = clocks.setTimeout(poll, 700);
+          stopTimer = () => clocks.clearTimeout(timer);
         }
         async function send(what, body = {}) {
           const j = await askSetup(what, body)
@@ -658,6 +794,7 @@
           if (b.dataset.do === "make") return makePassphrase();
           if (b.dataset.do === "start") return startMachine();
           if (b.dataset.do === "open") {
+            if (canFloat) return putOnTop();
             copyCode(); // first, because the new window takes the focus
             return openBeside(e, b);
           }
@@ -687,7 +824,9 @@
         });
         document.addEventListener("visibilitychange", () => {
           nameTab();
-          if (!document.hidden) poll();
+          if (document.hidden) return;
+          if (beside && step !== "login") beside.close(); // you came back yourself
+          poll();
         });
         poll();
       })();
