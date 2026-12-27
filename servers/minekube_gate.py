@@ -92,6 +92,7 @@ class Gate:
     def __init__(self, tools: Path, log, download, get_json, user):
         self.tools, self.log, self.download, self.get_json, self.user = tools, log, download, get_json, user
         self.process: subprocess.Popen | None = None
+        self.lock = threading.Lock()
         self.on_refused = lambda: None  # the name belongs to someone else
         self.on_not_allowed = lambda name, uuid: None  # a player who is not on the whitelist
 
@@ -109,9 +110,7 @@ class Gate:
         secret = secrets.token_urlsafe(24)
         (folder / "config.yml").write_text(json.dumps(self._settings(server, name, props, secret)), encoding="utf-8")  # JSON is YAML too
         self.user.give(folder)
-        self.process = subprocess.Popen([str(program), "--config", "config.yml"], cwd=folder, stdin=subprocess.DEVNULL,
-                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **self.user.options())
-        threading.Thread(target=self._read, args=(self.process,), daemon=True).start()
+        self._run(program, folder)
         try:
             newest = self._newest_minecraft()
             if _numbers(version) > _numbers(newest):
@@ -138,8 +137,25 @@ class Gate:
         self.log("[manager] Minekube runs in front of the server.")
         return options, {"FABRIC_PROXY_SECRET": secret} if kind == "fabric" else {}
 
+    def _run(self, program: Path, folder: Path, wait: int = 5) -> None:
+        """`wait`: the seconds before it starts again when it stops by itself."""
+        self.process = process = subprocess.Popen(
+            [str(program), "--config", "config.yml"], cwd=folder, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **self.user.options())
+
+        def watch():
+            self._read(process)
+            time.sleep(wait)
+            with self.lock:
+                if self.process is process:  # stop() did not do it
+                    self.log("[manager] Minekube stopped by itself. Starting it again.")
+                    self._run(program, folder, min(wait * 2, 600))
+
+        threading.Thread(target=watch, daemon=True).start()
+
     def stop(self) -> None:
-        process, self.process = self.process, None
+        with self.lock:
+            process, self.process = self.process, None
         if process and process.poll() is None:
             process.terminate()
             try:

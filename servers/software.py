@@ -250,10 +250,11 @@ def find(kind: str, version: str) -> dict:
         return {"build": str(b["build"]), "url": f"{PURPUR_API}/{version}/{b['build']}/download", "file": f"purpur-{version}-{b['build']}.jar",
                 "java": _old_java(version, _java(version)), "flags": _paper_flags(version), "stable": (b.get("metadata") or {}).get("type") != "experimental"}
     if kind == "fabric":
-        loader = next(x["loader"]["version"] for x in get(f"{FABRIC_API}/loader/{version}") if x["loader"]["stable"])
-        installer = next(x["version"] for x in get(f"{FABRIC_API}/installer") if x["stable"])
+        loaders = [x["loader"] for x in get(f"{FABRIC_API}/loader/{version}")]
+        found = next((x for x in loaders if x["stable"]), loaders[0])
+        loader, installer = found["version"], next(x["version"] for x in get(f"{FABRIC_API}/installer") if x["stable"])
         return {"build": loader, "url": f"{FABRIC_API}/loader/{version}/{loader}/{installer}/server/jar",
-                "file": f"fabric-{version}-{loader}-{installer}.jar", "java": _java(version), "flags": NO_LOOKUPS, "stable": True}
+                "file": f"fabric-{version}-{loader}-{installer}.jar", "java": _java(version), "flags": NO_LOOKUPS, "stable": found["stable"]}
     if kind == "neoforge":
         builds = _neoforge()[version]
         b = next((x for x in builds if "beta" not in x), builds[0])

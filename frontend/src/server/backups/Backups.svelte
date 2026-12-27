@@ -100,9 +100,10 @@
     <Icon name="clock" />
     <span class="grow" title={name}>
       {shortDate(mtime)}
-      {#if reasonOf(name)}<small class="dim">{reasonOf(name)}</small>{/if}
+      {#if reasonOf(name)}<small>{reasonOf(name)}</small>{/if}
+      <small class="on-phone">{fileSize(size)}</small>
     </span>
-    <span class="dim small">{fileSize(size)}</span>
+    <span class="dim small beside">{fileSize(size)}</span>
     <WorkButton
       class="compact square"
       icon="undo"
@@ -185,9 +186,21 @@
     grid-template-columns: 2fr minmax(300px, 1fr);
   }
 
-  @media (max-width: 760px) {
+  .on-phone {
+    display: none !important;
+  }
+
+  @media (max-width: 1010px) {
     .two-columns.wide-first {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 760px) {
+    .on-phone {
+      display: block !important;
+    }
+    .beside {
+      display: none;
     }
   }
 </style>

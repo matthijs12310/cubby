@@ -76,7 +76,7 @@
   <header class="head">
     <span class="tile {color}"><Icon name={iconOf(desktop)} size={22} /></span>
     <div class="who">
-      <h1 class="one-line">{desktop.name}</h1>
+      <h1 class="one-line" title={desktop.name}>{desktop.name}</h1>
       <span class="row dim status"><i class="dot {color}"></i><FadingText class="one-line" {text} /></span>
     </div>
     <div class="row actions" bind:this={buttons} inert={!data.areDesktopsReal}>

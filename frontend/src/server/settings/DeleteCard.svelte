@@ -69,7 +69,7 @@
     const text = `World, ${adds ? `${adds} ` : "settings "}and backups are gone for good.`;
     if (!(await ask(event.currentTarget, `Delete ${server.name}?`, text, "Delete"))) return;
     const deleted = server; // on another page there is no `server` here any more
-    dropUnsaved();
+    dropUnsaved(deleted.id);
     open(linkTo.home());
     deleteServer(deleted).catch((error) => serverMessage.error(error.message));
   }

@@ -8,3 +8,10 @@ class ApiError(Exception):
         super().__init__(message)
         self.message = message
         self.status = status
+
+
+class NoAnswer(ApiError):
+    """Modal does not answer now. That says nothing about what we asked, and trying again can help."""
+
+    def __init__(self):
+        super().__init__("Modal is not answering. Try again.", 502)

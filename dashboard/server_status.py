@@ -57,6 +57,8 @@ class ServerStatus:
         }
 
     def _no_machine(self, server_id: str) -> dict:
+        if why := self.cubby.power.did_not_restart.get(server_id):
+            return {**STOPPED, "status": "error", "step": "Start failed", "error": why}
         return dict(STARTS_AGAIN if self.cubby.end_of_run.is_restarting(server_id) else STOPPED)
 
     def _from_supervisor(self, server_id: str, config: dict, run: dict, status: dict, moved: dict | None) -> dict:

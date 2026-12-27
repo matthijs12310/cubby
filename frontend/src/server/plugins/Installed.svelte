@@ -71,7 +71,7 @@
     <span class="grow">
       {#if file.title}
         <a href={modPage(server, file)} target="_blank" rel="noopener">{file.title}</a>
-      {:else}{file.name}{/if}
+      {:else}<span title={file.name}>{file.name}</span>{/if}
     </span>
     {#if !file.isComing}
       <span class="dim small">{file.version || (file.size ? fileSize(file.size) : "")}</span>

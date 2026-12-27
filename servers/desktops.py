@@ -38,6 +38,7 @@ SIZES = {
 }
 WINDOWS_CPU, WINDOWS_GIB = 0.2129, 0.0240  # per hour, from Modal's Windows Sandbox docs
 SAVE_EVERY_S = 30 * 60  # a devbox is also saved while you use it, so a crash does not cost your work
+NO_ANSWER_S = 1800  # when Modal says nothing for this long, the desktop is given up
 ASK_AFTER_S = 20  # no free machine in the region for this long: ask if it may be anywhere
 
 
@@ -52,6 +53,17 @@ def size_cost(system: str, name: str, region: str | None = None) -> dict:
     memory = size["memory"] / 1024 * gib
     m = region_multiplier(region)
     return {"low": round((size["cpu_min"] * cpu + memory) * m, 4), "high": round((size["cpu"] * cpu + memory) * m, 4)}
+
+
+def again(work, waits=(1, 3, 10)):
+    """The answer of `work()`. Modal sometimes does not answer for a moment, and that may not cost your work."""
+    for seconds in waits:
+        try:
+            return work()
+        except Exception as error:
+            print(f"[desktop] trying again: {error!r}", flush=True)
+            time.sleep(seconds)
+    return work()
 
 
 class Saved:
@@ -71,14 +83,14 @@ class Saved:
 
     def get(self, name: str):
         """None when it is not there. All of them but viewer_at are dicts."""
-        value = self.dict.get(self.key(self.id, name))
+        value = again(lambda: self.dict.get(self.key(self.id, name)))
         return value if isinstance(value, dict) or name == "viewer_at" else None
 
     def put(self, name: str, value) -> None:
-        self.dict[self.key(self.id, name)] = value
+        again(lambda: self.dict.put(self.key(self.id, name), value))
 
     def pop(self, name: str) -> None:
-        self.dict.pop(self.key(self.id, name), None)
+        again(lambda: self.dict.pop(self.key(self.id, name), None))
 
 
 def default_state() -> dict:
@@ -290,7 +302,11 @@ def run_session(state_dict, call_id: str, desktop_id: str, config: dict, region:
             publish(ask=False)
             return got(new_sb)
 
-    publish(step="Starting")
+    # Modal moved this small function to another machine. The desktop itself is still on, so go on with it.
+    before = saved.get("state") or {}
+    goes_on = before.get("call_id") == call_id and before.get("status") in ("running", "saving") and "chain_base" in before
+    if not goes_on:
+        publish(step="Starting")
     old_cmd = saved.get("cmd")
     if isinstance(old_cmd, dict) and old_cmd.get("call_id") != call_id:
         saved.pop("cmd")
@@ -310,9 +326,12 @@ def run_session(state_dict, call_id: str, desktop_id: str, config: dict, region:
         # chain from the disk image well before that.
         and float(disk.get("mem_expires") or 0) - time.time() > 12 * 3600
     )
-    sb = None
-    resumed = False
-    try:
+
+    def boot():
+        """The machine, when you can use it. Also what _save_disk() must know: the image that its memory snapshots start
+        from, and if it was resumed from one."""
+        nonlocal disk
+        sb, resumed = None, False
         app = modal.App.lookup(state_dict_app_name(), create_if_missing=True)
         chain_base = ""  # "" = Modal's base image (never deleted)
         if mem_ok:
@@ -409,15 +428,28 @@ def run_session(state_dict, call_id: str, desktop_id: str, config: dict, region:
                 state_dict["win_base"] = {"image_id": image_id, "setup_version": windows.SETUP_VERSION}
                 if isinstance(old_base, dict):
                     delete_image(old_base["image_id"])
-        publish(status="running", step="Running", ready_at=time.time(), last_active_at=time.time())
+        return sb, chain_base, resumed
+
+    is_moving = False
+    try:
+        if goes_on:
+            up.set()
+            sb = modal.Sandbox.from_id(before["sandbox_id"])
+            made.append(sb)
+            st.update(before)
+            chain_base, resumed = before["chain_base"], before["resumed"]
+        else:
+            sb, chain_base, resumed = boot()
+            publish(status="running", step="Running", ready_at=time.time(), last_active_at=time.time(),
+                    chain_base=chain_base, resumed=resumed)
 
         def save_now():
             _save_disk(saved, sb, chain_base=None)
 
         reason = _watch(saved, sb, st, publish, idle_min, max_hours, save_now if is_devbox and keep_disk else None)
-        if sb.poll() is not None:
+        if not _is_on(sb):
             publish(status="stopped", step="Stopped",
-                    error=None if reason == "stop" else f"{name} ended on its own (Modal limit or crash).")
+                    error=None if reason == "stop" or before.get("status") == "saving" and goes_on else f"{name} ended on its own (Modal limit or crash).")
             return dict(st)
 
         cmd = saved.get("cmd") or {}
@@ -428,16 +460,20 @@ def run_session(state_dict, call_id: str, desktop_id: str, config: dict, region:
                 publish(step="Saving memory")
                 _save_memory(saved, sb, size, chain_base, inherited=resumed)
         publish(step="Stopping")
+    except KeyboardInterrupt:  # Modal needs this machine for something else, and calls the function again
+        is_moving = st["status"] in ("running", "saving")
+        raise
     except Exception as e:
         if not aborted.is_set():
             print(f"desktop error: {e!r}", flush=True)
         publish(status="error", step="Failed", error=str(e)[:300])
     finally:
         up.set()
-        for x in made:
-            end_sandbox(x)
-        if not aborted.is_set():
-            saved.pop("cmd")
+        if not is_moving:
+            for x in made:
+                end_sandbox(x)
+            if not aborted.is_set():
+                saved.pop("cmd")
     if st["status"] != "error":
         publish(**{**default_state(), "step": "Stopped"})
     # A search that is still busy could get a machine after this. It ends that machine itself, so wait for it.
@@ -454,29 +490,40 @@ def end_sandbox(sb) -> None:
             pass
 
 
+def _is_on(sb) -> bool:
+    return again(sb.poll) is None
+
+
 def _watch(saved: Saved, sb, st, publish, idle_min, max_hours, save_now) -> str:
-    started = last_save = time.time()
+    started, last_save = st["ready_at"], time.time()
     work: dict = {}
-    last_rdp_check = 0.0
+    last_rdp_check, answered_at = 0.0, time.time()
     while True:
         time.sleep(5)
-        if sb.poll() is not None:
+        try:
+            is_on, cmd, viewer = _is_on(sb), saved.get("cmd"), saved.get("viewer_at") or 0
+        except Exception:  # Modal does not answer. The desktop is still on, so wait.
+            if time.time() - answered_at > NO_ANSWER_S:
+                raise
+            continue
+        now = answered_at = time.time()
+        if not is_on:
             return "ended"
-        cmd = saved.get("cmd")
         if isinstance(cmd, dict) and cmd.get("action") == "stop":
             return "stop"
-        now = time.time()
         if now - started > max_hours * 3600:
             print("time limit reached", flush=True)
             return "limit"
-        viewer = saved.get("viewer_at") or 0
         active = now - float(viewer) < 45
         if not active and now - last_rdp_check > 30:
             last_rdp_check = now
             active = _devbox_in_use(sb, work) if st["system"] == "devbox" else _rdp_in_use(sb, st["system"])
         if active:
             if now - st["last_active_at"] > 25:
-                publish(last_active_at=now)
+                try:
+                    publish(last_active_at=now)
+                except Exception as e:  # `st` knows it, and that is what counts here
+                    print(f"could not tell the page: {e!r}", flush=True)
             if save_now and now - last_save > SAVE_EVERY_S:
                 last_save = now
                 try:
@@ -495,7 +542,7 @@ def _save_disk(saved: Saved, sb, chain_base: str | None) -> str:
     Memory snapshots break if that image is deleted, so it is kept while the chain lives.
     """
     old = saved.get("disk") or {}
-    img = sb.snapshot_filesystem(timeout=900, ttl=None)
+    img = again(lambda: sb.snapshot_filesystem(timeout=900, ttl=None), waits=(5, 20, 60, 120, 300))
     new = {"image_id": img.object_id, "saved_at": time.time(), "setup_version": windows.SETUP_VERSION}
     if chain_base is not None:
         new.update({k: v for k, v in old.items() if k.startswith("mem_")})

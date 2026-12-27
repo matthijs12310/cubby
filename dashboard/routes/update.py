@@ -5,11 +5,11 @@ import re
 import time
 import urllib.request
 
-import modal
 from fastapi import APIRouter
 
+from ..calls import result_of
 from ..cubby import Cubby
-from ..errors import ApiError
+from ..errors import ApiError, NoAnswer
 
 COMMITS = "https://github.com/matthijs12310/cubby/info/refs?service=git-upload-pack"
 FILE = "https://raw.githubusercontent.com/matthijs12310/cubby/{}/pyproject.toml"
@@ -54,9 +54,9 @@ def make_router(cubby: Cubby, version: str) -> APIRouter:
             return now if isinstance(now, dict) and now.get("step") == "error" else None
         call = await cubby.read("update_call")
         try:
-            await modal.FunctionCall.from_id(str(call)).get.aio(timeout=0)
-        except TimeoutError:
-            return now  # it still works
+            await result_of(str(call))
+        except (TimeoutError, NoAnswer):
+            return now  # it still works, or Modal does not answer now
         except Exception as error:
             print(f"[update] {error!r}", flush=True)
         now = await cubby.read("update")

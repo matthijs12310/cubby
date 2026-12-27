@@ -8,10 +8,9 @@ from contextlib import asynccontextmanager
 from servers import devbox, linux
 from servers.desktops import SIZES, SYSTEMS, Saved, sizes_of
 
-from .errors import ApiError
+from .errors import ApiError, NoAnswer
 
 MAX_DESKTOPS = 100
-IDS = re.compile(r"[a-z0-9][a-z0-9-]{0,30}")
 FIRST_WINDOWS = "windows"  # from before there could be more than one. Its things have other names in the Dict
 
 
@@ -86,7 +85,7 @@ class DesktopSettings:
             except ApiError:
                 raise
             except Exception as error:  # saving an empty list would lose all desktops
-                raise ApiError("Modal is not answering. Try again.", 502) from error
+                raise NoAnswer() from error
             yield desktops
             await self.cubby.state.put("desktops", desktops)
 

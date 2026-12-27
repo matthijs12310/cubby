@@ -75,10 +75,37 @@ def _restore(folder: Path, name: str) -> dict:
         names = zip_file.namelist()
         if not names or not all(_is_in_a_world(path) for path in names):
             return {"ok": False, "error": "This zip is not a world backup"}
+        new, old = folder / ".restore-new", folder / ".restore-old"
+        if old.exists():  # a restore that Modal stopped half way: this is the world from before it
+            _put_back(old, folder)
+        delete(new)
+        try:
+            zip_file.extractall(new)
+        except Exception as error:  # damaged, or no room
+            delete(new)
+            return {"ok": False, "error": f"This backup can't be restored: {str(error)[:100]}. Your world did not change."}
+    # The world of now goes away only when all of the backup is there.
+    old.mkdir(exist_ok=True)
+    try:
         for world in WORLD_FOLDERS:
-            delete(folder / world)
-        zip_file.extractall(folder)
+            if (folder / world).exists() or (folder / world).is_symlink():
+                (folder / world).rename(old / world)
+        for world in new.iterdir():
+            world.rename(folder / world.name)
+    except OSError as error:
+        _put_back(old, folder)
+        delete(new)
+        return {"ok": False, "error": f"The backup could not be restored: {str(error)[:100]}. Your world did not change."}
+    delete(new)
+    delete(old)
     return {"ok": True}
+
+
+def _put_back(old: Path, folder: Path) -> None:
+    for world in list(old.iterdir()):
+        delete(folder / world.name)
+        world.rename(folder / world.name)
+    old.rmdir()
 
 
 def _is_in_a_world(path: str) -> bool:

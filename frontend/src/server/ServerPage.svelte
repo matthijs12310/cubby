@@ -121,6 +121,7 @@
   }
   .asleep > :global(.tabs) {
     order: -2;
+    margin-right: 52px; /* the help button */
   }
   .asleep > :global(.head) {
     order: 0;

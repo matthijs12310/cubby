@@ -76,9 +76,16 @@ async function sendPart(url, bytes) {
 }
 
 async function resultOf(url) {
+  let failed = 0;
   for (;;) {
     await wait(2000);
-    const answer = await api("GET", url);
-    if (!answer.busy) return answer;
+    try {
+      const answer = await api("GET", url);
+      if (!answer.busy) return answer;
+      failed = 0;
+    } catch (error) {
+      // TypeError: this device has no internet for a moment. The import goes on.
+      if (!(error instanceof TypeError) || ++failed > 60) throw error;
+    }
   }
 }

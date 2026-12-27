@@ -36,7 +36,7 @@ from typing import Any
 
 from .desktop_settings import DesktopSettings
 from .end_of_run import EndOfRun
-from .errors import ApiError
+from .errors import ApiError, NoAnswer
 from .moving import Moving
 from .pictures import Pictures
 from .playit_setup import PlayitSetup
@@ -82,6 +82,7 @@ class Cubby:
         self.state = CachedDict(parts.state)
         self.lock = asyncio.Lock()  # one change at a time
         self._background_tasks: set = set()
+        self._restoring: set = set()  # ids of servers that get the world of a backup now
 
         self.versions = Versions(self)
         self.runs = ServerRuns(self)
@@ -97,17 +98,27 @@ class Cubby:
     # ---- saved settings
 
     async def read(self, key: str, default=None):
-        """The value of now. `default` also when the Dict does not answer."""
-        try:
-            return await self.state.get(key, default)
-        except Exception:
-            return default
+        """The value of now. An error when the Dict does not answer: nobody may think then that a server is off."""
+        for attempt in range(1, 4):
+            try:
+                return await self.state.get(key, default)
+            except Exception as error:
+                if attempt == 3:
+                    raise NoAnswer() from error
+                await asyncio.sleep(0.3 * attempt)
 
     async def read_recent(self, key: str, default=None):
-        """At most a few seconds old. Fast, and only to show something."""
+        """At most a minute old. Fast, and only to show something. The page keeps what it has when this gives an error."""
         try:
             return await self.state.get_recent(key, default)
-        except Exception:
+        except Exception as error:
+            raise NoAnswer() from error
+
+    async def read_or(self, key: str, default):
+        """Like read_recent(), but `default` when the Dict does not answer. For things that do not matter much."""
+        try:
+            return await self.read_recent(key, default)
+        except NoAnswer:
             return default
 
     async def clear_keys(self, server_id: str, *names: str) -> None:
@@ -129,12 +140,8 @@ class Cubby:
         return config
 
     async def servers_to_change(self) -> dict[str, dict]:
-        """Like servers(), but it stops when the Dict does not answer. Saving an empty list would lose all servers."""
-        try:
-            saved = await self.state.get("mc_servers", {})
-        except Exception as error:
-            raise ApiError("Modal is not answering. Try again.", 502) from error
-        return {server_id: with_defaults(config) for server_id, config in saved.items()}
+        """Hold `lock` until you saved them."""
+        return await self.servers()
 
     @asynccontextmanager
     async def change_server(self, server_id: str):
@@ -145,6 +152,23 @@ class Cubby:
                 raise ApiError("Server not found", 404)
             yield servers[server_id]
             await self.state.put("mc_servers", servers)
+
+    @asynccontextmanager
+    async def restoring(self, server_id: str):
+        """Inside `async with` the server can not start, and nothing else may change its files."""
+        async with self.lock:
+            self.must_not_restore(server_id)
+            if await self.runs.find_working(server_id):
+                raise ApiError("Stop the server first.", 409)
+            self._restoring.add(server_id)
+        try:
+            yield
+        finally:
+            self._restoring.discard(server_id)
+
+    def must_not_restore(self, server_id: str) -> None:
+        if server_id in self._restoring:
+            raise ApiError("A backup is being restored. Wait a moment.", 409)
 
     def server_for_page(self, server_id: str, config: dict) -> dict:
         return {"id": server_id, **public_config(config, self.region)}

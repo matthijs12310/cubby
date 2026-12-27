@@ -4,7 +4,6 @@ import { takeMinekubeName } from "../lib/minekube.js";
 import { api } from "../lib/api.js";
 import { data } from "../lib/data.svelte.js";
 import {
-  ADDRESSES,
   costPerHour,
   customSize,
   gameOf,
@@ -144,8 +143,7 @@ export class NewServer {
     "summary",
   ]);
 
-  /** What friends type in Minecraft. An example when the address is not known yet. */
-  /** "" when there is none yet. */
+  /** What friends type in Minecraft. "" when there is none yet. */
   joinAddress = $derived.by(() => {
     if (this.address === "playit" && this.isPlayitConnected) return this.draft.playit_address;
     return this.address === "minekube" ? this.minekubeName + MINEKUBE_ENDING : "";

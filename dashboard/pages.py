@@ -12,7 +12,7 @@ from servers import devbox
 from servers.desktops import Saved
 
 from .cubby import Cubby
-from .errors import ApiError
+from .errors import ApiError, NoAnswer
 from .login import Login
 from .passkeys import Passkeys
 from .routes.body import read_json
@@ -56,7 +56,10 @@ class Theme:
         return self.name
 
     async def _read(self) -> None:
-        name = await self.cubby.read("theme", self.name)
+        try:
+            name = await self.cubby.read("theme", self.name)
+        except NoAnswer:
+            return  # the page also works with the theme it had
         self.name = name if name in THEMES else ""
 
     async def change(self, name) -> None:

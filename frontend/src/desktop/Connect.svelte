@@ -92,6 +92,9 @@
 </div>
 
 <style>
+  .row > .btn {
+    padding: 0 9px;
+  }
   textarea {
     width: 100%;
     height: auto;

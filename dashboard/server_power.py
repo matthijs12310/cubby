@@ -7,14 +7,14 @@ import time
 
 import modal
 
-from servers import mc_host
-from servers import desktops
+from servers import desktops, mc_host
 
-from .errors import ApiError
+from .errors import ApiError, NoAnswer
 from .server_settings import EXTRA_MEMORY_MB, kind_of
 
 SUPERVISOR_PORT = 8080
 MINECRAFT_PORT = 25565
+LONGEST_STOP_S = 900  # a big world takes a while to save
 # What a running server takes over when only Minecraft restarts.
 RESTART_SETTINGS = ("props", "address", "minekube_name", "minekube_key", "playit_secret", "playit_address", "playit_tunnel", "version", "idle_min", "gate_token", "restart_at_end", "mods",
                     "bedrock", "playit_bedrock_address", "joins")
@@ -24,6 +24,7 @@ class ServerPower:
     def __init__(self, cubby):
         self.cubby = cubby
         self._waiting_to_start: dict = {}  # server id -> the task that starts it again after a stop
+        self.did_not_restart: dict[str, str] = {}  # server id -> why it did not start again. The page shows it.
 
     # ---- start
 
@@ -32,6 +33,7 @@ class ServerPower:
         async with self.cubby.lock:
             config = await self.cubby.server(server_id)
             await self.cubby.moving.must_be_here(server_id)
+            self.cubby.must_not_restore(server_id)
             if await self.cubby.runs.find_working(server_id):
                 return {"ok": True, "already": True}
             if config.get("draft"):
@@ -63,10 +65,14 @@ class ServerPower:
                     await self._start_function(server_id, run, size)
                 else:
                     await self._start_sandbox(server_id, run, size)
+                await self.cubby.state.put(f"mc_run:{server_id}", run)
             except Exception as error:
-                await self.cubby.runs.forget(server_id)
+                try:
+                    await self.cubby.runs.end(server_id, run)  # there can be a machine already
+                except Exception as other:
+                    print(f"[mc] {server_id}: {other!r}", flush=True)
                 raise ApiError(f"Could not start the server: {str(error)[:200]}", 502) from error
-            await self.cubby.state.put(f"mc_run:{server_id}", run)
+            self.did_not_restart.pop(server_id, None)
         return {"ok": True}
 
     async def _wait_for_bedrock_address(self, server_id: str) -> None:
@@ -112,8 +118,8 @@ class ServerPower:
             unencrypted_ports=[MINECRAFT_PORT],
             **size,
         )
-        tunnels = await sandbox.tunnels.aio(timeout=60)
         run["sandbox_id"] = sandbox.object_id
+        tunnels = await sandbox.tunnels.aio(timeout=60)
         run["api_host"], run["api_port"] = tunnels[SUPERVISOR_PORT].tls_socket
         run["join_host"], run["join_port"] = tunnels[MINECRAFT_PORT].tcp_socket
 
@@ -181,14 +187,23 @@ class ServerPower:
             raise ApiError(f"Server is not answering: {str(error)[:120]}", 502) from error
 
         async def start_when_stopped():
-            for _ in range(100):
+            why = "It took too long to stop."
+            end = time.time() + LONGEST_STOP_S
+            while time.time() < end:
                 await asyncio.sleep(1.5)
-                if not await self.cubby.runs.find_alive(server_id):
-                    try:
-                        await self.start(server_id)
-                    except ApiError as error:
-                        print(f"[mc] {server_id} did not start again: {error.message}", flush=True)
+                try:
+                    if await self.cubby.runs.find_alive(server_id):
+                        continue
+                    await self.start(server_id)
                     return
+                except NoAnswer as error:
+                    why = error.message
+                    await asyncio.sleep(5)
+                except ApiError as error:
+                    why = error.message
+                    break
+            print(f"[mc] {server_id} did not start again: {why}", flush=True)
+            self.did_not_restart[server_id] = f"The server did not start again. {why}"
 
         self._cancel_waiting_start(server_id)
         self._waiting_to_start[server_id] = asyncio.create_task(start_when_stopped())
@@ -205,6 +220,7 @@ class ServerPower:
         """Saves the world and stops. `force` ends the machine at once."""
         runs = self.cubby.runs
         self._cancel_waiting_start(server_id)
+        self.did_not_restart.pop(server_id, None)
         await self.cubby.end_of_run.cancel(server_id)
         run = await runs.find(server_id)
         if not run:

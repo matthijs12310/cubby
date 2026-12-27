@@ -13,7 +13,7 @@ import asyncio
 import secrets
 import time
 
-from .errors import ApiError
+from .errors import ApiError, NoAnswer
 
 ROOM_IS_READY_S = 40
 SHOWS_RESTART_S = 90  # so the page never shows a server that is off in between
@@ -49,7 +49,7 @@ class EndOfRun:
         await self.cubby.modal.waiting_room.spawn.aio(server_id, room["code"], f"{home}/api/room/{server_id}/{room['code']}")
         end = time.time() + ROOM_IS_READY_S
         while time.time() < end:
-            place = await self.cubby.read(f"mc_room_at:{server_id}")
+            place = await self.cubby.read_or(f"mc_room_at:{server_id}", None)
             if isinstance(place, dict) and place.get("code") == room["code"]:
                 return place["address"]
             await asyncio.sleep(1)
@@ -86,6 +86,9 @@ class EndOfRun:
                 try:
                     await self.cubby.power.start(server_id)
                     print(f"[mc] {server_id} started again after its longest run", flush=True)
+                except NoAnswer:  # the room asks again
+                    await self.cubby.state.put(f"mc_room:{server_id}", {**room, "started": False})
+                    raise
                 except ApiError as error:
                     print(f"[mc] {server_id} did not start again: {error.message}", flush=True)
                     await self.cancel(server_id)

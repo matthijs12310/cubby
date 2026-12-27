@@ -108,13 +108,6 @@ h2 .icon,
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.for-readers {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
 
 /* ---- Text and space */
 
@@ -1420,6 +1413,9 @@ button.tile:active {
     max-width: 40%;
     margin-right: 4px;
   }
+}
+.head > .actions {
+  flex: none; /* in a narrow window the name and the address get shorter */
 }
 @media (max-width: 1100px) and (min-width: 761px) {
   .split {

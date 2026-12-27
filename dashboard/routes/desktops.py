@@ -14,6 +14,7 @@ from servers import desktops as machines
 from servers import devbox, linux
 from servers.desktops import Saved
 
+from ..calls import end, is_busy
 from ..cubby import Cubby
 from ..desktop_settings import clean_settings
 from ..errors import ApiError
@@ -30,7 +31,7 @@ async def current_state(cubby: Cubby, desktop_id: str, recent: bool = False) -> 
     state, disk = await asyncio.gather(read(state_key), read(Saved.key(desktop_id, "disk")))
     if not isinstance(state, dict):
         state = machines.default_state()
-    if state.get("status") in ON and state.get("call_id") and not await _is_running(state["call_id"]):
+    if state.get("status") in ON and state.get("call_id") and not await is_busy(state["call_id"]):
         state = {**machines.default_state(), "error": state.get("error")}
         await cubby.state.put(state_key, state)
     state = {**state, "disk": None}
@@ -41,16 +42,6 @@ async def current_state(cubby: Cubby, desktop_id: str, recent: bool = False) -> 
             "mem_expires": disk.get("mem_expires") if disk.get("mem_id") else None,
         }
     return state
-
-
-async def _is_running(call_id: str) -> bool:
-    try:
-        await modal.FunctionCall.from_id(call_id).get.aio(timeout=0)
-    except TimeoutError:
-        return True  # no result yet
-    except Exception:
-        pass
-    return False
 
 
 def make_router(cubby: Cubby) -> APIRouter:
@@ -96,16 +87,17 @@ def make_router(cubby: Cubby) -> APIRouter:
 
     @router.post(address + "/start")
     async def start(desktop_id: str):
-        settings = await cubby.desktops.one(desktop_id)
-        state = await current_state(cubby, desktop_id)
-        if state["status"] in ON:
-            return {"ok": True, "state": state}
-        if settings["system"] == "devbox":
-            settings = {**settings, "ssh_keys": await cubby.read(SSH_KEYS) or ""}
-        call = await cubby.modal.run_desktop.spawn.aio(desktop_id, settings)
-        state = {**machines.default_state(), "status": "starting", "step": "Starting", "call_id": call.object_id,
-                 "size": settings["size"], "started_at": time.time()}
-        await cubby.state.put(Saved.key(desktop_id, "state"), state)
+        async with cubby.lock:  # two presses make one machine
+            settings = await cubby.desktops.one(desktop_id)
+            state = await current_state(cubby, desktop_id)
+            if state["status"] in ON:
+                return {"ok": True, "state": state}
+            if settings["system"] == "devbox":
+                settings = {**settings, "ssh_keys": await cubby.read(SSH_KEYS) or ""}
+            call = await cubby.modal.run_desktop.spawn.aio(desktop_id, settings)
+            state = {**machines.default_state(), "status": "starting", "step": "Starting", "call_id": call.object_id,
+                     "size": settings["size"], "started_at": time.time()}
+            await cubby.state.put(Saved.key(desktop_id, "state"), state)
         return {"ok": True, "state": state}
 
     @router.post(address + "/stop")
@@ -121,16 +113,9 @@ def make_router(cubby: Cubby) -> APIRouter:
         return {"ok": True}
 
     async def force_stop(desktop_id: str, state: dict) -> None:
-        try:
-            await modal.FunctionCall.from_id(state["call_id"]).cancel.aio(terminate_containers=True)
-        except Exception:
-            pass
         if state.get("sandbox_id"):
-            try:
-                sandbox = await modal.Sandbox.from_id.aio(state["sandbox_id"])
-                await sandbox.terminate.aio()
-            except Exception:
-                pass
+            await end(sandbox_id=state["sandbox_id"])
+        await end(call_id=state["call_id"])
         await cubby.state.put(Saved.key(desktop_id, "state"), machines.default_state())
 
     async def send_command(desktop_id: str, state: dict, action: str) -> None:

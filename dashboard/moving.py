@@ -13,7 +13,8 @@ from modal.volume import FileEntryType
 
 from servers import move
 
-from .errors import ApiError
+from .calls import result_of
+from .errors import ApiError, NoAnswer
 
 CODE_SECONDS = 30 * 60
 NEW_ICON_DAYS = 30
@@ -141,7 +142,7 @@ class Moving:
 
     async def needs_new_icon(self) -> bool:
         """Everything came here not long ago, so the icon on a phone still opens the old Cubby."""
-        return time.time() - float(await self.cubby.read_recent("moved_here", 0) or 0) < NEW_ICON_DAYS * 24 * 3600
+        return time.time() - float(await self.cubby.read_or("moved_here", 0) or 0) < NEW_ICON_DAYS * 24 * 3600
 
     # ---- the page
 
@@ -172,9 +173,9 @@ class Moving:
         if not saved.get("call_id"):
             return saved
         try:
-            await modal.FunctionCall.from_id(saved["call_id"]).get.aio(timeout=0)
-        except TimeoutError:
-            return saved  # it still works
+            await result_of(saved["call_id"])
+        except (TimeoutError, NoAnswer):
+            return saved  # it still works, or Modal does not answer now
         except Exception as error:
             problem = f"Modal stopped the copying ({type(error).__name__}). Try again."
         else:

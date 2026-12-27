@@ -9,10 +9,10 @@ import asyncio
 import time
 
 import httpx
-import modal
 from fastapi.responses import JSONResponse
 
-from .errors import ApiError
+from . import calls
+from .errors import ApiError, NoAnswer
 
 
 class ServerRuns:
@@ -75,18 +75,8 @@ class ServerRuns:
         if run.get("run_id"):
             if not run.get("call_id"):
                 return time.time() - run["started_at"] < 60  # being started right now
-            try:
-                await modal.FunctionCall.from_id(run["call_id"]).get.aio(timeout=0)
-            except TimeoutError:
-                return True  # no result yet, so it still runs
-            except Exception:
-                pass
-            return False
-        try:
-            sandbox = await modal.Sandbox.from_id.aio(run["sandbox_id"])
-            return (await sandbox.poll.aio()) is None
-        except Exception:
-            return False
+            return await calls.is_busy(run["call_id"])
+        return await calls.is_on(run["sandbox_id"])
 
     # ---- talking
 
@@ -130,10 +120,7 @@ class ServerRuns:
         """Ends the machine at once. The world is not saved again."""
         await self.forget(server_id)  # first, so a moved server does not start again
         try:
-            if run.get("call_id"):
-                await modal.FunctionCall.from_id(run["call_id"]).cancel.aio(terminate_containers=True)
-            elif run.get("sandbox_id"):
-                sandbox = await modal.Sandbox.from_id.aio(run["sandbox_id"])
-                await sandbox.terminate.aio()
-        except Exception as error:
-            print(f"[mc] end {server_id}: {error!r}", flush=True)
+            await calls.end(run.get("call_id"), run.get("sandbox_id"))
+        except NoAnswer:  # it can still be on, so do not forget it
+            await self.cubby.state.put(f"mc_run:{server_id}", run)
+            raise

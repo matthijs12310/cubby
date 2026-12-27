@@ -16,7 +16,7 @@ import time
 from servers import bedrock, playit, software
 from servers.mc_host import uses_bedrock
 
-from .errors import ApiError
+from .errors import ApiError, NoAnswer
 from .server_settings import forget_playit, kind_of
 
 CLAIM = "mc_playit_claim"
@@ -57,6 +57,7 @@ def user_of(servers: dict, key: str, tunnel: dict) -> str:
 class PlayitSetup:
     def __init__(self, cubby):
         self.cubby = cubby
+        self._list_lock = asyncio.Lock()  # not cubby.lock: a start holds that one, and also reads the connections
 
     # ---- the connections
 
@@ -72,12 +73,10 @@ class PlayitSetup:
         return {id_: connection["key"] for id_, connection in saved.items()}
 
     async def _change_connections(self, new: dict, remove: str = "") -> dict:
-        try:
-            saved = await self.cubby.state.get("mc_playit", {})
-        except Exception as error:  # saving an empty list would lose the others
-            raise ApiError("Modal is not answering. Try again.", 502) from error
-        saved = {id_: value for id_, value in {**saved, **new}.items() if id_ != remove}
-        await self.cubby.state.put("mc_playit", saved)
+        async with self._list_lock:
+            saved = await self.cubby.read("mc_playit", {})
+            saved = {id_: value for id_, value in {**saved, **new}.items() if id_ != remove}
+            await self.cubby.state.put("mc_playit", saved)
         return saved
 
     async def _key(self, connection_id: str) -> str:
@@ -233,7 +232,10 @@ class PlayitSetup:
         end = time.time() + CLAIM_SECONDS
         while time.time() < end:
             await asyncio.sleep(2)
-            claim = await self.cubby.read(CLAIM)
+            try:
+                claim = await self.cubby.read(CLAIM)
+            except NoAnswer:
+                continue
             if not claim or claim.get("code") != code:
                 return
             try:

@@ -5,8 +5,10 @@ This file only makes the parts on Modal: the functions, their machines, and the 
 It starts the other functions. Their code is in servers/.
 """
 
+import functools
 import os
 import time
+import traceback
 from pathlib import Path
 
 import modal
@@ -16,7 +18,7 @@ ROOT = Path(__file__).resolve().parent
 # refuses the newest one. So: the newest one that this program knows.
 NEW_BUILDER = Path(modal.__file__).parent / "builder" / "2026.10.txt"
 os.environ.setdefault("MODAL_IMAGE_BUILDER_VERSION", "2026.10" if NEW_BUILDER.exists() else "2025.06")
-VERSION = "0.39.2"  # shown under the name in the dashboard; keep pyproject.toml the same
+VERSION = "0.39.3"  # shown under the name in the dashboard; keep pyproject.toml the same
 
 
 def _setting(name: str, default: str) -> str:
@@ -136,7 +138,22 @@ mc_fn_image = _with_our_code(mc_image)
 small_image = _with_our_code(base_image)
 
 
+def with_own_errors(function):
+    """The dashboard asks Modal for the result of these functions. An error of ours must not look like an error of Modal
+    itself, or like "it is still busy" (TimeoutError). See dashboard/calls.py."""
+    @functools.wraps(function)
+    def work(*args):
+        try:
+            return function(*args)
+        except Exception as error:
+            traceback.print_exc()
+            raise RuntimeError(str(error) or repr(error)) from None
+
+    return work
+
+
 @app.function(image=small_image, cpu=0.125, memory=256, timeout=24 * 3600)
+@with_own_errors
 def desktop_session(desktop_id: str, settings: dict) -> dict:
     """Runs one desktop: boots the sandbox, watches idle time, saves the disk on stop."""
     from servers import desktops
@@ -148,6 +165,7 @@ def desktop_session(desktop_id: str, settings: dict) -> dict:
     image=mc_fn_image, cpu=(0.5, 2), memory=4096, timeout=8 * 3600, region=SERVERS_REGION,
     volumes={"/data": servers_volume}, single_use_containers=True,
 )
+@with_own_errors
 def mc_server(sid: str, run_id: str) -> str:
     """One running Minecraft server (cheap type). The dashboard sets CPU, RAM and timeout per start."""
     from servers import mc_host
@@ -184,6 +202,7 @@ def keep_settings() -> int:
 
 
 @app.function(image=mc_fn_image, cpu=1, memory=1024, timeout=1800, volumes={"/data": servers_volume})
+@with_own_errors
 def mc_tool(sid: str, name: str, action: str) -> dict:
     """Backup, restore or import of the world of a server that is off, or a short playit.gg run."""
     from servers import world_tool
@@ -205,6 +224,7 @@ def cubby_send():
 
 
 @app.function(image=small_image, cpu=(0.5, 4), memory=1024, timeout=12 * 3600, region=SERVERS_REGION, volumes={"/data": servers_volume})
+@with_own_errors
 def cubby_receive() -> None:
     """Gets everything from your Cubby on another account."""
     from servers import move
@@ -213,6 +233,7 @@ def cubby_receive() -> None:
 
 
 @app.function(image=small_image, cpu=(0.5, 4), memory=1024, timeout=900, max_containers=1)
+@with_own_errors
 def cubby_update() -> None:
     """Installs the newest Cubby over this one."""
     from servers import self_update

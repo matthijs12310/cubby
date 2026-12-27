@@ -182,11 +182,11 @@
       min-height: 36px;
     }
     .machine {
-      flex-direction: row;
-      gap: 22px;
+      flex-flow: row wrap; /* on a small phone they go under each other */
+      gap: 12px 22px;
     }
     .machine > .column {
-      flex: 1;
+      flex: 1 0 168px;
     }
   }
 </style>

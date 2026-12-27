@@ -38,11 +38,11 @@ class Versions:
                 await self.cubby.state.put(f"mc_latest:{kind}", await plugins.latest(kind))
 
             self._look_up(f"latest {kind}", look)
-        return known["version"] or str(await self.cubby.read_recent(f"mc_latest:{kind}", "") or "")
+        return known["version"] or str(await self.cubby.read_or(f"mc_latest:{kind}", "") or "")
 
     async def experimental(self, kind: str, versions: list[str]) -> list[str] | None:
         """The versions without a stable build. None: not known yet, the page asks again."""
-        saved = await self.cubby.read_recent(f"mc_exp:{kind}") or {}
+        saved = await self.cubby.read_or(f"mc_exp:{kind}", {}) or {}
         known = {*saved.get("exp", []), *saved.get("stable", [])}
         is_old = time.time() - saved.get("at", 0) > EXPERIMENTAL_SECONDS
         if is_old or not known.issuperset(versions):

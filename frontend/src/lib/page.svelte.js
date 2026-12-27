@@ -17,9 +17,17 @@ const TABS = ["console", "players", "plugins", "backups", "logs", "files", "sett
 
 export const page = $state(readAddress());
 
+function decoded(part) {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part; // a broken link
+  }
+}
+
 function readAddress() {
   const base = { serverId: "", tab: "", part: "", folder: "" };
-  const [name, ...rest] = location.hash.slice(1).split("/").filter(Boolean).map(decodeURIComponent);
+  const [name, ...rest] = location.hash.slice(1).split("/").filter(Boolean).map(decoded);
   if (name === "files") return { ...base, name, folder: rest.join("/") };
   if (name === "windows") return { ...base, name: "desktop", serverId: "windows" }; // old bookmarks
   if (name === "desktop") return { ...base, name, serverId: rest[0] ?? "" };

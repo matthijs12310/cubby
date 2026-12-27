@@ -79,6 +79,18 @@
   .news::after {
     transform: none;
   }
+  @media (max-width: 1010px) {
+    button {
+      padding: 0 10px;
+    }
+    button > :global(.icon) {
+      display: none;
+    }
+    button::after {
+      left: auto;
+      right: 3px;
+    }
+  }
   @media (max-width: 760px) {
     .tabs {
       display: none;

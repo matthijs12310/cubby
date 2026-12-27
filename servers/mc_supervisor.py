@@ -129,6 +129,8 @@ stop_requested = threading.Event()
 ready = threading.Event()  # Minecraft finished loading
 own_list = threading.Event()  # the next answer to "list" is for Cubby itself
 restarting = threading.Event()  # only Minecraft, with new settings
+server_file = ""  # the name of the program in JARS
+LONGEST_START_S = 45 * 60
 interrupted = threading.Event()  # by Modal: every second counts
 
 
@@ -170,6 +172,23 @@ def download(url: str, dest: Path, on_part=None) -> None:
             if on_part and total:
                 on_part(f.tell() / total)
     tmp.replace(dest)
+
+
+def is_old(path: Path) -> bool:
+    return time.time() - path.stat().st_mtime > 30 * 86400
+
+
+def delete_old_programs(command: list[str]) -> None:
+    """Every build of a server or plugin stays on the Volume. Those that no server started with for a month go away."""
+    used = " ".join([server_file, *command])
+    try:
+        for file in JARS.iterdir():
+            if file.name in used:
+                file.touch()
+            elif file.name.endswith((".jar", ".zip", ".part")) and is_old(file):
+                file.unlink()
+    except OSError as e:
+        log(f"[manager] {e}")
 
 
 def last_version() -> str | None:
@@ -984,12 +1003,19 @@ def count_down() -> bool:
 def idle_watch() -> None:
     wait = 30.0
     warned: set[int] = set()
+    last_running = time.time()
     while not stop_requested.is_set():
         time.sleep(wait)
         with lock:
             running = state["status"] == "running"
             players = len(state["players"])
             idle_for = time.time() - state["last_player_at"]
+        if running:
+            last_running = time.time()
+        elif time.time() - last_running > LONGEST_START_S:
+            log(f"[manager] {GAME} is not ready after {LONGEST_START_S // 60} min. Stopping to save credit.")
+            request_stop()
+            return
         # The pages count down to this moment, so do not look 30 s too late.
         left = [IDLE_MIN * 60 - idle_for] if players == 0 and IDLE_MIN > 0 else []
         if DEADLINE:
@@ -1523,15 +1549,20 @@ def start_playit(secret: str | None = None, address: str = "") -> None:
         test_playit(address)
 
 
-def _start_playit() -> None:
+def _start_playit(wait: int = 10) -> None:
+    """`wait`: the seconds before it starts again when it stops by itself."""
     global playit_proc
     try:
         BIN.mkdir(parents=True, exist_ok=True)
         exe = BIN / "playit-2"  # the same as AGENT_FILE in playit.py
-        if not exe.exists():
+        if not exe.exists() or is_old(exe):
             log("[manager] Downloading playit.gg agent...")
-            download("https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-linux-amd64", exe)
-            exe.chmod(0o755)
+            try:
+                download("https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-linux-amd64", exe)
+                exe.chmod(0o755)
+            except OSError:
+                if not exe.exists():
+                    raise  # else the old one still works
         # playitd: the agent daemon (same as the official Docker image: playitd --secret=... --platform-docker).
         # Everybody on this machine can see how a program was started. So the key is in a file that only root can open.
         private = Path("/tmp/playit")
@@ -1551,6 +1582,12 @@ def _start_playit() -> None:
                     text = f"[playit] {ANSI_RE.sub('', txt).replace(hide, '***')[:300]}"
                     if not not_needed.hides(text):
                         log(text)
+            time.sleep(wait)
+            with playit_lock:
+                if playit_proc is p and p.poll() is not None and not stop_requested.is_set():
+                    log("[manager] The playit.gg agent stopped by itself. Starting it again.")
+                    with user.as_root():
+                        _start_playit(min(wait * 2, 600))
 
         threading.Thread(target=pump, daemon=True).start()
         log("[manager] playit.gg agent started.")
@@ -1791,6 +1828,7 @@ def check_download(program: Path, checksums: str) -> None:
 
 def server_command() -> list[str]:
     """Downloads the server when it is not there yet, and gives the command that starts it."""
+    global server_file
     name = software.KINDS[KIND]["name"]
     set_state(step=f"Finding {name}", progress=0.25)
     version = pick_version()
@@ -1799,7 +1837,8 @@ def server_command() -> list[str]:
     set_state(version=version, build=build)
     if not found["stable"]:
         log(f"[manager] Note: {name} {version} has no stable build yet; using test build {build}.")
-    jar = JARS / found["file"]
+    server_file = found["file"]
+    jar = JARS / server_file
     if not jar.exists():
         set_state(step=f"Downloading {name} {version}", progress=0.3)
         log(f"[manager] Downloading {name} {version} build {build}...")
@@ -1928,6 +1967,7 @@ def main() -> int:
             time.sleep(3)  # last state read
             return 0
         cmd, more = full_command(base)
+        delete_old_programs(cmd)
         if not stop_requested.is_set():
             set_state(status="starting", step=f"Starting {GAME}", progress=0.5)
         proc = start_game(cmd, more)

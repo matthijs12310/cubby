@@ -166,6 +166,7 @@ def make_router(cubby: Cubby) -> APIRouter:
     async def must_be_off(server_id: str, servers: dict) -> None:
         if server_id not in servers:
             raise ApiError("Server not found", 404)
+        cubby.must_not_restore(server_id)
         if await cubby.runs.find_working(server_id):
             raise ApiError("Stop the server first.", 409)
 

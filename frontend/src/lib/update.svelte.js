@@ -32,7 +32,7 @@ const numbers = (version) => version.split(".").map(Number);
 /** Is this page the newest one? False when GitHub did not answer: then we don't know. */
 const isNewest = (newest) => !!newest && !isNewer(newest, ownVersion);
 
-export function isNewer(version, own) {
+function isNewer(version, own) {
   const [a, b] = [numbers(version), numbers(own)];
   const place = a.findIndex((number, i) => number !== b[i]);
   return place >= 0 && a[place] > b[place];

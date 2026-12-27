@@ -3,12 +3,12 @@
 import io
 import re
 
-import modal
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from ..calls import result_of
 from ..cubby import Cubby
-from ..errors import ApiError
+from ..errors import ApiError, NoAnswer
 from .body import read_json
 
 PART_BYTES = 8 * 1024 * 1024  # the page uses the same number
@@ -49,8 +49,8 @@ def make_router(cubby: Cubby) -> APIRouter:
         if not re.fullmatch(r"fc-[A-Za-z0-9]{10,40}", call_id):
             raise ApiError("Bad upload")
         try:
-            result = await modal.FunctionCall.from_id(call_id).get.aio(timeout=0)
-        except TimeoutError:
+            result = await result_of(call_id)
+        except (TimeoutError, NoAnswer):  # NoAnswer: Modal does not answer now. The import goes on.
             return {"ok": True, "busy": True}
         except Exception as error:
             raise ApiError(f"Import failed: {str(error)[:120]}", 502) from error

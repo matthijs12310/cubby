@@ -4,14 +4,14 @@ import json
 import re
 from pathlib import Path
 
-import modal
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from servers import extras
 
+from ..calls import result_of
 from ..cubby import Cubby
-from ..errors import ApiError
+from ..errors import ApiError, NoAnswer
 from ..server_settings import kind_of
 from .plugins import plugin_folder, remember_plugins
 
@@ -93,8 +93,8 @@ def make_router(cubby: Cubby) -> APIRouter:
     async def progress_of_world_tool(server_id: str, call_id: str) -> dict:
         """The server is off, so a function on Modal makes the backup."""
         try:
-            result = await modal.FunctionCall.from_id(call_id).get.aio(timeout=0) or {}
-        except TimeoutError:
+            result = await result_of(call_id) or {}
+        except (TimeoutError, NoAnswer):  # NoAnswer: Modal does not answer now. The backup goes on.
             told = await cubby.read(f"mc_backup_at:{server_id}")
             is_this_one = isinstance(told, dict) and told.get("call_id") == call_id
             return {"ok": True, "percent": told["percent"] if is_this_one else 1}
@@ -106,6 +106,8 @@ def make_router(cubby: Cubby) -> APIRouter:
     @router.get("/api/mc/servers/{server_id}/backups/{name}")
     async def download_backup(server_id: str, name: str):
         _check_zip_name(name)
+        if name not in await cubby.file_names(f"/servers/{server_id}/backups"):
+            raise ApiError("Backup not found", 404)
         return StreamingResponse(
             cubby.volume.read_file.aio(f"/servers/{server_id}/backups/{name}"),
             media_type="application/zip",
@@ -115,9 +117,8 @@ def make_router(cubby: Cubby) -> APIRouter:
     @router.post("/api/mc/servers/{server_id}/backups/{name}/restore")
     async def restore_backup(server_id: str, name: str):
         _check_zip_name(name)
-        if await cubby.runs.find_working(server_id):
-            raise ApiError("Stop the server first.", 409)
-        result = await cubby.modal.world_tool.remote.aio(server_id, name, "restore")
+        async with cubby.restoring(server_id):
+            result = await cubby.modal.world_tool.remote.aio(server_id, name, "restore")
         return JSONResponse(result, status_code=200 if result.get("ok") else 400)
 
     @router.delete("/api/mc/servers/{server_id}/{what}/{name}")

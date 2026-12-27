@@ -135,9 +135,6 @@
     margin: -8px 0; /* the header stays as high as with one address */
     font-size: 13px;
   }
-  .head:has(.both) > :global(.actions) {
-    flex: none; /* in a narrow window the name and the addresses get shorter */
-  }
   .both :global(.btn) {
     justify-content: space-between;
     height: 27px;

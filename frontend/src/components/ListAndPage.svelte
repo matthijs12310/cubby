@@ -137,6 +137,21 @@
     color: var(--dim);
     font-weight: 500;
   }
+  @media (min-width: 761px) and (max-width: 1010px) {
+    .list-and-page {
+      grid-template-columns: 200px minmax(0, 1fr);
+    }
+    /* Under the name, so that one is never cut */
+    nav button:has(.detail) {
+      flex-wrap: wrap;
+      gap: 0 12px;
+      padding: 6px 12px;
+    }
+    .detail {
+      flex-basis: 100%;
+      padding-left: 32px;
+    }
+  }
   @media (max-width: 760px) {
     .list-and-page {
       display: block;

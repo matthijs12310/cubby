@@ -46,7 +46,7 @@ function show({ sending, receiving }) {
 }
 
 /** Not a problem when it does not work: then the page shows an example. */
-export async function loadSize() {
+async function loadSize() {
   move.isCounting = true;
   const { size } = await api("GET", "/api/move/size").catch(() => ({}));
   move.size = size ?? move.size;
